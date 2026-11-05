@@ -533,15 +533,21 @@ Item {
   }
   function removeNotification(key) {
     notificationList = notificationList.filter(function(n) { return n.key !== key })
+    var service = Bandeau.notifications
+    if (service && typeof service.releaseStored === "function") service.releaseStored(String(key))
     Quickshell.execDetached([ncScript, "remove", String(key)])
   }
   function clearNotifications() {
     notificationList = []
+    var service = Bandeau.notifications
+    if (service && typeof service.releaseAllStored === "function") service.releaseAllStored()
     Quickshell.execDetached([ncScript, "clear"])
   }
-  // Open the picture a notification pointed at; otherwise the file its toast
-  // opened on click (a Taildrop file: `xdg-open <file>`); otherwise focus the
-  // app that sent it. Any other stored command is never run: an old toast's
+  // Open the picture a notification pointed at; otherwise run what a click on
+  // its toast runs, while poste.notifications still holds it open at its sender
+  // (a chat app opens the right conversation only that way); otherwise the file
+  // its toast opened on click (a Taildrop file: `xdg-open <file>`); otherwise
+  // focus the app that sent it. Any other stored command is never run: an old toast's
   // action (restart the shell, install) must not fire again from the list.
   // The Notification Center's archive keeps no command, so it is read back
   // from poste.notifications' own files, named by the same key: the toast
@@ -550,6 +556,8 @@ Item {
   function activateStoredNotification(n) {
     if (!n) return
     if (n.file) { Quickshell.execDetached(["xdg-open", String(n.file)]); return }
+    var service = Bandeau.notifications
+    if (service && typeof service.invokeStored === "function" && service.invokeStored(String(n.key || ""))) return
     if (!/^[0-9]+-[0-9]+$/.test(String(n.key || ""))) { focusNotificationApp(n); return }
     toastCommandComponent.createObject(root, { note: n }).running = true
   }

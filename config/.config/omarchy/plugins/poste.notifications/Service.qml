@@ -150,13 +150,22 @@ Item {
     notification.tracked = true
     var snapshot = snapshotOf(notification)
     liveRefs[snapshot.originalId] = notification
+    // The timestamp the popup is showing under: a retained notification that
+    // its sender updates comes back as a new toast (see refreshPopup).
+    var track = { timestamp: snapshot.timestamp }
     // Guard the delete: a newer notification may have reused this originalId
     // (freedesktop replaces_id) and taken over the map slot.
     notification.closed.connect(function() {
       if (service.liveRefs[snapshot.originalId] === notification)
         delete service.liveRefs[snapshot.originalId]
+      service.forgetRetained(notification)
     })
+    watchForUpdates(notification, snapshot.originalId, track)
+    showNotification(notification, snapshot)
+  }
 
+  // Put a tracked notification on screen, or into history when DND silences it.
+  function showNotification(notification, snapshot) {
     // DND bypass rules: chat apps abuse urgency=critical to force
     // visibility, so critical alone isn't enough - we also require the
     // sender to be CLI-style. See shouldBypassDnd().
@@ -179,7 +188,6 @@ Item {
       "--app", String(notification.appName || ""),
       "--urgency", ["low", "normal", "critical"][Number(snapshot.urgency)] || "normal"])
     persistPopupFile(snapshot)
-    watchForUpdates(notification, snapshot)
     // Qt.callLater avoids "QV4::Object::insertMember" crashes when a
     // Repeater is mid-incubation while we mutate its model.
     Qt.callLater(function() {
@@ -238,9 +246,9 @@ Item {
   // we are already holding. The card draws a snapshot copied out of that
   // object - deliberately, since the object itself must stay out of the model
   // - so nothing reaches the screen until we copy it again.
-  function watchForUpdates(notification, snapshot) {
+  function watchForUpdates(notification, originalId, track) {
     function refresh() {
-      service.refreshPopup(notification, snapshot.originalId, snapshot.timestamp)
+      if (!service.refreshPopup(notification, originalId, track.timestamp)) service.reshowRetained(notification, originalId, track)
     }
 
     for (var i = 0; i < updateSignals.length; i++) {
@@ -249,31 +257,34 @@ Item {
     }
   }
 
+  // Copy an update onto the popup still showing it. Returns false only when
+  // the notification is still ours and no popup shows it any more.
   function refreshPopup(notification, originalId, timestamp) {
     // A newer notification may have taken this id over, and the object may
     // outlive its popup - in both cases there is nothing here to refresh.
-    if (service.liveRefs[originalId] !== notification) return
+    if (service.liveRefs[originalId] !== notification) return true
 
     var updated
     try {
       updated = NotificationLogic.replacementSnapshot(notification, originalId, timestamp)
     } catch (e) {
       // Object torn down by the server while the signal was in flight.
-      return
+      return true
     }
 
     var roles = NotificationLogic.popupRoles()
     for (var i = 0; i < popupModel.count; i++) {
       var row = popupModel.get(i)
       if (!row || row.originalId !== originalId || row.timestamp !== timestamp) continue
-      if (!NotificationLogic.popupRowChanged(row, updated)) return
+      if (!NotificationLogic.popupRowChanged(row, updated)) return true
       for (var r = 0; r < roles.length; r++) popupModel.setProperty(i, roles[r], updated[roles[r]])
       // The file name is the timestamp and id this popup was persisted under,
       // so the rewrite lands on the same file: a restart restores the version
       // last shown, and so does the copy that ends up in history.
       persistPopupFile(updated)
-      return
+      return true
     }
+    return false
   }
 
   // A restored row carries an id from the previous server generation, and
@@ -315,7 +326,7 @@ Item {
   function closePopup(index) {
     var entry = index >= 0 && index < popupModel.count ? popupModel.get(index) : null
     if (entry) markSeenUpTo(entry.timestamp)
-    dismissPopup(index)
+    removePopup(index, "close")
   }
 
   function expirePopup(index) {
@@ -331,6 +342,15 @@ Item {
     // id would dismiss that unrelated notification at the server.
     var restored = isRestoredRow(entry)
     var ref = !restored && originalId >= 0 ? liveRefs[originalId] : null
+    // Read before the row goes: the model hands out a proxy, not a copy.
+    var keep = !!ref && (reason === "expire" || reason === "close") && !entry.ephemeral
+    var stem = entry ? NotificationLogic.imageStem(entry) : ""
+    var shown = null
+    if (keep) {
+      shown = {}
+      var roles = NotificationLogic.popupRoles()
+      for (var r = 0; r < roles.length; r++) shown[roles[r]] = entry[roles[r]]
+    }
     // The popup is leaving the screen - for any reason - so its file must not
     // survive to the next shell restart. It becomes the newest history entry
     // instead. Rows that never had a file (a history replay, the empty-history
@@ -340,6 +360,11 @@ Item {
       if (restored) delete restoredPopups[NotificationLogic.popupFileName(entry)]
     }
     popupModel.remove(index)
+    // A toast that expires or is closed, rather than clicked, keeps its
+    // notification open at the server while it sits in the Notification
+    // Center, so a click there can still run the sender's action (see
+    // retainNotification).
+    if (keep && retainNotification(stem, ref, shown)) return
     if (ref) {
       try {
         if (ref.tracked) {
@@ -354,6 +379,139 @@ Item {
 
   function clearPopups() {
     while (popupModel.count > 0) dismissPopup(0)
+  }
+
+  // ---------------------------------------------------- retained notifications
+  //
+  // Notifications whose toast left the screen without a click stay open at
+  // the server, keyed by file stem (timestamp-originalId, the key the
+  // Notification Center lists them under), so a click there runs the very
+  // action the toast would have run. Chat apps (Discord, Slack) only open the
+  // right conversation through that action, and forget it once told the
+  // notification closed. Only those with a "default" action are kept, the
+  // newest retainLimit entries; they die with the shell, after which a click
+  // falls back to focusing the app.
+  readonly property int retainLimit: 20
+  // [{ stem, ref, shown }], oldest first. `shown` is what the toast last drew.
+  // A notification its sender updated comes back under a new stem, and both
+  // entries then point at the same ref: either one runs its action.
+  property var retained: []
+
+  function defaultActionOf(ref) {
+    try {
+      var actions = ref && ref.actions ? ref.actions : []
+      for (var i = 0; i < actions.length; i++)
+        if (actions[i] && actions[i].identifier === "default") return actions[i]
+    } catch (e) {
+      // Notification already torn down by the server.
+    }
+    return null
+  }
+
+  function retainNotification(stem, ref, shown) {
+    try {
+      if (!ref.tracked || !defaultActionOf(ref)) return false
+    } catch (e) {
+      return false
+    }
+    retained = retained.filter(function(item) { return item.stem !== stem })
+      .concat([{ stem: stem, ref: ref, shown: shown }])
+    while (retained.length > retainLimit) dropRetained(retained[0], true)
+    return true
+  }
+
+  function retainedByStem(stem) {
+    for (var i = 0; i < retained.length; i++)
+      if (retained[i].stem === stem) return retained[i]
+    return null
+  }
+
+  function latestRetained(ref) {
+    for (var i = retained.length - 1; i >= 0; i--)
+      if (retained[i].ref === ref) return retained[i]
+    return null
+  }
+
+  // The notification closed at the server: nothing is left to hold.
+  function forgetRetained(ref) {
+    retained = retained.filter(function(item) { return item.ref !== ref })
+  }
+
+  function closeRetained(ref, expired) {
+    forgetRetained(ref)
+    try {
+      if (ref.tracked) {
+        if (expired && typeof ref.expire === "function") ref.expire()
+        else ref.dismiss()
+      }
+    } catch (e) {
+      // Object already torn down by the server - nothing to close.
+    }
+  }
+
+  // Let go of one entry; the notification closes with its last entry.
+  function dropRetained(item, expired) {
+    retained = retained.filter(function(other) { return other !== item })
+    if (!latestRetained(item.ref)) closeRetained(item.ref, expired)
+  }
+
+  // The sender updated a retained notification in place (replaces_id): for
+  // the user that is a new message, so it comes back as a new toast, unless
+  // nothing it draws changed.
+  function reshowRetained(notification, originalId, track) {
+    var item = latestRetained(notification)
+    if (!item) return
+    var snapshot
+    try {
+      snapshot = NotificationLogic.replacementSnapshot(notification, originalId, Date.now())
+    } catch (e) {
+      return
+    }
+    if (!NotificationLogic.popupRowChanged(item.shown, snapshot)) return
+    track.timestamp = snapshot.timestamp
+    showNotification(notification, snapshot)
+  }
+
+  // A click on an entry of the Notification Center: run what a click on its
+  // toast runs. False when there is nothing left to run, and the caller
+  // falls back to its own handling. A toast still on screen that carries a
+  // command is left to the caller too, which only lets a file be opened.
+  function invokeStored(stem) {
+    stem = String(stem || "")
+    for (var i = 0; i < popupModel.count; i++) {
+      var row = popupModel.get(i)
+      if (!row || NotificationLogic.imageStem(row) !== stem) continue
+      if (NotificationLogic.parseExecArgv(row.execArgv)) return false
+      invokePopupDefault(i)
+      return true
+    }
+    var item = retainedByStem(stem)
+    if (!item) return false
+    var invoked = invokeDefaultAction(item.ref)
+    closeRetained(item.ref, false)
+    return invoked
+  }
+
+  // The entry was removed from the Notification Center.
+  function releaseStored(stem) {
+    var item = retainedByStem(String(stem || ""))
+    if (item) dropRetained(item, false)
+  }
+
+  function releaseAllStored() {
+    while (retained.length > 0) closeRetained(retained[0].ref, false)
+  }
+
+  function invokeDefaultAction(ref) {
+    var action = defaultActionOf(ref)
+    if (!action) return false
+    try {
+      action.invoke()
+      return true
+    } catch (e) {
+      console.warn("invoke default failed:", e)
+      return false
+    }
   }
 
   // Run the popup's click action, then dismiss. Omarchy's own toasts carry the
@@ -377,22 +535,8 @@ Item {
     // Restored rows have no live actions, and looking up liveRefs by their
     // old-generation id could fire an unrelated fresh notification's action.
     var ref = entry && !isRestoredRow(entry) ? liveRefs[entry.originalId] : null
-    var invoked = false
-    try {
-      if (ref && ref.actions) {
-        for (var i = 0; i < ref.actions.length; i++) {
-          var action = ref.actions[i]
-          if (action && action.identifier === "default") {
-            action.invoke()
-            invoked = true
-            break
-          }
-        }
-      }
-    } catch (e) {
-      // Notification already torn down by the server - fall through to focus.
-      console.warn("invoke default failed:", e)
-    }
+    // A notification already torn down by the server falls through to focus.
+    var invoked = invokeDefaultAction(ref)
     // Chat apps (Slack, Discord, Vesktop, etc.) rarely register a "default"
     // libnotify action - they just expect clicking the notification to
     // focus their window. Fall back to focusing the sending app by class so
