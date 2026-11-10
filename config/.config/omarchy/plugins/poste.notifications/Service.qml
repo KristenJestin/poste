@@ -1143,14 +1143,15 @@ Item {
 
   // What the banner card shows for a row of the model (see NotificationView.qml):
   // the brand tile (Claude Code, Codex), otherwise the image or the application's icon, otherwise
-  // the glyph; the body without image tags.
+  // the glyph; the body without image tags. An icon name the theme does not have counts as no
+  // icon: Qt would draw its "missing" checkerboard.
   function present(row) {
     var brand = AgentBrand.brand(row.summary, row.app, row.appIcon)
-    var image = String(row.image || "")
+    var image = fileUrl(String(row.image || ""))
     return {
       title: String(row.summary || row.app || "Notification"),
       body: NotificationLogic.sanitizeBody(row.body, row.app, row.appIcon),
-      icon: brand ? "" : (image.length > 0 ? fileUrl(image) : themedIcon(row.appIcon)),
+      icon: brand ? "" : (image.length > 0 ? image : themedIcon(row.appIcon)),
       crop: image.length > 0,
       glyph: brand ? brand.glyph : String(row.glyph || ""),
       tile: brand ? brand.tile : "",
@@ -1159,6 +1160,8 @@ Item {
     }
   }
   function fileUrl(value) {
+    // A theme icon by name (notify-send -i gives one as the image): only if the theme has it.
+    if (value.indexOf("image://icon/") === 0) return Quickshell.iconPath(value.slice(13).split("?")[0], true)
     if (value.indexOf("file://") === 0 || value.indexOf("image://") === 0) return value
     if (value.charAt(0) === "/") return Util.fileUrl(value)
     return value

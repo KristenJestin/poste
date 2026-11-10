@@ -2,52 +2,81 @@ import QtQuick
 import QtQuick.Effects
 import "../components"
 
-// The banner's notifications, under the dictated text and the OSD: the most recent on top (as
-// close as possible to the island), the others go down. Three at most at a time on a screen; the
-// oldest wait, hidden and without a countdown, for a place to free up.
+// The banner's notifications, at the top left of the screen, in the manner of the Ding
+// notification library: each card comes in from above as a 44 px circle holding only its
+// icon, then opens on a spring into a pill sized to its text, which comes in out of a blur. A
+// card whose content changes (sender update, same text again) morphs in place instead of
+// leaving: the same text sent again shows "×2" on the card already there.
+//
+// Three cards at most on a screen, in a column: the most recent on top, the others slide down
+// to make room for it, first for its circle, then for the card it opens into. Hovering the
+// column pauses every countdown. The oldest wait, hidden and without a countdown, for a place
+// to free up.
 //
 // The service (see Bandeau.qml) gives the model, the screen of each toast and, by present(row),
 // what the card shows: { title, body, icon (image URL or ""), crop (image to crop),
 // glyph, tile (tile background of a brand or ""), ink (glyph color on that tile),
 // critical }.
 //
-// The view keeps its own list of the displayed cards (`cards`), kept up to date from the service's
-// model: a card that has left stays there for the time of its exit, then the view removes it. The
-// cards are laid out by a Column; each one takes a place (`slot`) there whose height is
-// animated. The place opens before the card appears, follows its height when the content
-// changes, and closes once the card is erased: two cards never overlap, even
-// in the middle of an animation.
+// The view keeps its own list of the displayed cards (`cards`), kept up to date from the
+// service's model: a card that has left stays there for the time of its exit, then the view
+// removes it. Each card reports its natural size; the view places them (`layout`) and each card
+// follows its place on springs, so a movement interrupted by another goes on without a jolt.
 Item {
   id: view
   required property var bandeau
   required property string screenName
 
   readonly property var source: bandeau.source
-  readonly property int cardWidth: 400
-  width: cardWidth
+  // Ding's measures: the circle, the width a text may take.
+  readonly property int circle: 44
+  readonly property int maxTextWidth: 300
+  // "left" or "right": the cards are aligned on that edge of the view (the pill opens toward the
+  // other side); otherwise centered.
+  property string align: "center"
 
   // The window stays there as long as a card is displayed or leaving.
   readonly property bool live: cards.count > 0
-  // Height taken by the cards, from the top of the view (area that takes the mouse).
-  readonly property real cardsHeight: stack.height
+  // Area taken by the cards, from the top of the view (area that takes the mouse).
+  readonly property real cardsHeight: layout.height
+  width: Math.max(circle, layout.width)
+  height: layout.height
 
   // ---------------------------------------------------------------- the displayed list
-  // From the top (the most recent) to the bottom (the oldest), as the Column lays them out.
   ListModel { id: cards }
   property int nextUid: 1
+  property int cardsRev: 0
 
-  // What must be displayed: the rows of this screen, from the most recent to the oldest,
-  // three at most.
+  // The rows of this screen grouped by what they show (same application, title and text: the
+  // same notification sent again), three at most. A group keeps the key of its oldest row
+  // (`anchor`): its card stays the same when a copy comes in, and in the same place (the groups
+  // are ordered by their oldest row, the most recent first), so it never crosses the others.
   function wanted() {
     var src = source
     var out = []
     if (!src || !src.popupModel) return out
     var m = src.popupModel
-    for (var i = 0; i < m.count && out.length < bandeau.maxNotifications; i++) {
+    var byLook = {}
+    for (var i = 0; i < m.count; i++) {
       var row = m.get(i)
       var key = src.popupKey(row)
-      if (src.popupOnScreen(key, screenName)) out.push({ key: key, row: row })
+      if (!src.popupOnScreen(key, screenName)) continue
+      var look = lookOf(row)
+      var same = String(row.app || "") + "\n" + look.title + "\n" + look.body
+      var group = byLook[same]
+      if (group) {
+        group.anchor = key
+        group.anchorIndex = i
+        group.keys.push(key)
+        group.ids.push(String(row.originalId))
+        continue
+      }
+      if (out.length >= bandeau.maxNotifications) continue
+      group = { anchor: key, anchorIndex: i, newest: key, keys: [key], ids: [String(row.originalId)], look: look }
+      byLook[same] = group
+      out.push(group)
     }
+    out.sort(function(a, b) { return a.anchorIndex - b.anchorIndex })
     return out
   }
   // What the card shows of a row: everything is copied, the card no longer reads the service.
@@ -65,55 +94,93 @@ Item {
       lifetime: Number(source.durationFor(row.urgency, row.expireTimeout)) || 0
     }
   }
+  function fieldsOf(group, rank) {
+    var f = group.look
+    f.newestKey = group.newest
+    f.keys = group.keys.join("\n")
+    f.ids = "," + group.ids.join(",") + ","
+    f.count = group.keys.length
+    f.rank = rank
+    return f
+  }
   function sync() {
     var want = wanted()
-    var rank = {}
-    for (var w = 0; w < want.length; w++) rank[want[w].key] = w
-    // The cards that have no more room leave; the others take their content again.
-    var present = {}
+    var byAnchor = {}
+    for (var w = 0; w < want.length; w++) byAnchor[want[w].anchor] = w
+    var taken = {}
+    var orphans = []
     for (var c = 0; c < cards.count; c++) {
       var e = cards.get(c)
       if (e.leaving) continue
-      if (rank[e.entryKey] === undefined) {
-        cards.setProperty(c, "leaving", true)
+      if (byAnchor[e.entryKey] === undefined) { orphans.push(c); continue }
+      taken[byAnchor[e.entryKey]] = true
+      update(c, fieldsOf(want[byAnchor[e.entryKey]], byAnchor[e.entryKey]))
+    }
+    // A card whose rows are all gone takes over a new group that shares one of its
+    // notifications (the sender replaced it): it morphs instead of leaving.
+    for (var o = 0; o < orphans.length; o++) {
+      var card = cards.get(orphans[o])
+      var heir = -1
+      for (var k = 0; k < want.length && heir < 0; k++) {
+        if (taken[k]) continue
+        for (var d = 0; d < want[k].ids.length; d++)
+          if (card.ids.indexOf("," + want[k].ids[d] + ",") >= 0) { heir = k; break }
+      }
+      if (heir < 0) {
+        cards.setProperty(orphans[o], "leaving", true)
         continue
       }
-      present[e.entryKey] = true
-      var look = lookOf(want[rank[e.entryKey]].row)
-      for (var name in look)
-        if (e[name] !== look[name]) cards.setProperty(c, name, look[name])
+      taken[heir] = true
+      cards.setProperty(orphans[o], "entryKey", want[heir].anchor)
+      update(orphans[o], fieldsOf(want[heir], heir))
     }
-    // The new ones come in at their rank: above the first older card.
-    for (var k = 0; k < want.length; k++) {
-      if (present[want[k].key]) continue
-      var at = cards.count
-      for (var j = 0; j < cards.count; j++) {
-        var other = cards.get(j)
-        if (!other.leaving && rank[other.entryKey] !== undefined && rank[other.entryKey] > k) { at = j; break }
-      }
-      var entry = lookOf(want[k].row)
+    for (var n = 0; n < want.length; n++) {
+      if (taken[n]) continue
+      var entry = fieldsOf(want[n], n)
       entry.uid = nextUid++
-      entry.entryKey = want[k].key
+      entry.entryKey = want[n].anchor
       entry.leaving = false
-      cards.insert(at, entry)
+      cards.append(entry)
     }
+    cardsRev++
+  }
+  function update(index, fields) {
+    var e = cards.get(index)
+    for (var name in fields)
+      if (e[name] !== fields[name]) cards.setProperty(index, name, fields[name])
   }
   function drop(uid) {
     for (var c = 0; c < cards.count; c++)
-      if (cards.get(c).uid === uid) { cards.remove(c); return }
+      if (cards.get(c).uid === uid) { cards.remove(c); break }
+    delete sizes[uid]
+    cardsRev++
   }
-  // A click: the row is found again by its key in today's model.
+  // A click: the rows of the card are found again by their key in today's model. Opening
+  // invokes the most recent and closes its copies; closing and expiring take them all.
   function act(entryKey, what) {
     var src = source
     if (!src || !src.popupModel) return
-    var m = src.popupModel
-    for (var i = 0; i < m.count; i++) {
-      if (src.popupKey(m.get(i)) !== entryKey) continue
-      if (what === "close") src.closePopup(i)
-      else if (what === "invoke") src.invokePopupDefault(i)
+    var card = null
+    for (var c = 0; c < cards.count; c++)
+      if (cards.get(c).entryKey === entryKey && !cards.get(c).leaving) card = cards.get(c)
+    if (!card) return
+    var keys = card.keys.split("\n")
+    var newest = card.newestKey
+    for (var k = 0; k < keys.length; k++) {
+      var i = indexOfKey(keys[k])
+      if (i < 0) continue
+      if (what === "invoke") {
+        if (keys[k] === newest) src.invokePopupDefault(i)
+        else src.closePopup(i)
+      } else if (what === "close") src.closePopup(i)
       else src.expirePopup(i)
-      return
     }
+  }
+  function indexOfKey(key) {
+    var m = source.popupModel
+    for (var i = 0; i < m.count; i++)
+      if (source.popupKey(m.get(i)) === key) return i
+    return -1
   }
 
   // One update per loop turn, whatever the number of changes.
@@ -148,259 +215,403 @@ Item {
     function onFocusedScreenChanged() { view.queueSync() }
   }
 
-  // ---------------------------------------------------------------- the stack
-  Column {
-    id: stack
-    anchors.top: parent.top
-    anchors.horizontalCenter: parent.horizontalCenter
-    width: view.cardWidth
+  // ---------------------------------------------------------------- the column
+  // Size of each card (uid -> { w, h }), reported by the card: its circle until it opens, then
+  // its natural size.
+  property var sizes: ({})
+  property int sizesRev: 0
+  function report(uid, w, h) {
+    var s = sizes[uid]
+    if (s && s.w === w && s.h === h) return
+    sizes[uid] = { w: w, h: h }
+    sizesRev++
+  }
 
-    Repeater {
-      model: cards
+  HoverHandler { id: columnHover }
+  readonly property bool paused: columnHover.hovered
 
-      delegate: Item {
-        id: slot
-        required property int uid
-        required property string entryKey
-        required property bool leaving
-        required property string title
-        required property string body
-        required property string icon
-        required property bool crop
-        required property string glyph
-        required property string tile
-        required property string ink
-        required property bool critical
-        required property double lifetime
+  // The place of each card that is not leaving (uid -> { y, w, h }), and the size of the whole.
+  readonly property var layout: placeCards(cardsRev, sizesRev)
+  function placeCards() {
+    var order = []
+    for (var c = 0; c < cards.count; c++) {
+      var e = cards.get(c)
+      if (!e.leaving) order.push({ uid: e.uid, rank: e.rank })
+    }
+    order.sort(function(a, b) { return a.rank - b.rank })
+    var places = {}
+    var y = 0
+    var width = 0
+    var height = 0
+    for (var i = 0; i < order.length; i++) {
+      var s = sizes[order[i].uid] || { w: circle, h: circle }
+      places[order[i].uid] = { y: y, w: s.w, h: s.h }
+      width = Math.max(width, s.w)
+      height = y + s.h
+      y += s.h + bandeau.gap
+    }
+    return { places: places, width: width, height: height }
+  }
 
-        width: stack.width
-        // The place of the card and of the gap below, in proportion to its opening.
-        property real openness: 0
-        property real collapse: 0
-        height: (card.height + view.bandeau.gap) * openness * (1 - collapse)
-        Behavior on openness { NumberAnimation { duration: 300; easing.type: Easing.OutQuint } }
-        Component.onCompleted: Qt.callLater(function() { slot.openness = 1 })
+  Repeater {
+    model: cards
 
-        // Entry: the card appears as soon as its place can contain it (the gap absorbs the end
-        // of the opening). Exit: the card fades in place, then its place closes.
-        property bool entered: false
-        onHeightChanged: if (!entered && !leaving && openness > 0 && height >= card.height - 0.5) entered = true
-        property real leave: 0
-        onLeavingChanged: if (leaving) {
-          life.stop()
-          exit.start()
+    delegate: Item {
+      id: card
+      required property int uid
+      required property string entryKey
+      required property string newestKey
+      required property string keys
+      required property string ids
+      required property int count
+      required property int rank
+      required property bool leaving
+      required property string title
+      required property string body
+      required property string icon
+      required property bool crop
+      required property string glyph
+      required property string tile
+      required property string ink
+      required property bool critical
+      required property double lifetime
+
+      readonly property color tint: critical ? view.bandeau.colorUrgent : view.bandeau.colorAccent
+
+      // ---------------------------------------------------- natural size
+      TextMetrics { id: titleMetrics; font: titleText.font; text: card.title }
+      TextMetrics { id: countMetrics; font: countText.font; text: countText.text }
+      TextMetrics { id: bodyMetrics; font: bodyText.font; text: card.body }
+      readonly property real textWidth: Math.ceil(Math.min(view.maxTextWidth, Math.max(
+        titleMetrics.advanceWidth + (count > 1 ? countMetrics.advanceWidth + 6 : 0),
+        body === "" ? 0 : bodyMetrics.advanceWidth))) + 1
+      // On hover, the pill widens for its close button.
+      readonly property real naturalWidth: 46 + textWidth + 16 + (cardHover.hovered && !leaving ? 30 : 0)
+      readonly property real naturalHeight: Math.max(view.circle, Math.ceil(texts.implicitHeight) + 24)
+      // What the column makes room for: the circle, then the card once open.
+      function reportSize() {
+        view.report(uid, opened ? naturalWidth : view.circle, opened ? naturalHeight : view.circle)
+      }
+      onNaturalWidthChanged: reportSize()
+      onNaturalHeightChanged: reportSize()
+
+      // ---------------------------------------------------- springs
+      // Ding's springs for the entry (lands with a hint of overshoot) and the column (tight, no
+      // wobble); the pill opens on a softer one than Ding's, so the change from circle to card
+      // can be followed.
+      Spring { id: enter; stiffness: 320; damping: 26; precision: 0.001 }
+      Spring { id: shownWidth; stiffness: 170; damping: 22; value: view.circle; to: view.circle }
+      Spring { id: shownHeight; stiffness: 170; damping: 22; value: view.circle; to: view.circle }
+      Spring { id: reveal; stiffness: 170; damping: 22; precision: 0.001 }
+      Spring { id: descent; stiffness: 170; damping: 22; precision: 0.001 }
+      Spring { id: columnY; stiffness: 400; damping: 36 }
+      Spring { id: iconPop; stiffness: 400; damping: 36; precision: 0.001 }
+
+      // The place given by the view; a leaving card keeps its last one.
+      readonly property var place: view.layout.places[uid]
+      property bool opened: false
+      function follow() {
+        if (!place) return
+        columnY.to = place.y
+        shownWidth.to = place.w
+        shownHeight.to = place.h
+      }
+      onPlaceChanged: follow()
+      onOpenedChanged: {
+        reportSize()
+        reveal.to = 1
+        descentTimer.start()
+        restartLife()
+      }
+      Component.onCompleted: {
+        reportSize()
+        if (place) columnY.snap(place.y)
+        follow()
+        enter.to = 1
+        openTimer.start()
+        iconTimer.start()
+      }
+      // The circle lands, its icon pops in and makes its gesture, then the circle opens.
+      Timer { id: openTimer; interval: 700; onTriggered: card.opened = true }
+      Timer { id: descentTimer; interval: 180; onTriggered: descent.to = 1 }
+      Timer { id: iconTimer; interval: 100; onTriggered: { iconPop.to = 1; gestureTimer.start() } }
+      Timer { id: gestureTimer; interval: 380; onTriggered: card.gesture() }
+
+      // New content in place: the text comes back out of the blur, the icon makes its gesture.
+      function refresh() {
+        if (!opened || leaving) return
+        reveal.push(0.35)
+        gesture()
+        restartLife()
+      }
+      onTitleChanged: refresh()
+      onBodyChanged: refresh()
+      onIconChanged: refresh()
+      onCountChanged: refresh()
+      onLifetimeChanged: restartLife()
+
+      // ---------------------------------------------------- exit
+      property real leave: 0
+      onLeavingChanged: if (leaving) {
+        life.stop()
+        exit.start()
+      }
+      SequentialAnimation {
+        id: exit
+        NumberAnimation { target: card; property: "leave"; to: 1; duration: 150; easing.type: Easing.OutCubic }
+        ScriptAction { script: view.drop(card.uid) }
+      }
+
+      // ---------------------------------------------------- lifetime
+      // An animation over the whole duration, paused while the column is hovered, restarted
+      // from the beginning when the content changes.
+      property real remaining: 1
+      NumberAnimation {
+        id: life
+        target: card
+        property: "remaining"
+        to: 0
+        duration: Math.max(1, card.lifetime)
+        paused: running && view.paused
+        onFinished: if (!card.leaving && card.remaining <= 0.001) view.act(card.entryKey, "expire")
+      }
+      function restartLife() {
+        life.stop()
+        remaining = 1
+        if (opened && !leaving && lifetime > 0) {
+          life.from = 1
+          life.start()
         }
-        SequentialAnimation {
-          id: exit
-          NumberAnimation { target: slot; property: "leave"; to: 1; duration: 200; easing.type: Easing.InCubic }
-          NumberAnimation { target: slot; property: "collapse"; to: 1; duration: 260; easing.type: Easing.InOutCubic }
-          ScriptAction { script: view.drop(slot.uid) }
-        }
+      }
 
-        // Lifetime: an animation over the whole duration, paused on hover, restarted from the
-        // beginning when the content changes.
-        property real remaining: 1
-        NumberAnimation {
-          id: life
-          target: slot
-          property: "remaining"
-          to: 0
-          duration: Math.max(1, slot.lifetime)
-          paused: running && hover.hovered
-          onFinished: if (!slot.leaving && slot.remaining <= 0.001) view.act(slot.entryKey, "expire")
-        }
-        function restartLife() {
-          life.stop()
-          remaining = 1
-          if (entered && !leaving && lifetime > 0) {
-            life.from = 1
-            life.start()
-          }
-        }
-        onEnteredChanged: restartLife()
-        onTitleChanged: restartLife()
-        onBodyChanged: restartLife()
-        onIconChanged: restartLife()
-        onLifetimeChanged: restartLife()
+      // ---------------------------------------------------- the card
+      x: view.align === "left" ? 0 : view.align === "right" ? view.width - shownWidth.value : (view.width - shownWidth.value) / 2
+      y: columnY.value - (1 - enter.value) * view.circle - leave * 12
+      width: shownWidth.value
+      height: shownHeight.value
+      z: leaving ? -1 : 1
+      opacity: Math.max(0, Math.min(1, enter.value)) * (1 - leave)
+      transform: Scale {
+        origin.x: card.width / 2
+        origin.y: card.height / 2
+        readonly property real s: (0.5 + 0.5 * enter.value) * (1 - 0.08 * card.leave)
+        xScale: s
+        yScale: s
+      }
+      // Exit: the card blurs while it fades.
+      layer.enabled: leave > 0
+      layer.effect: MultiEffect {
+        blurEnabled: true
+        blurMax: 16
+        blur: card.leave * 0.25
+      }
 
+      HoverHandler { id: cardHover }
+
+      BandeauSurface {
+        anchors.fill: parent
+        bandeau: view.bandeau
+        radius: 22
+      }
+
+      MouseArea {
+        anchors.fill: parent
+        enabled: !card.leaving
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        cursorShape: Qt.PointingHandCursor
+        onClicked: function(mouse) { view.act(card.entryKey, mouse.button === Qt.RightButton ? "close" : "invoke") }
+      }
+
+      // The content, laid out at its natural size, clipped to the shown size.
+      Item {
+        anchors.fill: parent
+        clip: true
+
+        // The icon: the image or the application's icon, otherwise the accent glyph (or the
+        // brand's tile, Claude Code or Codex), in a 44 px square at the leading edge.
         Item {
-          id: card
-          width: parent.width
-          anchors.top: parent.top
-          // Final height (the content is laid out right away), then shown height, animated
-          // when the content changes; the place follows, the cards below go down with it.
-          readonly property real fullHeight: Math.max(52, content.implicitHeight + 2 * 12)
-          height: fullHeight
-          Behavior on height {
-            enabled: slot.entered && !slot.leaving
-            NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
-          }
+          id: iconBox
+          width: view.circle
+          height: view.circle
+          property real pulse: 1
+          property real shake: 0
 
-          property real fall: slot.entered ? 0 : -view.bandeau.gap
-          Behavior on fall { NumberAnimation { duration: 360; easing.type: Easing.OutQuint } }
-          transform: Translate { y: card.fall - slot.leave * 8 }
-          opacity: (slot.entered ? 1 : 0) * (1 - slot.leave)
-          Behavior on opacity { enabled: slot.leave === 0; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-          scale: (slot.entered ? (hover.hovered && !slot.leaving ? 1.012 : 1) : 0.94) - slot.leave * 0.05
-          Behavior on scale { enabled: slot.leave === 0; NumberAnimation { duration: 340; easing.type: Easing.OutBack; easing.overshoot: 1.2 } }
-
-          readonly property bool oneLine: slot.body === ""
-
-          HoverHandler { id: hover }
-
-          BandeauSurface {
-            id: surface
-            anchors.fill: parent
-            bandeau: view.bandeau
-            radius: card.oneLine ? height / 2 : view.bandeau.blockRadius
-          }
-
-          MouseArea {
-            anchors.fill: parent
-            enabled: !slot.leaving
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
-            cursorShape: Qt.PointingHandCursor
-            onClicked: function(mouse) { view.act(slot.entryKey, mouse.button === Qt.RightButton ? "close" : "invoke") }
-          }
-
-          // The content, at its final height, clipped to the shown height.
-          Item {
-            anchors.fill: parent
-            clip: card.height < card.fullHeight - 0.5
-
-            Item {
-              anchors.left: parent.left
-              anchors.right: parent.right
-              anchors.top: parent.top
-              height: card.fullHeight
-
-              Row {
-                id: content
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.leftMargin: 11
-                anchors.rightMargin: 40
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 12
-
-                // The icon: the image or the application's icon, otherwise the accent glyph (or
-                // the brand's tile, Claude Code or Codex).
-                Item {
-                  id: tile
-                  width: 32; height: 32
-                  anchors.verticalCenter: parent.verticalCenter
-                  readonly property bool hasImage: tileImage.status === Image.Ready
-                  readonly property bool branded: slot.tile !== ""
-                  Rectangle {
-                    anchors.fill: parent
-                    radius: card.oneLine ? width / 2 : 10
-                    visible: tile.branded || !tile.hasImage
-                    color: tile.branded ? slot.tile : view.bandeau.withAlpha(view.bandeau.colorAccent, 0.14)
-                  }
-                  Image {
-                    id: tileImage
-                    anchors.fill: parent
-                    source: tile.branded ? "" : slot.icon
-                    sourceSize.width: 64
-                    sourceSize.height: 64
-                    fillMode: slot.crop ? Image.PreserveAspectCrop : Image.PreserveAspectFit
-                    asynchronous: true
-                    visible: false
-                  }
-                  MultiEffect {
-                    anchors.fill: parent
-                    source: tileImage
-                    visible: !tile.branded && tile.hasImage
-                    maskEnabled: true
-                    maskSource: tileMask
-                  }
-                  Item {
-                    id: tileMask
-                    anchors.fill: parent
-                    layer.enabled: true
-                    visible: false
-                    Rectangle { anchors.fill: parent; radius: card.oneLine ? width / 2 : 10 }
-                  }
-                  Glyph {
-                    anchors.centerIn: parent
-                    visible: tile.branded || !tile.hasImage
-                    glyph: slot.glyph || "󰂚"
-                    color: tile.branded ? slot.ink : view.bandeau.colorAccent
-                    pixelSize: tile.branded ? 20 : 17
-                    fontFamily: view.bandeau.fontFamily
-                  }
-                }
-
-                Column {
-                  id: texts
-                  anchors.verticalCenter: parent.verticalCenter
-                  width: content.width - tile.width - content.spacing
-                  spacing: 2
-                  Row {
-                    width: parent.width
-                    spacing: 7
-                    // Critical: a discreet red dot before the title.
-                    Rectangle {
-                      visible: slot.critical
-                      anchors.verticalCenter: parent.verticalCenter
-                      width: 7; height: 7; radius: 3.5
-                      color: view.bandeau.colorUrgent
-                    }
-                    Text {
-                      width: parent.width - (slot.critical ? 14 : 0)
-                      text: slot.title
-                      textFormat: Text.PlainText
-                      elide: Text.ElideRight
-                      maximumLineCount: 1
-                      color: view.bandeau.colorText
-                      font.family: view.bandeau.fontFamily
-                      font.pixelSize: 14
-                      font.bold: true
-                    }
-                  }
-                  Text {
-                    width: parent.width
-                    visible: text !== ""
-                    text: slot.body
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
-                    maximumLineCount: 2
-                    elide: Text.ElideRight
-                    color: view.bandeau.colorMuted
-                    font.family: view.bandeau.fontFamily
-                    font.pixelSize: 13
-                  }
-                }
-              }
-            }
-          }
-
-          // Close, on hover.
+          // The ripple of the gesture.
           Rectangle {
-            anchors.right: parent.right
-            anchors.rightMargin: 11
-            anchors.verticalCenter: parent.verticalCenter
-            width: 22; height: 22; radius: 11
-            color: view.bandeau.withAlpha(view.bandeau.colorText, closeMouse.containsMouse ? 0.16 : 0.07)
-            opacity: hover.hovered && !slot.leaving ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 150 } }
+            id: ring
+            anchors.centerIn: parent
+            width: 30; height: 30; radius: 15
+            color: "transparent"
+            border.width: 2
+            border.color: card.tint
+            opacity: 0
+          }
+
+          Item {
+            id: tileItem
+            width: 30; height: 30
+            x: (parent.width - width) / 2 + iconBox.shake
+            y: (parent.height - height) / 2
+            scale: (0.25 + 0.75 * iconPop.value) * iconBox.pulse
+            opacity: Math.max(0, Math.min(1, iconPop.value))
+            readonly property bool hasImage: tileImage.status === Image.Ready
+            readonly property bool branded: card.tile !== ""
+            Rectangle {
+              anchors.fill: parent
+              radius: width / 2
+              visible: tileItem.branded || !tileItem.hasImage
+              color: tileItem.branded ? card.tile : view.bandeau.withAlpha(card.tint, 0.16)
+            }
+            Image {
+              id: tileImage
+              anchors.fill: parent
+              source: tileItem.branded ? "" : card.icon
+              sourceSize.width: 64
+              sourceSize.height: 64
+              fillMode: card.crop ? Image.PreserveAspectCrop : Image.PreserveAspectFit
+              asynchronous: true
+              visible: false
+            }
+            MultiEffect {
+              anchors.fill: parent
+              source: tileImage
+              visible: !tileItem.branded && tileItem.hasImage
+              maskEnabled: true
+              maskSource: tileMask
+            }
+            Item {
+              id: tileMask
+              anchors.fill: parent
+              layer.enabled: true
+              visible: false
+              Rectangle { anchors.fill: parent; radius: width / 2 }
+            }
             Glyph {
               anchors.centerIn: parent
-              glyph: "󰅖"
-              color: view.bandeau.colorText
-              pixelSize: 12
+              visible: tileItem.branded || !tileItem.hasImage
+              glyph: card.glyph || "󰂚"
+              color: tileItem.branded ? card.ink : card.tint
+              pixelSize: tileItem.branded ? 18 : 16
               fontFamily: view.bandeau.fontFamily
-            }
-            MouseArea {
-              id: closeMouse
-              anchors.fill: parent
-              enabled: !slot.leaving
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onClicked: view.act(slot.entryKey, "close")
             }
           }
         }
+
+        // The texts, at the right of the icon: they come in out of a blur, from the left; the
+        // description rises after the title.
+        Column {
+          id: texts
+          x: 46 - (1 - reveal.value) * 12
+          y: 12
+          width: card.textWidth
+          spacing: 3
+          opacity: Math.max(0, Math.min(1, reveal.value * 1.5 - 0.25))
+          layer.enabled: reveal.value < 0.999
+          layer.effect: MultiEffect {
+            blurEnabled: true
+            blurMax: 16
+            blur: Math.max(0, 1 - reveal.value) * 0.6
+          }
+
+          Row {
+            width: parent.width
+            spacing: 6
+            Text {
+              id: titleText
+              width: Math.min(implicitWidth, parent.width - (countText.visible ? countText.width + 6 : 0))
+              text: card.title
+              textFormat: Text.PlainText
+              elide: Text.ElideRight
+              maximumLineCount: 1
+              color: view.bandeau.colorText
+              font.family: view.bandeau.fontFamily
+              font.pixelSize: 14
+              font.weight: Font.DemiBold
+            }
+            // The same notification sent again.
+            Text {
+              id: countText
+              visible: card.count > 1
+              text: "×" + card.count
+              color: view.bandeau.colorText
+              opacity: 0.7
+              font.family: view.bandeau.fontFamily
+              font.pixelSize: 13
+              font.features: { "tnum": 1 }
+            }
+          }
+          Text {
+            id: bodyText
+            width: parent.width
+            visible: text !== ""
+            text: card.body
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            maximumLineCount: 3
+            elide: Text.ElideRight
+            color: view.bandeau.colorMuted
+            font.family: view.bandeau.fontFamily
+            font.pixelSize: 13
+            transform: Translate { y: (1 - descent.value) * 12 }
+          }
+        }
+
+      }
+
+      // Close, on hover once the card is open (the pill widens for it; on the circle it would
+      // cover the icon and take its click).
+      Rectangle {
+        visible: card.opened
+        anchors.right: parent.right
+        anchors.rightMargin: 9
+        y: 9
+        width: 26; height: 26; radius: 13
+        color: view.bandeau.withAlpha(view.bandeau.colorText, closeMouse.containsMouse ? 0.16 : 0.07)
+        opacity: cardHover.hovered && !card.leaving ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 150 } }
+        scale: closeMouse.pressed ? 0.96 : 1
+        Glyph {
+          anchors.centerIn: parent
+          glyph: "󰅖"
+          color: view.bandeau.colorText
+          pixelSize: 12
+          fontFamily: view.bandeau.fontFamily
+        }
+        MouseArea {
+          id: closeMouse
+          anchors.fill: parent
+          enabled: !card.leaving
+          hoverEnabled: true
+          cursorShape: Qt.PointingHandCursor
+          onClicked: view.act(card.entryKey, "close")
+        }
+      }
+
+      // ---------------------------------------------------- gesture
+      // Ding's gestures: a critical card shakes, the others pulse with a ripple.
+      function gesture() {
+        if (critical) shakeAnim.restart()
+        else {
+          pulseAnim.restart()
+          rippleAnim.restart()
+        }
+      }
+      SequentialAnimation {
+        id: pulseAnim
+        NumberAnimation { target: iconBox; property: "pulse"; to: 1.14; duration: 180; easing.type: Easing.OutCubic }
+        NumberAnimation { target: iconBox; property: "pulse"; to: 1; duration: 270; easing.type: Easing.InOutCubic }
+      }
+      ParallelAnimation {
+        id: rippleAnim
+        NumberAnimation { target: ring; property: "scale"; from: 1; to: 1.9; duration: 700; easing.type: Easing.OutCubic }
+        NumberAnimation { target: ring; property: "opacity"; from: 0.55; to: 0; duration: 700; easing.type: Easing.OutCubic }
+      }
+      SequentialAnimation {
+        id: shakeAnim
+        NumberAnimation { target: iconBox; property: "shake"; to: -2.5; duration: 105 }
+        NumberAnimation { target: iconBox; property: "shake"; to: 2.5; duration: 105 }
+        NumberAnimation { target: iconBox; property: "shake"; to: -1.5; duration: 105 }
+        NumberAnimation { target: iconBox; property: "shake"; to: 0; duration: 105 }
       }
     }
   }

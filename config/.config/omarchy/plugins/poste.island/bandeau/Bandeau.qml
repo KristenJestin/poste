@@ -16,10 +16,11 @@ import "file:///usr/share/omarchy/shell/plugins/osd/OsdModel.js" as OsdModel
 // linked folder and files linked one by one like on the machine). It holds the state and draws one
 // window per screen (BandeauWindow.qml), created on first use.
 //
-// Two places:
+// Three places:
 // - Just under the island, a stack that follows its bottom edge (that of the open view if there is one):
-//   from top to bottom, the dictated text, the OSD, then the notifications (three at most, the most
-//   recent on top). The island is never covered or enlarged.
+//   from top to bottom, the dictated text, then the OSD. The island is never covered or enlarged.
+// - At the top left, against the top of the screen, the notifications (three at most, in a
+//   column that grows downward, see NotificationView.qml).
 // - At the bottom of the active screen, alone, the dictation pill: the microphone and the wave while
 //   listening, the dots during the transcription.
 //
@@ -217,7 +218,7 @@ Singleton {
 
   // ---------------------------------------------------------------- demo
   // omarchy-shell bandeau demo: a rising volume OSD, a music OSD, two
-  // notifications (one of which has a text that grows longer), a dictation (the pill and its wave at the bottom,
+  // notifications (one of which has a text that grows longer, then comes again: ×2), a dictation (the pill and its wave at the bottom,
   // then a text under the island that goes onto two lines), then the volume muted, all invented, on
   // the active screen (the demo follows it). Nothing is sent to the notification server or written to
   // the history.
@@ -287,7 +288,8 @@ Singleton {
     function() { root.showOsd("volume", "", "40", "100", "", "1600") },
     function() { root.showOsd("volume-muted", "", "40", "100", "", "1600", true) },
     function() { root.demoDictation = false },
-    function() {}, function() {}, function() {}, function() {}, function() {},
+    // The same notification again: the card already there shows ×2.
+    function() { root.demoNotify(5, "󰄬", "Build finished", "example-api · 42 tests passed, three warnings to review before going live", 1) }, function() {}, function() {}, function() {}, function() {},
     function() { root.demoRunning = false; demoModel.clear() }
   ]
   Timer {

@@ -8,10 +8,13 @@ import Quickshell.Wayland
 //
 // At the top, the stack, just under the bottom edge of the island as it is drawn: it follows its
 // spring frame by frame, so it goes down under a view that opens and goes up when it
-// closes, without ever covering it. From top to bottom: the dictated text, the OSD, the
-// notifications. Each piece keeps the place it takes (`space`, animated), those
-// below slide when it arrives or leaves. The OSD and the dictated text go to the active screen;
-// a notification stays on the screen where it appeared (rule of the service).
+// closes, without ever covering it. From top to bottom: the dictated text, then the OSD. Each
+// piece keeps the place it takes (`space`, animated), those below slide when it arrives or
+// leaves. The OSD and the dictated text go to the active screen.
+//
+// At the top left, the notifications: they come from outside, they have nothing to do with the
+// island. Against the top of the screen, at the margin of the windows (Hyprland's gaps_out). A
+// notification stays on the screen where it appeared (rule of the service).
 //
 // At the bottom of the active screen, alone: the dictation pill.
 PanelWindow {
@@ -23,6 +26,9 @@ PanelWindow {
 
   // Top of the stack: a gap under this screen's island (the top of the screen without an island).
   readonly property real stackTop: (bandeau.islandEdges[screenName] || 0) + bandeau.islandGap
+  // Margin of the notifications from the edges: the same value as Hyprland's gaps_out, set by
+  // hand (change both together).
+  readonly property int windowMargin: 10
 
   visible: dictation.live || osdView.live || notifs.live || pill.live
   color: "transparent"
@@ -34,15 +40,14 @@ PanelWindow {
   WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
   mask: Region { item: hitArea }
 
-  // Only area that takes the mouse: the notification cards, plus the gap above (a
-  // card that comes in goes down from there). Direct child of the window, so that the mask follows when
-  // the stack goes up or down.
+  // Only area that takes the mouse: the column of notification cards. Direct child of the
+  // window, so that the mask follows when the column grows or shrinks.
   Item {
     id: hitArea
     x: notifs.x
-    y: notifs.y - win.bandeau.gap
+    y: notifs.y
     width: notifs.width
-    height: notifs.cardsHeight > 0 ? notifs.cardsHeight + win.bandeau.gap : 0
+    height: notifs.cardsHeight
   }
 
   DictationView {
@@ -66,8 +71,10 @@ PanelWindow {
     id: notifs
     bandeau: win.bandeau
     screenName: win.screenName
-    anchors.horizontalCenter: parent.horizontalCenter
-    y: win.stackTop + dictation.space + osdView.space
+    align: "left"
+    anchors.left: parent.left
+    anchors.leftMargin: win.windowMargin
+    y: win.windowMargin
   }
 
   DictationPill {
