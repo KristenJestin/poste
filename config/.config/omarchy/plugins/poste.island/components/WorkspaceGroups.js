@@ -1,8 +1,8 @@
-// What a screen's bar shows: its workspaces 1-10, then, after a
-// separator, those of other screens that Hyprland has put here (screen unplugged
-// or taken by another tool), one group per screen of origin. The screen
-// of origin of a workspace is its block of tens (workspace_monitors in
-// monitors.lua): 1-10 the first screen, 11-20 the second, etc.
+// What a screen's bar shows: its workspaces 1-10, then, after a separator,
+// those of other screens parked here (an unplugged screen's that had no room
+// in this one's block), one group per screen of origin. Each screen owns a
+// block of ten global ids given by Omarchy (default/hypr/monitor-workspaces.lua):
+// the block of a workspace is its tens, 1-10 block 0, 11-20 block 1, etc.
 .pragma library
 
 function numeric(a, b) { return a - b }
@@ -12,33 +12,24 @@ function originSlot(id) {
   return Math.floor((id - 1) / 10)
 }
 
-// Slots of the screens outside workspace_monitors, from the screen-slots file
-// that Hyprland writes (bindings.lua): one "<name> <slot>" per line.
-function parseSlots(text) {
-  var slots = {}
+// Connector -> block, from the file Omarchy keeps them in
+// (~/.local/state/omarchy/monitors/workspaces): "<block>\t<connector>\t<screen>"
+// per line, the connector empty for a screen unplugged.
+function parseBlocks(text) {
+  var blocks = {}
   var lines = String(text || "").split("\n")
   for (var i = 0; i < lines.length; i++) {
-    var m = /^(\S+)\s+(\d+)$/.exec(lines[i])
-    if (m) slots[m[1]] = Number(m[2])
+    var fields = lines[i].split("\t")
+    if (fields.length >= 3 && fields[1] !== "" && /^\d+$/.test(fields[0])) blocks[fields[1]] = Number(fields[0])
   }
-  return slots
+  return blocks
 }
 
-// Does an entry of workspace_monitors name this screen? A port name (DP-1) or
-// "desc:" and the start of the screen's EDID description, as Hyprland matches.
-function screenMatches(entry, name, description) {
-  if (entry.indexOf("desc:") === 0)
-    return String(description || "").indexOf(entry.slice(5).trim()) === 0
-  return entry === name
-}
-
-// Block of ten of a screen: its place in workspace_monitors, else the slot
-// Hyprland gave it when it arrived, else the first block after the list.
-function screenSlot(entries, slots, name, description) {
-  for (var i = 0; i < entries.length; i++)
-    if (screenMatches(entries[i], name, description)) return i
-  if (slots && slots[name] !== undefined) return slots[name]
-  return entries.length
+// Block of a screen: the one Omarchy gave it, else, until Omarchy has written
+// it, the block of the workspace it shows (as Omarchy's own bar does).
+function screenBlock(blocks, name, activeId) {
+  if (blocks && blocks[name] !== undefined) return blocks[name]
+  return activeId > 0 ? originSlot(activeId) : 0
 }
 
 // Workspaces of the screen itself (global ids): 1-5 always, beyond them those that
@@ -67,4 +58,13 @@ function cells(windowCounts, activeId, offset, visiting) {
     list.push(guests[i])
   }
   return list
+}
+
+// What to dispatch for a click on a workspace in a screen's bar. One of the
+// screen's own block goes through Omarchy, which first brings it back if an
+// unplug left it on another screen; a visiting one is focused where it is.
+function focusExpression(id, block, screenName) {
+  if (originSlot(id) === block)
+    return "o.workspaces.focus(" + ((id - 1) % 10 + 1) + ", " + JSON.stringify(String(screenName)) + ")"
+  return "hl.dsp.focus({ workspace = \"" + id + "\" })"
 }

@@ -13,7 +13,7 @@
 # ------------------------------------------------------------ third-party plugins
 # Not pinned: installed at their latest tag (otherwise their default branch), moved by
 # `poste sys update` after a look at the new commits; a `patch` is taken off and put back.
-# poste.island, poste.notifications, poste.osd and poste.workspaces come from config/ (links).
+# poste.island, poste.notifications and poste.osd come from config/ (links).
 [[plugin]]
 id = "crmne.mpris"
 url = "https://github.com/crmne/omarchy-mpris"

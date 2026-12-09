@@ -4,9 +4,10 @@ import "WorkspaceGroups.js" as WorkspaceGroups
 // This screen's workspaces, numbered 1-10: 1-5 always, beyond them those
 // that exist. The one displayed is an accent pill, those that have
 // windows are vivid, the empty ones are dimmed. A click shows it on this screen.
-// After a thin bar: the workspaces of another screen that Hyprland has put
-// here (host.visitingWorkspaces), with their number 1-10, one group per screen
-// of origin (WorkspaceGroups.js); they go back to their screen when it returns.
+// The workspaces of an unplugged screen join this screen's own when they fit
+// (Omarchy renumbers them, and gives them back when it returns). Those that
+// do not fit come after a thin bar (host.visitingWorkspaces), with their
+// number 1-10, one group per screen of origin (WorkspaceGroups.js).
 Row {
   id: strip
   required property var host
@@ -61,7 +62,7 @@ Row {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onClicked: strip.host.focusWorkspace(cell.modelData)
+        onClicked: strip.host.focusWorkspace(cell.modelData, strip.screenName)
       }
     }
   }

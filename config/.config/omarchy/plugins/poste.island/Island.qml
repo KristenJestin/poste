@@ -229,47 +229,23 @@ Item {
   }
 
   // ---------------------------------------------------------------- workspaces
-  // Per-monitor workspaces (see ~/.config/hypr/bindings.lua): each screen has
-  // its own block of ten, the screens of workspace_monitors (monitors.lua) in
-  // their order (1-10, 11-20...), any other screen the block Hyprland gave it
-  // when it arrived (screen-slots). State comes straight from hyprctl on every
-  // workspace/window event.
-  // An entry is a port name (DP-1) or "desc:" + the start of the screen's EDID
-  // description, matched like Hyprland does.
-  property var workspaceMonitors: []
-  function parseWorkspaceMonitors(text) {
-    var m = /^\s*workspace_monitors\s*=\s*\{([^}]*)\}/m.exec(text || "")
-    if (!m) return []
-    var out = []
-    var re = /["']([^"']+)["']/g
-    var s
-    while ((s = re.exec(m[1])) !== null) out.push(s[1])
-    return out
-  }
+  // Per-monitor workspaces come from Omarchy (default/hypr/monitor-workspaces.lua):
+  // each screen owns a block of ten global ids (1-10, 11-20...) and keeps it
+  // across plugs, listed in ~/.local/state/omarchy/monitors/workspaces. The
+  // rest of the state comes straight from hyprctl on every workspace/window event.
+  property var screenBlocks: ({})
   FileView {
-    id: monitorsFile
-    path: Quickshell.env("HOME") + "/.config/hypr/monitors.lua"
+    id: blocksFile
+    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/monitors/workspaces"
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: root.workspaceMonitors = root.parseWorkspaceMonitors(text())
-    onLoadFailed: root.workspaceMonitors = []
+    onLoaded: root.screenBlocks = WorkspaceGroups.parseBlocks(text())
+    onLoadFailed: root.screenBlocks = ({})
   }
-  // Blocks of the screens outside the list, written by Hyprland (bindings.lua).
-  property var screenSlots: ({})
-  FileView {
-    id: slotsFile
-    path: Quickshell.env("XDG_RUNTIME_DIR") + "/poste/screen-slots"
-    watchChanges: true
-    printErrors: false
-    onFileChanged: reload()
-    onLoaded: root.screenSlots = WorkspaceGroups.parseSlots(text())
-    onLoadFailed: root.screenSlots = ({})
-  }
-  // Screen name -> EDID description, from hyprctl.
-  property var monitorDescriptions: ({})
-  function workspaceSlot(screenName) {
-    return WorkspaceGroups.screenSlot(workspaceMonitors, screenSlots, screenName, monitorDescriptions[screenName])
+  // `active` (screen -> shown workspace id) defaults to the current state.
+  function workspaceSlot(screenName, active) {
+    return WorkspaceGroups.screenBlock(screenBlocks, screenName, (active || activeWorkspaces)[screenName] || -1)
   }
   function workspaceOffset(screenName) {
     return workspaceSlot(screenName) * 10
@@ -290,12 +266,9 @@ Item {
   Connections {
     target: Hyprland
     function onRawEvent(event) {
-      // A re-wired monitors.lua (link to another file) does not trigger
-      // watchChanges: it is read again when Hyprland reloads its config.
-      if (event.name === "configreloaded") monitorsFile.reload()
-      // The file may not exist yet at start (no watch then), and Hyprland
-      // writes it before it renumbers the new screen's workspace.
-      if (/monitor|workspace/.test(event.name)) slotsFile.reload()
+      // watchChanges follows the file once it exists; before that (first
+      // start), Omarchy writes it when a screen comes or goes.
+      if (/^monitor(added|removed)/.test(event.name)) blocksFile.reload()
       if (/workspace|window|monitor|focus|fullscreen/.test(event.name)) root.refreshWorkspaces()
     }
   }
@@ -309,13 +282,8 @@ Item {
         var state
         try { state = JSON.parse(text) } catch (e) { return }
         var active = {}
-        var descriptions = {}
-        for (var i = 0; i < state.monitors.length; i++) {
+        for (var i = 0; i < state.monitors.length; i++)
           active[state.monitors[i].name] = state.monitors[i].activeWorkspace.id
-          descriptions[state.monitors[i].name] = state.monitors[i].description || ""
-        }
-        if (JSON.stringify(descriptions) !== JSON.stringify(root.monitorDescriptions))
-          root.monitorDescriptions = descriptions
         var counts = {}
         var fullscreenWs = {}
         var visiting = {}
@@ -323,7 +291,8 @@ Item {
           var ws = state.workspaces[j]
           counts[ws.id] = ws.windows
           if (ws.hasfullscreen) fullscreenWs[ws.id] = true
-          var own = root.workspaceOffset(ws.monitor)
+          // The new active ids, not root.activeWorkspaces, which is still the old state.
+          var own = root.workspaceSlot(ws.monitor, active) * 10
           if (ws.id > 0 && (ws.id <= own || ws.id > own + 10) && (ws.windows > 0 || active[ws.monitor] === ws.id)) {
             if (!visiting[ws.monitor]) visiting[ws.monitor] = []
             visiting[ws.monitor].push(ws.id)
@@ -339,8 +308,8 @@ Item {
       }
     }
   }
-  function focusWorkspace(id) {
-    Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.focus({ workspace = \"" + id + "\" })"])
+  function focusWorkspace(id, screenName) {
+    Quickshell.execDetached(["hyprctl", "dispatch", WorkspaceGroups.focusExpression(id, workspaceSlot(screenName), screenName)])
   }
 
   // ---------------------------------------------------------------- native panels

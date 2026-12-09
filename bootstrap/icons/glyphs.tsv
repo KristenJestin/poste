@@ -324,7 +324,7 @@ F11F1	cloud-lock	0		md-cloud_lock	menu
 F140B	bolt	0		md-lightning_bolt	poste.island
 F14DE	rocket	0		md-rocket_launch	menu,services
 F14DF	rocket	0		md-rocket_launch_outline	menu
-F14FB	square-rounded	1		md-square_rounded	poste.workspaces
+F14FB	square-rounded	1		md-square_rounded	omarchy.workspaces
 F16A1	robot-off	0		md-robot_dead	menu
 F16A3	robot	0		md-robot_excited	agents
 F16A4	robot	0		md-robot_excited_outline	menu

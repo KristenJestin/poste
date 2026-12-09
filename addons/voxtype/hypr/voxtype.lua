@@ -10,6 +10,8 @@ local super_watch = nil
 local function super_down()
   return hl.is_key_down(133) or hl.is_key_down(134) -- Super_L / Super_R (X11 keycodes)
 end
+-- Omarchy binds SUPER+A to select all: a second bind on the key would fire too.
+hl.unbind("SUPER + A")
 o.bind("SUPER + A", "Dictation (voxtype: tap to toggle, hold to talk)", function()
   local f = io.open(super_held_file, "w")
   if f then f:close() end

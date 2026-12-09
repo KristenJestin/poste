@@ -56,24 +56,31 @@ TestCase {
     compare(WorkspaceGroups.originSlot(25), 2)
   }
 
-  function test_parse_slots() {
-    compare(WorkspaceGroups.parseSlots("NAVETTE-1 3\nNAVETTE-2 4\n"), { "NAVETTE-1": 3, "NAVETTE-2": 4 })
-    compare(WorkspaceGroups.parseSlots(""), {})
-    compare(WorkspaceGroups.parseSlots("broken\nHDMI-A-1 5"), { "HDMI-A-1": 5 })
+  function test_parse_blocks() {
+    // Omarchy's format: block, connector (empty when unplugged), screen identity.
+    var text = "0\teDP-1\tPanel\n1\tDP-1\tMaker A 123\n2\t\tMaker B 456\n3\tHDMI-A-1\tMaker B 456 #2\n"
+    compare(WorkspaceGroups.parseBlocks(text), { "eDP-1": 0, "DP-1": 1, "HDMI-A-1": 3 })
+    compare(WorkspaceGroups.parseBlocks(""), {})
+    compare(WorkspaceGroups.parseBlocks("broken\nx\tDP-3\tX\n4\tDP-2\tX"), { "DP-2": 4 })
   }
 
-  function test_screen_slot() {
-    var entries = ["desc:AOC A", "desc:AOC B", "eDP-1"]
-    var slots = { "NAVETTE-1": 3, "NAVETTE-2": 4 }
-    // A listed screen keeps its place, by EDID description or by port name.
-    compare(WorkspaceGroups.screenSlot(entries, slots, "DP-7", "AOC B 123"), 1)
-    compare(WorkspaceGroups.screenSlot(entries, slots, "eDP-1", "BOE"), 2)
-    // Each screen outside the list has the block Hyprland gave it.
-    compare(WorkspaceGroups.screenSlot(entries, slots, "NAVETTE-1", ""), 3)
-    compare(WorkspaceGroups.screenSlot(entries, slots, "NAVETTE-2", ""), 4)
-    // Not given one yet: the first block after the list.
-    compare(WorkspaceGroups.screenSlot(entries, slots, "HDMI-A-1", ""), 3)
-    compare(WorkspaceGroups.screenSlot(entries, {}, "HDMI-A-1", ""), 3)
+  function test_screen_block() {
+    var blocks = { "DP-1": 1, "eDP-1": 0 }
+    // The block Omarchy gave the screen, whatever it shows.
+    compare(WorkspaceGroups.screenBlock(blocks, "DP-1", 3), 1)
+    compare(WorkspaceGroups.screenBlock(blocks, "eDP-1", 25), 0)
+    // Not written yet: the block of the workspace it shows, else the first.
+    compare(WorkspaceGroups.screenBlock(blocks, "HDMI-A-1", 23), 2)
+    compare(WorkspaceGroups.screenBlock({}, "HDMI-A-1", -1), 0)
+  }
+
+  function test_focus_expression() {
+    // The screen's own block: its slot 1-10, through Omarchy, on this screen.
+    compare(WorkspaceGroups.focusExpression(13, 1, "DP-1"), "o.workspaces.focus(3, \"DP-1\")")
+    compare(WorkspaceGroups.focusExpression(20, 1, "DP-1"), "o.workspaces.focus(10, \"DP-1\")")
+    compare(WorkspaceGroups.focusExpression(1, 0, "eDP-1"), "o.workspaces.focus(1, \"eDP-1\")")
+    // Another screen's workspace parked here: focused where it is.
+    compare(WorkspaceGroups.focusExpression(23, 1, "DP-1"), "hl.dsp.focus({ workspace = \"23\" })")
   }
 
   function test_no_visitors() {

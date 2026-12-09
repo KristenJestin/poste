@@ -21,7 +21,7 @@ Hyprland 0.56, Quickshell shell with the personal island `poste.island`.
 ## Windows and apps (Hyprland 0.56, dispatch in Lua)
 - List: `hyprctl clients -j`. Focus: `hyprctl dispatch 'hl.dsp.focus({ window = "address:0x…" })'`.
 - Start a detached graphical app: `setsid -f uwsm-app -- <app> >/dev/null 2>&1`.
-- Workspaces: 1-10 on the first screen of `workspace_monitors` (monitors.lua), 11-20 on the second, etc.
+- Workspaces: each screen has its own 1-10, a block of ten global ids per screen (11-20, 21-30...) given by Omarchy in `~/.local/state/omarchy/monitors/workspaces` (block, connector, screen). Go to workspace N of a screen: `hyprctl dispatch 'o.workspaces.focus(N, "DP-1")'`.
 
 ## Music (`melodie`, Navidrome server)
 Background player (MPRIS 'Mélodie'), also shown by the island. Playback commands act on what the user is listening to: run one only when asked.
