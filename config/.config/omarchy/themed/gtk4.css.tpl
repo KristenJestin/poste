@@ -55,3 +55,10 @@ columnview > listview > row:selected {
   background-color: {{ mix background foreground 12% }};
   color: {{ bright_foreground }};
 }
+
+/* Blur behind the see-through windows (looknfeel.lua), as the terminals have it: under
+   Hyprland 0.57 a GTK window gets it only where a backdrop-filter asks for it
+   (Omarchy's default/gtk/glass.css, which it loads only for its Glassy windows). */
+window {
+  backdrop-filter: blur(20px);
+}
