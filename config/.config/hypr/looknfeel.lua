@@ -95,3 +95,8 @@ hl.layer_rule({ match = { namespace = "^omarchy-menu$" }, dim_around = true })
 -- same veil as the unfolded island and a small appearance. The surface covers
 -- the whole screen (the card is inside), hence a light popin rather than a slide.
 hl.layer_rule({ match = { namespace = "^omarchy-keyboard-panel$" }, no_anim = false, animation = "popin 96%", dim_around = true })
+
+-- Opt another application in to Omarchy's standard transparency.
+-- Find its class with: hyprctl clients
+-- o.transparent_window("my-app")
+-- o.transparent_window("my-app", "0.9 0.85") -- Custom active/inactive opacity.

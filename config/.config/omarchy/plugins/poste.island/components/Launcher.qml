@@ -1174,7 +1174,8 @@ Item {
       else if (actionId === "copy-name") copyText(row.title)
       else if (actionId === "reveal") Quickshell.execDetached(["sh", "-c",
         "for d in \"$HOME/.local/share/applications\" /usr/local/share/applications /usr/share/applications \"$HOME/.local/share/flatpak/exports/share/applications\" /var/lib/flatpak/exports/share/applications; do " +
-        "f=\"$d/$1.desktop\"; [ -e \"$f\" ] && exec nautilus --select \"$f\"; done", "reveal", row.ref])
+        "f=\"$d/$1.desktop\"; [ -e \"$f\" ] && exec gdbus call --session --dest org.freedesktop.FileManager1 " +
+        "--object-path /org/freedesktop/FileManager1 --method org.freedesktop.FileManager1.ShowItems \"['file://$f']\" \"\"; done", "reveal", row.ref])
       else if (actionId === "hide") {
         blacklist = blacklist.concat([row.ref]); pinned = pinned.filter(function(k) { return k !== row.key })
         saveState(); keepOpen = true
@@ -1188,6 +1189,8 @@ Item {
         clipFile.setText(JSON.stringify(clipHistory, null, 2) + "\n")
         keepOpen = true
       }
+      // Shown in the default file manager (FileManager1, Strata here): Nautilus
+      // is gone since Omarchy 4.6.
     } else if (row.kind === "calc") {
       copyText(row.ref)
     } else if (row.kind === "window") {
