@@ -1,6 +1,7 @@
 {
   "bar": {
     "centerAnchor": "omarchy.clock",
+    "id": "poste.island",
     "layout": {
       "center": [
         {
@@ -16,15 +17,14 @@
           "id": "omarchy.elsewhen"
         },
         {
-          "id": "omarchy.keyboard-layout"
-        },
-        {
           "id": "omarchy.weather"
         },
         {
           "id": "omarchy.system-update"
         }
       ],
+      "centerBegin": [],
+      "centerEnd": [],
       "left": [
         {
           "id": "omarchy.menu"
@@ -34,6 +34,9 @@
         }
       ],
       "right": [
+        {
+          "id": "omarchy.keyboard-layout"
+        },
         {
           "id": "crmne.mpris"
         },
@@ -47,20 +50,20 @@
           "id": "io.github.grichard99.omaproton-vpn"
         },
         {
-          "id": "omamail",
-          "refreshIntervalSec": 120,
-          "maxMessages": 50,
-          "heavyMessageRendering": "Always render",
-          "contentDirection": "Auto",
           "appearance": "System",
+          "contentDirection": "Auto",
           "defaultQuery": "in:inbox",
+          "heavyMessageRendering": "Always render",
+          "id": "omamail",
+          "maxMessages": 50,
           "notifyNewMail": "On",
           "oauthPort": 9481,
+          "refreshIntervalSec": 120,
+          "showBarIcon": false,
+          "suggestEvents": false,
           "undoSendSeconds": 10,
           "unifiedCalendarView": false,
-          "showBarIcon": false,
-          "unifiedMailboxes": false,
-          "suggestEvents": false
+          "unifiedMailboxes": false
         },
         {
           "id": "jankeesvw.notification-center"
@@ -75,6 +78,9 @@
           "id": "omarchy.network"
         },
         {
+          "id": "omarchy.mv7plus"
+        },
+        {
           "id": "omarchy.audio"
         },
         {
@@ -86,8 +92,18 @@
       ]
     },
     "position": "top",
-    "transparent": true,
-    "id": "poste.island"
+    "transparent": true
+  },
+  "cloneSourceRestores": [
+    "poste.notifications",
+    "poste.osd"
+  ],
+  "disabledPlugins": [
+    "omarchy.notifications",
+    "omarchy.osd"
+  ],
+  "dock": {
+    "visibility": "hidden"
   },
   "idle": {
     "lock": 5400,
@@ -104,13 +120,5 @@
       "id": "io.github.smoothpixels.cursor-accent"
     }
   ],
-  "version": 1,
-  "disabledPlugins": [
-    "omarchy.notifications",
-    "omarchy.osd"
-  ],
-  "cloneSourceRestores": [
-    "poste.notifications",
-    "poste.osd"
-  ]
+  "version": 1
 }

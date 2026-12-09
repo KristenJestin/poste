@@ -232,6 +232,13 @@ run = [["sh", "@BOOTSTRAP@/files/zen/link-profile.sh", "@BOOTSTRAP@/files/zen/us
 
 # ------------------------------------------------------------ system steps (sudo, never run by poste)
 [[system]]
+id = "t3code"
+title = "T3 Code, nightly channel (the app updates itself; theme from ~/.config/omarchy/themed/t3code.json.tpl)"
+# Omarchy's installer (it asks for sudo): the AppImage in ~/.local/share/t3code, data in ~/.t3.
+check = ["test", "-x", "@HOME@/.local/share/t3code/T3-Code.AppImage"]
+commands = ["omarchy-install-ai-t3-code nightly --no-launch"]
+
+[[system]]
 id = "polkit-systemd-creds"
 title = "systemd-creds polkit rule (Unity Hub / CLI without a password)"
 file = "/etc/polkit-1/rules.d/49-systemd-creds-@USER@.rules"
