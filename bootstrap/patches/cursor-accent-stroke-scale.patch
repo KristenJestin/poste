@@ -1,33 +1,49 @@
-diff --git a/recolor.py b/recolor.py
-index 027c0bf..4b7c924 100755
---- a/recolor.py
-+++ b/recolor.py
-@@ -26,6 +26,7 @@ lives outside that directory, in ~/.local/state, so `omarchy plugin update`
- """
- import fcntl
- import json
-+import re
- import os
- import shutil
- import subprocess
-@@ -113,7 +114,19 @@ def main():
-         shutil.rmtree(build_dir, ignore_errors=True)
-         build_dir.mkdir(parents=True)
-         (build_dir / "src").symlink_to(PLUGIN_DIR / "src")
--        (build_dir / "svg").symlink_to(PLUGIN_DIR / "svg")
-+        # Patch local (kris) : contour plus fin. config.json "stroke_scale"
-+        # (ex. 0.7) multiplie tous les stroke-width des SVG avant le rendu.
-+        stroke_scale = float(config.get("stroke_scale", 1.0) or 1.0)
-+        if stroke_scale == 1.0:
-+            (build_dir / "svg").symlink_to(PLUGIN_DIR / "svg")
-+        else:
-+            shutil.copytree(PLUGIN_DIR / "svg", build_dir / "svg", symlinks=True)
-+            for svg in (build_dir / "svg").rglob("*.svg"):
-+                text = svg.read_text()
-+                scaled = re.sub(r'stroke-width="([0-9.]+)"',
-+                                lambda m: f'stroke-width="{float(m.group(1)) * stroke_scale:g}"', text)
-+                if scaled != text:
-+                    svg.write_text(scaled)
-         (build_dir / "config").mkdir()
-         (build_dir / "config/render.json").symlink_to(render_path)
-         (build_dir / "config/build.toml").symlink_to(PLUGIN_DIR / "config/build.toml")
+diff --git i/recolor.py w/recolor.py
+index 91bca4c..5cc85d2 100755
+--- i/recolor.py
++++ w/recolor.py
+@@ -147,6 +147,14 @@ def build_sizes(scales):
+     return sorted({round(base * s) for s in scales})
+ 
+ 
++def stroke_scale():
++    """Local patch (poste): config.json "stroke_scale", 1.0 when unset or invalid."""
++    try:
++        return float(load_config().get("stroke_scale", 1.0) or 1.0)
++    except (TypeError, ValueError):
++        return 1.0
++
++
+ def build_stamp(target, render_spec, layout):
+     """Hash of everything that shapes the installed theme.
+ 
+@@ -256,7 +264,19 @@ def build_theme(target, fmt, sizes, stamp):
+     shutil.rmtree(build_dir, ignore_errors=True)
+     build_dir.mkdir(parents=True)
+     (build_dir / "src").symlink_to(PLUGIN_DIR / "src")
+-    (build_dir / "svg").symlink_to(PLUGIN_DIR / "svg")
++    # Local patch (poste): thinner outline. config.json "stroke_scale" (e.g. 0.7)
++    # multiplies every stroke-width of the SVGs before rendering.
++    scale = stroke_scale()
++    if scale == 1.0:
++        (build_dir / "svg").symlink_to(PLUGIN_DIR / "svg")
++    else:
++        shutil.copytree(PLUGIN_DIR / "svg", build_dir / "svg", symlinks=True)
++        for svg in (build_dir / "svg").rglob("*.svg"):
++            text = svg.read_text()
++            scaled = re.sub(r'stroke-width="([0-9.]+)"',
++                            lambda m: f'stroke-width="{float(m.group(1)) * scale:g}"', text)
++            if scaled != text:
++                svg.write_text(scaled)
+     (build_dir / "config").mkdir()
+     (build_dir / "config/render.json").symlink_to(STATE_DIR / "render.json")
+     (build_dir / "config/build.toml").symlink_to(PLUGIN_DIR / "config/build.toml")
+@@ -344,7 +364,7 @@ def main():
+ 
+         fmt = hypr_format()
+         sizes = {"hypr": build_sizes(HYPR_SCALES), "x11": build_sizes(X11_SCALES)}
+-        stamp = build_stamp(target, render[target], [fmt, sizes])
++        stamp = build_stamp(target, render[target], [fmt, sizes, stroke_scale()])
+         if theme_is_current(stamp):
+             # A normal login: same theme, same plugin. Leave the installed
+             # theme alone and only re-apply it.
