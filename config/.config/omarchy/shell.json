@@ -103,7 +103,7 @@
     "omarchy.osd"
   ],
   "dock": {
-    "background": "none",
+    "background": "auto",
     "visibility": "hidden"
   },
   "idle": {
