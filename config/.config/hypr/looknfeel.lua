@@ -80,6 +80,13 @@ hl.config({ decoration = { dim_around = 0.55 } })
 
 -- Window transparency as under Omarchy 3 (Quattro: 0.985 / 0.96,
 -- almost opaque, the Acrylic blur was no longer visible). Active / inactive.
+-- Every window, as Omarchy 4.0 tagged them (4.6 leaves the others opaque), but
+-- browsers, video, games, virtual machines and overlays, its own exceptions.
+o.window(".*", { tag = "+default-opacity" })
+o.window({ tag = "chromium-based-browser" }, { tag = "-default-opacity", opacity = "1.0 0.985" })
+o.window({ tag = "firefox-based-browser" }, { tag = "-default-opacity", opacity = "1.0 0.985" })
+o.window({ tag = "pip" }, { tag = "-default-opacity" })
+o.window("(^steam.*|^qemu$|^com\\.libretro\\.RetroArch$|.*[Rr]esolve.*|^WebcamOverlay-.*|^.+-youtube\\.com__.*$|^.+-www\\.netflix\\.com__.*$|^.+-app\\.zoom\\.us__wc_home.*$)", { tag = "-default-opacity" })
 o.window({ tag = "default-opacity" }, { opacity = "0.97 0.9" })
 
 -- Banner (poste.island/bandeau: notifications, OSD, dictated text under the island, dictation
