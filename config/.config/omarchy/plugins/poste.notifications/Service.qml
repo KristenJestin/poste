@@ -1119,12 +1119,15 @@ Item {
   // logic: which screen a toast goes to, how long it stays, what a click does.
 
   // The toasts all go to one screen, whatever has the focus, with no screen to
-  // name per machine: the laptop's own screen (eDP) only when it is alone; among
+  // name per machine: virtual screens (HEADLESS, Navette's) never; the laptop's
+  // own screen (eDP) only when no physical external screen is there; among
   // the others, the landscape ones, the largest of them (within 10 %), and of
   // those the middle one from left to right (the left one of two).
   readonly property string primaryScreenName: {
-    var list = Quickshell.screens.filter(function(s) { return !String(s.name).startsWith("eDP") })
-    if (!list.length) list = Quickshell.screens.slice()
+    var real = Quickshell.screens.filter(function(s) { return !/^(HEADLESS|FALLBACK)/.test(String(s.name)) })
+    if (!real.length) real = Quickshell.screens.slice()
+    var list = real.filter(function(s) { return !String(s.name).startsWith("eDP") })
+    if (!list.length) list = real.slice()
     var wide = list.filter(function(s) { return s.width >= s.height })
     if (wide.length) list = wide
     var most = Math.max.apply(null, list.map(function(s) { return s.width * s.height }))

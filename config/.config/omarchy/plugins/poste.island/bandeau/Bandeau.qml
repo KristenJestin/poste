@@ -77,10 +77,12 @@ Singleton {
   }
 
   readonly property string focusedScreen: Hyprland.focusedMonitor ? String(Hyprland.focusedMonitor.name) : ""
-  // Where the notifications go (the service's rule): the largest landscape screen, the middle one of equals, the laptop's only when alone.
+  // Where the notifications go (the service's rule): the largest landscape screen, the middle one of equals, the laptop's only when alone (virtual HEADLESS screens never).
   readonly property string primaryScreen: {
-    var list = Quickshell.screens.filter(function(s) { return !String(s.name).startsWith("eDP") })
-    if (!list.length) list = Quickshell.screens.slice()
+    var real = Quickshell.screens.filter(function(s) { return !/^(HEADLESS|FALLBACK)/.test(String(s.name)) })
+    if (!real.length) real = Quickshell.screens.slice()
+    var list = real.filter(function(s) { return !String(s.name).startsWith("eDP") })
+    if (!list.length) list = real.slice()
     var wide = list.filter(function(s) { return s.width >= s.height })
     if (wide.length) list = wide
     var most = Math.max.apply(null, list.map(function(s) { return s.width * s.height }))
