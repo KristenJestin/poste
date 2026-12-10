@@ -255,7 +255,7 @@ PanelWindow {
       : window.wifiOpen || window.bluetoothOpen || window.vpnOpen || window.tailscaleOpen ? 400
       : window.audioOpen ? 420
       : window.playerOpen ? 420
-      : restRow.implicitWidth + 30
+      : Math.max(restRow.implicitWidth + 30, workspaceLine.implicitWidth + 40)
     // 16 px above the launcher, 12 px below its footer.
     readonly property real targetHeight: window.menuOpen ? menuView.implicitHeight + 32
       : window.askOpen ? askView.implicitHeight + 16
@@ -298,24 +298,12 @@ PanelWindow {
       // Pinned to the resting strip (not the island's center) and faded out
       // in every unfolded view, so it never shows through a panel.
       anchors.horizontalCenter: parent.horizontalCenter
-      y: (window.host.restHeight - height) / 2
+      // A little above the middle: the workspace line runs under it.
+      y: (window.host.restHeight - height) / 2 - 3
       spacing: 14
       opacity: window.restPill ? 1 : 0
       visible: opacity > 0.01
       Behavior on opacity { NumberAnimation { duration: window.restPill ? 220 * window.host.motionScale : 90; easing.type: Easing.InOutQuad } }
-
-      WorkspaceStrip {
-        anchors.verticalCenter: parent.verticalCenter
-        host: window.host
-        screenName: window.screenName
-        offset: window.offset
-      }
-
-      Rectangle {
-        anchors.verticalCenter: parent.verticalCenter
-        width: 1; height: 14
-        color: window.host.withAlpha(window.host.colorText, 0.12)
-      }
 
       Row {
         anchors.verticalCenter: parent.verticalCenter
@@ -388,6 +376,18 @@ PanelWindow {
 
       // OBS: pill on the left (capture). Music and other
       // activities: on either side of the island (ActivityStrip.qml).
+    }
+
+    // The workspaces, a thin line along the bottom of the resting island, clear of the clock.
+    WorkspaceLine {
+      id: workspaceLine
+      anchors.horizontalCenter: parent.horizontalCenter
+      y: window.host.restHeight - height - 1
+      host: window.host
+      screenName: window.screenName
+      offset: window.offset
+      opacity: restRow.opacity
+      visible: restRow.visible
     }
 
     // ---------------------------------------------------------------- controls
