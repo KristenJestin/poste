@@ -172,7 +172,7 @@ PanelWindow {
     Rectangle {
       anchors.fill: parent
       radius: height / 2
-      color: window.host.colorIsland
+      color: window.host.pillColor
       border.width: 1
       border.color: window.host.withAlpha(window.host.colorText, 0.07)
     }

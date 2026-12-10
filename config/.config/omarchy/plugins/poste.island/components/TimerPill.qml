@@ -27,7 +27,7 @@ Rectangle {
   height: host.pillHeight
   width: content.implicitWidth + 22
   radius: height / 2
-  color: host.colorIsland
+  color: host.pillColor
   Behavior on width { NumberAnimation { duration: 260 * host.motionScale; easing.type: Easing.OutQuint } }
 
   component PillButton: Rectangle {

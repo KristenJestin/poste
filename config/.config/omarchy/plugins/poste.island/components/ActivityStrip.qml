@@ -266,7 +266,7 @@ Item {
       height: strip.h
       width: Math.max(height, moreText.implicitWidth + 20)
       radius: height / 2
-      color: strip.openKey === "more" ? strip.host.withAlpha(strip.host.colorText, 0.16) : strip.host.colorIsland
+      color: strip.openKey === "more" ? strip.host.withAlpha(strip.host.colorText, 0.16) : strip.host.pillColor
       Text {
         id: moreText
         anchors.centerIn: parent
@@ -322,7 +322,7 @@ Item {
     width: 320
     height: moreList.implicitHeight + 12
     radius: 16
-    color: strip.host.colorIsland
+    color: strip.host.cardColor
     border.width: 1
     border.color: strip.host.withAlpha(strip.host.colorText, 0.08)
     opacity: shownNow ? 1 : 0

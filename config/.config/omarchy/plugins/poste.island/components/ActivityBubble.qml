@@ -53,7 +53,7 @@ Rectangle {
     : kind === "music" ? 22 + 20 + 10 + musicWave.width + 4
     : Math.max(height, content.implicitWidth + 26)
   radius: height / 2
-  color: host.colorIsland
+  color: host.pillColor
   // Same outline as the island: without it, the bubble looks bigger than it is.
   border.width: 1
   border.color: host.withAlpha(host.colorText, 0.07)

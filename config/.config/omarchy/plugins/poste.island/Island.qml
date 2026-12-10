@@ -287,6 +287,9 @@ Item {
   property bool glass: false
   readonly property real glassRestAlpha: 0.42
   readonly property real glassActiveAlpha: 0.86
+  // The pills beside the island (a little denser than it at rest, for their text) and the cards they unfold.
+  readonly property color pillColor: glass ? withAlpha(colorIsland, glassRestAlpha + 0.12) : colorIsland
+  readonly property color cardColor: glass ? withAlpha(colorIsland, glassActiveAlpha) : colorIsland
   Process {
     id: blurProc
     command: ["hyprctl", "-j", "getoption", "decoration:blur:enabled"]
