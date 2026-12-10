@@ -257,8 +257,8 @@ Item {
   readonly property var systemCommands: [
     { title: "Lock", subtitle: "Lock the session", glyph: "󰌾", command: ["omarchy-system-lock"], words: "lock" },
     { title: "Sleep", subtitle: "Suspend the computer", glyph: "󰒲", command: ["systemctl", "suspend"], words: "suspend sleep", confirm: true },
-    { title: "Restart", subtitle: "Restart the computer", glyph: "󰜉", command: ["omarchy-system-reboot"], words: "reboot restart", confirm: true },
-    { title: "Shut down", subtitle: "Power off the computer", glyph: "󰐥", command: ["omarchy-system-shutdown"], words: "shutdown poweroff", confirm: true }
+    { title: "Restart", subtitle: "Restart the computer", glyph: "󰜉", command: ["omarchy-system", "reboot"], words: "reboot restart", confirm: true },
+    { title: "Shut down", subtitle: "Power off the computer", glyph: "󰐥", command: ["omarchy-system", "shutdown"], words: "shutdown poweroff", confirm: true }
   ]
   // Commands that make you lose something ('confirm'): the first Enter
   // asks for confirmation (row in red), the second, within 4 s, runs it.
