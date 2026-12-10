@@ -9,7 +9,7 @@ TestCase {
   name: "WorkspaceGroups"
   when: windowShown
 
-  // Fake host: what WorkspaceStrip reads from the island.
+  // Fake host: what WorkspaceLine reads from the island.
   QtObject {
     id: host
     property var activeWorkspaces: ({ "DP-1": 1, "DP-2": 11, "DP-3": 21 })
@@ -20,11 +20,12 @@ TestCase {
     property color colorAccent: "orange"
     property color colorAccentText: "black"
     property string uiFont: "sans"
+    property real motionScale: 1
     function withAlpha(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
     function focusWorkspace(id) {}
   }
 
-  WorkspaceStrip {
+  WorkspaceLine {
     id: left
     host: host
     screenName: "DP-1"

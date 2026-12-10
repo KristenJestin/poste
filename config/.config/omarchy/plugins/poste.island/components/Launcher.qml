@@ -5,7 +5,7 @@ import "file:///usr/share/omarchy/shell/plugins/clipboard/ClipboardHistory.js" a
 
 // The island's launcher (SUPER+SPACE). Two tabs, switched with Tab:
 //   Apps: pinned apps first, fuzzy app search ranked by use, an inline
-//          calculator (qalc) when the query is an expression, "Open <url>"
+//          calculator (qalc) when the query starts with "=", "Open <url>"
 //          when it looks like an address, system commands, and a web search
 //          as the last row.
 //   Clipboard: clipboard history (text and images); Enter pastes it
@@ -211,16 +211,16 @@ Item {
   property string calcResult: ""
   // Functions and not bound properties: onQueryChanged and rebuild() read them while
   // the input changes, when a binding may still hold the previous input.
-  function looksLikeMath() {
-    return /[0-9]/.test(query) && /^[0-9\s.,+\-*\/^%()a-zA-Z²³√π!€$]+$/.test(query)
-      && /[+\-*\/^%()!√]|sqrt|sin|cos|tan|log|\s(to|in|of)\s/.test(query)
-  }
+  // Only an input that starts with "=" is computed ("=12*4", "=15% of 80",
+  // "=10 km to miles"), so a name with a digit never turns into a sum.
+  function mathInput() { return /^\s*=/.test(query) ? query.replace(/^\s*=/, "").trim() : "" }
+  function looksLikeMath() { return mathInput() !== "" }
   // qalc speaks English and prints conversions in mixed units ("6 mi + 376
   // yd…"): "15% of 80" becomes (15/100)*(80), "10 km to miles" becomes
   // (10 km)/(1 miles) with the unit put back on the number.
   property string calcUnit: ""
   function calcExpression(q) {
-    q = q.trim()
+    q = q.trim().replace(/^=/, "").trim()
     calcUnit = ""
     var pct = q.match(/^([0-9.,]+)\s*%\s*(of)\s+(.+)$/i)
     if (pct) return "(" + pct[1].replace(",", ".") + "/100)*(" + pct[3] + ")"
@@ -235,7 +235,7 @@ Item {
       waitForEnd: true
       onStreamFinished: {
         var out = String(text || "").trim().split("\n").pop()
-        var ok = out && out !== launcher.query && !/error|warning|rem\(|interval|[a-zA-Z]{2,}\(/i.test(out)
+        var ok = out && out !== launcher.mathInput() && !/error|warning|rem\(|interval|[a-zA-Z]{2,}\(/i.test(out)
         launcher.calcResult = ok ? out + (launcher.calcUnit ? " " + launcher.calcUnit : "") : ""
         launcher.rebuild()
       }
@@ -883,6 +883,9 @@ Item {
       }
       if (calcResult !== "" && looksLikeMath())
         rows.push({ kind: "calc", title: calcResult, subtitle: "Enter to copy the result", icon: "", glyph: "󰃬", chevron: false, key: "", pinned: false, ref: calcResult })
+      else if (query.trim() === "=")
+        rows.push({ kind: "loading", title: "= <expression>", subtitle: "e.g. =12*4 · =15% of 80 · =10 km to miles",
+          icon: "", glyph: "󰃬", chevron: false, key: "", pinned: false, ref: "" })
       // Every candidate row with its match score (0 when the query is empty):
       // apps, extensions, the user's items, and items already loaded in extensions.
       var cands = []
