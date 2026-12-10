@@ -12,7 +12,8 @@ Row {
   required property var host
   required property string screenName
   required property int offset
-  spacing: 5
+  // Ticks almost touching: one segmented line.
+  spacing: 1
   height: 9
 
   readonly property int activeId: host.activeWorkspaces[screenName] !== undefined ? host.activeWorkspaces[screenName] : -1
@@ -28,7 +29,7 @@ Row {
       readonly property bool active: line.activeId === modelData
       readonly property bool occupied: (line.host.windowCounts[modelData] || 0) > 0
       // Short ticks; the shown workspace a longer one.
-      width: divider ? 8 : active ? 22 : 12
+      width: divider ? 6 : active ? 22 : 12
       Behavior on width { NumberAnimation { duration: 260 * line.host.motionScale; easing.type: Easing.OutQuint } }
       height: line.height
 
@@ -47,8 +48,6 @@ Row {
         id: mouse
         visible: !cell.divider
         anchors.fill: parent
-        anchors.leftMargin: -2
-        anchors.rightMargin: -2
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: line.host.focusWorkspace(cell.modelData, line.screenName)

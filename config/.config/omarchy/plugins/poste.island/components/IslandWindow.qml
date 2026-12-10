@@ -300,6 +300,15 @@ PanelWindow {
 
     HoverHandler { id: hover }
 
+    // At rest, a click anywhere on the island opens the control center (the
+    // workspace ticks, above, keep theirs).
+    MouseArea {
+      anchors.fill: parent
+      enabled: window.restPill
+      cursorShape: Qt.PointingHandCursor
+      onClicked: window.view = "controls"
+    }
+
     // ---------------------------------------------------------------- rest
     Row {
       id: restRow
