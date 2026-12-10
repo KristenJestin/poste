@@ -809,6 +809,9 @@ Item {
   // The battery (island activity, laptops only): BatteryState.qml.
   BatteryState { id: batteryState; profile: powerProfileState }
   readonly property var battery: batteryState
+  // Processor and memory (control center): SystemStats.qml.
+  SystemStats { id: systemStats }
+  readonly property var stats: systemStats
 
   // The power profile (control center, battery activity):
   // PowerProfileState.qml. Each change, wherever it comes from, shows as an OSD in the banner.

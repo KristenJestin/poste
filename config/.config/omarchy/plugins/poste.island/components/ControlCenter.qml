@@ -755,6 +755,83 @@ Item {
           Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
         }
       }
+      // What UPower says of it: power in or out, energy, health.
+      Text {
+        visible: text !== ""
+        text: batterySection.bat.detailText()
+        color: cc.host.colorMuted
+        font.family: cc.host.uiFont
+        font.pixelSize: 11
+        font.features: { "tnum": 1 }
+      }
+    }
+
+    // ---------------------------------------------------------------- processor, memory
+    // SystemStats.qml: the value now and the last 5 minutes as a small graph, side by side.
+    Column {
+      id: perfSection
+      readonly property var st: cc.host.stats
+      width: parent.width
+      spacing: 10
+      visible: !!st && st.memTotal > 0
+      Rectangle { width: parent.width; height: 1; color: cc.host.withAlpha(cc.host.colorText, 0.08) }
+      Row {
+        width: parent.width
+        spacing: 16
+        Repeater {
+          model: [
+            { label: "Processor", key: "cpu" },
+            { label: "Memory", key: "mem" }
+          ]
+          delegate: Column {
+            id: perfCell
+            required property var modelData
+            readonly property bool isCpu: modelData.key === "cpu"
+            readonly property real value: isCpu ? perfSection.st.cpu : perfSection.st.mem
+            readonly property color tint: value > 0.9 ? "#e5484d" : value > 0.75 ? cc.host.colorAccent : cc.host.withAlpha(cc.host.colorText, 0.6)
+            width: (perfSection.width - 16) / 2
+            spacing: 6
+            Item {
+              width: parent.width
+              height: 16
+              Text {
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                text: perfCell.modelData.label
+                color: cc.host.colorText
+                font.family: cc.host.uiFont
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+              }
+              Text {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                text: Math.round(perfCell.value * 100) + " %"
+                color: cc.host.colorMuted
+                font.family: cc.host.uiFont
+                font.pixelSize: 11
+                font.features: { "tnum": 1 }
+              }
+            }
+            Sparkline {
+              width: parent.width
+              height: 28
+              values: perfCell.isCpu ? perfSection.st.cpuHistory : perfSection.st.memHistory
+              slots: perfSection.st.historyLength
+              color: perfCell.tint
+            }
+            Text {
+              text: perfCell.isCpu
+                ? (perfSection.st.temperature > 0 ? Math.round(perfSection.st.temperature) + " °C" : "")
+                : perfSection.st.memText()
+              color: cc.host.colorMuted
+              font.family: cc.host.uiFont
+              font.pixelSize: 11
+              font.features: { "tnum": 1 }
+            }
+          }
+        }
+      }
     }
 
     // ---------------------------------------------------------------- devices
