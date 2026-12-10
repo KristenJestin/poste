@@ -75,10 +75,10 @@ PanelWindow {
     screenName: win.screenName
     align: "left"
     anchors.left: parent.left
-    // A toast's icon (a 44 px circle at the card's leading edge) lands on the bell of the
-    // notification island (IslandWindow.qml, notifIsland: in the corner, 50 wide, 38 high): its center at 25, 19.
-    anchors.leftMargin: 3
-    y: -3
+    // Off the edges, unlike the notification island it covers while it shows (IslandWindow.qml,
+    // notifIsland, in the corner): a card is never stuck to the screen.
+    anchors.leftMargin: 8
+    y: 8
   }
 
   DictationPill {
