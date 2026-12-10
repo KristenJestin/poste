@@ -155,16 +155,29 @@ Item {
     var track = { timestamp: snapshot.timestamp }
     // Guard the delete: a newer notification may have reused this originalId
     // (freedesktop replaces_id) and taken over the map slot.
-    notification.closed.connect(function() {
+    notification.closed.connect(function(reason) {
       if (service.liveRefs[snapshot.originalId] === notification)
         delete service.liveRefs[snapshot.originalId]
       service.forgetRetained(notification)
+      if (reason === NotificationCloseReason.CloseRequested) service.logClosedBySender(snapshot)
     })
     watchForUpdates(notification, snapshot.originalId, track)
     showNotification(notification, snapshot)
   }
 
   // Put a tracked notification on screen, or into history when DND silences it.
+  // A study, before deciding anything: which applications take back their own notification
+  // (CloseNotification, typically once the message is read in the app), and how long after.
+  // One line per retraction: date, application, seconds since it arrived. No content.
+  readonly property string closedLog: home + "/.local/state/poste/notifications-closed-by-sender.log"
+  function logClosedBySender(snapshot) {
+    var app = String(snapshot.app || "").replace(/[\t\n]/g, " ")
+    var after = Math.max(0, Math.round((Date.now() - Number(snapshot.timestamp || Date.now())) / 1000))
+    Quickshell.execDetached(["bash", "-c",
+      "mkdir -p \"$(dirname \"$1\")\" && printf '%s\\t%s\\t%s\\n' \"$(date -Is)\" \"$2\" \"$3\" >> \"$1\"",
+      "--", closedLog, app, String(after)])
+  }
+
   function showNotification(notification, snapshot) {
     // DND bypass rules: chat apps abuse urgency=critical to force
     // visibility, so critical alone isn't enough - we also require the
