@@ -37,7 +37,8 @@ Item {
   // ---------------------------------------------------------------- bar API
   // Other plugins (notification placement, panels) read these off shell.bar.
   readonly property int restHeight: 34
-  readonly property int restTop: 5
+  // 0: the island is stuck to the top edge of the screen (its ears join it there).
+  readonly property int restTop: 0
   readonly property int barSize: barHidden ? 0 : restHeight + restTop - 1
   readonly property string position: "top"
   readonly property string fontFamily: "JetBrainsMono Nerd Font"

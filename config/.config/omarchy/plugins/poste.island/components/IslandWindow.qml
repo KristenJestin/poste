@@ -6,6 +6,7 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
 import Quickshell.Widgets
+import QtQuick.Shapes
 
 PanelWindow {
   id: window
@@ -154,8 +155,8 @@ PanelWindow {
     readonly property bool rec: !!window.host.obs && window.host.obs.active
     readonly property bool shown: rec && !window.surfaceOpen && !island.tucked
     readonly property real overlap: 0
-    x: island.x - width - (shown ? 8 : 0)
-    y: island.y
+    x: island.x - width - (shown ? 26 : 0)
+    y: island.y + 4
     height: window.host.restHeight
     width: shown ? captureRow.implicitWidth + 26 : 0
     opacity: shown ? 1 : 0
@@ -281,18 +282,18 @@ PanelWindow {
 
     property real radiusCap: window.surfaceOpen ? 28 : 36
     Behavior on radiusCap { NumberAnimation { duration: 390 * window.host.motionScale; easing.type: Easing.OutQuint } }
+    // Stuck to the top of the screen: square on top, round below; two concave
+    // ears (islandEars below) join it to the edge.
     radius: Math.min(height / 2, radiusCap)
+    topLeftRadius: 0
+    topRightRadius: 0
 
     // Tinted glass where the machine blurs (Island.qml, glass): see-through at rest, near opaque under the pointer or unfolded.
     color: !window.host.glass ? window.host.colorIsland
       : window.host.withAlpha(window.host.colorIsland, window.restPill && !hover.hovered ? window.host.glassRestAlpha : window.host.glassActiveAlpha)
     Behavior on color { ColorAnimation { duration: 350 * window.host.motionScale; easing.type: Easing.InOutQuad } }
-    border.width: 1
-    border.color: window.host.withAlpha(window.host.colorText, 0.07)
     clip: true
 
-    scale: window.restPill && hover.hovered ? 1.04 : 1
-    Behavior on scale { NumberAnimation { duration: 240 * window.host.motionScale; easing.type: Easing.OutBack; easing.overshoot: 1.6 } }
     HoverHandler { id: hover }
 
     // ---------------------------------------------------------------- rest
@@ -651,13 +652,44 @@ PanelWindow {
   // right what works in the background (timers, AI), on the left what lasts
   // (music, battery, the other machine of a work-from-home mode). They fade when the island
   // shows a view.
+  // The island's ears: concave corners from the top edge of the screen into its
+  // sides, so the island reads as part of the edge. Same color as the island
+  // (the glass included: the layer rule blurs them too).
+  Repeater {
+    id: islandEars
+    model: 2
+    delegate: Shape {
+      required property int index
+      readonly property bool isLeft: index === 0
+      readonly property real size: 16
+      x: isLeft ? island.x - size : island.x + island.width
+      y: island.y
+      width: size
+      height: size
+      opacity: island.opacity
+      preferredRendererType: Shape.CurveRenderer
+      ShapePath {
+        strokeWidth: -1
+        fillColor: island.color
+        // Left ear: the square minus the quarter circle centered at its bottom-left
+        // corner; the right ear mirrors it.
+        startX: isLeft ? 0 : size; startY: 0
+        PathLine { x: isLeft ? size : 0; y: 0 }
+        PathLine { x: isLeft ? size : 0; y: size }
+        PathArc { x: isLeft ? 0 : size; y: 0; radiusX: size; radiusY: size; direction: isLeft ? PathArc.Counterclockwise : PathArc.Clockwise }
+      }
+    }
+  }
+
   ActivityStrip {
     id: activities
     host: window.host
-    kinds: ["timer", "ai"]
+    // No AI activity at rest any more (the island's own answers open from the launcher).
+    kinds: ["timer"]
     side: "right"
-    x: island.x + island.width + 8
-    y: island.y
+    // Clear of the island's ears (16 px), a little below the top edge.
+    x: island.x + island.width + 26
+    y: island.y + 4
     screenWidth: window.width
     roomRight: Math.max(0, window.width - x - 12)
     hidden: window.surfaceOpen || island.tucked
@@ -667,10 +699,11 @@ PanelWindow {
   ActivityStrip {
     id: ambient
     host: window.host
-    kinds: ["remote", "music", "battery", "device"]
+    // No music at rest any more: it is in the control center.
+    kinds: ["remote", "battery", "device"]
     side: "left"
-    x: (capture.visible ? capture.x : island.x) - width - 8
-    y: island.y
+    x: (capture.visible ? capture.x - 8 : island.x - 26) - width
+    y: island.y + 4
     screenWidth: window.width
     roomRight: Math.max(0, island.x - 20)
     hidden: window.surfaceOpen || island.tucked
