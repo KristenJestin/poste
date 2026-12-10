@@ -37,6 +37,7 @@ Item {
 
   // The window stays there as long as a card is displayed or leaving.
   readonly property bool live: cards.count > 0
+  onLiveChanged: bandeau.setCardsShown(screenName, live)
   // Area taken by the cards, from the top of the view (area that takes the mouse).
   readonly property real cardsHeight: layout.height
   width: Math.max(circle, layout.width)

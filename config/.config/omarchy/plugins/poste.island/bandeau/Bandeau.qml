@@ -194,6 +194,18 @@ Singleton {
   }
   onDictListeningChanged: if (!dictListening) dictLevels = []
 
+  // ---------------------------------------------------------------- toasts shown
+  // Screens where a toast card is on screen (NotificationView): the notification island at the
+  // top left steps aside while a card holds its place.
+  property var cardsShown: ({})
+  function setCardsShown(screenName, shown) {
+    if (!!cardsShown[screenName] === !!shown) return
+    var next = {}
+    for (var k in cardsShown) next[k] = cardsShown[k]
+    next[screenName] = !!shown
+    cardsShown = next
+  }
+
   // ---------------------------------------------------------------- island edge
   // Bottom edge of the drawn island, per screen (poste.island, at each frame of the spring). Without an island
   // on the screen, the stack starts from the top.

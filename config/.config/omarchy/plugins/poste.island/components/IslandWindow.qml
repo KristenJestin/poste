@@ -38,7 +38,8 @@ PanelWindow {
   // Control-center modules grown inside the island (level 2).
   readonly property bool moduleOpen: wifiOpen || bluetoothOpen || audioOpen || vpnOpen || tailscaleOpen
   readonly property bool surfaceOpen: playerOpen || controlsOpen || notificationsOpen || launcherOpen || menuOpen || moduleOpen || askOpen || usageOpen
-  readonly property bool restPill: !surfaceOpen
+  // The list of notifications opens from its own island at the top left: the central one stays at rest.
+  readonly property bool restPill: !surfaceOpen || notificationsOpen
   // A bar OSD (volume, brightness) on this screen: the resting island turns into it for a moment.
   readonly property var osd: host.bandeau.osd
   readonly property bool osdIn: restPill && focusedScreen && host.bandeau.osdOpen && !!osd.hasProgress
@@ -119,6 +120,7 @@ PanelWindow {
     Region { item: activities }
     Region { item: ambient }
     Region { item: capture }
+    Region { item: notifIsland }
     Region { x: capture.x + recCard.x; y: capture.y + recCard.y; width: recCard.visible ? recCard.width : 0; height: recCard.visible ? recCard.height : 0 }
     Region { x: activities.x + activities.cardRect.x; y: activities.y + activities.cardRect.y; width: activities.cardRect.width; height: activities.cardRect.height }
     Region { x: ambient.x + ambient.cardRect.x; y: ambient.y + ambient.cardRect.y; width: ambient.cardRect.width; height: ambient.cardRect.height }
@@ -254,7 +256,6 @@ PanelWindow {
       : window.askOpen ? 620
       : window.usageOpen ? 600
       : window.launcherOpen ? 580
-      : window.notificationsOpen ? 440
       : window.controlsOpen ? 400
       : window.wifiOpen || window.bluetoothOpen || window.vpnOpen || window.tailscaleOpen ? 400
       : window.audioOpen ? 420
@@ -266,7 +267,6 @@ PanelWindow {
       : window.askOpen ? askView.implicitHeight + 16
       : window.usageOpen ? usageView.implicitHeight + 32
       : window.launcherOpen ? launcherView.implicitHeight + 16
-      : window.notificationsOpen ? notificationList.implicitHeight + 36
       : window.controlsOpen ? controlCenter.implicitHeight + 40
       : window.wifiOpen ? wifiView.implicitHeight + 36
       : window.bluetoothOpen ? bluetoothView.implicitHeight + 36
@@ -630,22 +630,6 @@ PanelWindow {
     }
 
     // ---------------------------------------------------------------- notifications
-    NotificationList {
-      id: notificationList
-      anchors.left: parent.left
-      anchors.right: parent.right
-      anchors.top: parent.top
-      anchors.margins: 18
-      host: window.host
-      active: window.notificationsOpen
-      opacity: window.notificationsOpen ? 1 : 0
-      visible: opacity > 0.01
-      Behavior on opacity { NumberAnimation { duration: opacity > 0.5 ? 70 : 180 * window.host.motionScale; easing.type: Easing.InOutQuad } }
-      transformOrigin: Item.Top
-      scale: window.notificationsOpen ? 1 : 0.96
-      Behavior on scale { NumberAnimation { duration: 320 * window.host.motionScale; easing.type: Easing.OutQuint } }
-      onCloseRequested: window.view = "rest"
-    }
 
     // ---------------------------------------------------------------- player
     PlayerView {
@@ -696,6 +680,87 @@ PanelWindow {
         PathLine { x: isLeft ? size : 0; y: size }
         PathArc { x: isLeft ? 0 : size; y: 0; radiusX: size; radiusY: size; direction: isLeft ? PathArc.Counterclockwise : PathArc.Clockwise }
       }
+    }
+  }
+
+  // ---------------------------------------------------------------- notification island
+  // At the top left of the screen that takes the notifications, where a toast's icon appears
+  // (NotificationView: a 44 px circle at 10, 3): a glass circle with the bell, the unread count
+  // in the accent. A click unfolds it into the list of every notification, in place ("Nothing
+  // new" when there is none). It steps aside while a toast card holds its place.
+  Rectangle {
+    id: notifIsland
+    readonly property bool open: window.notificationsOpen
+    readonly property bool home: window.screenName === window.host.bandeau.primaryScreen
+    readonly property bool toast: !!window.host.bandeau.cardsShown[window.screenName]
+    readonly property int unread: window.host.unreadCount
+    x: 10
+    y: 3
+    property real springW: open ? 400 : 44
+    property real springH: open ? notificationList.implicitHeight + 28 : 44
+    Behavior on springW { SpringAnimation { spring: 6.5 / window.host.motionScale; damping: 0.42; epsilon: 0.2 } }
+    Behavior on springH { SpringAnimation { spring: 6.5 / window.host.motionScale; damping: 0.42; epsilon: 0.2 } }
+    width: springW
+    height: springH
+    radius: 22
+    color: open || bellHover.hovered ? window.host.cardColor : window.host.pillColor
+    Behavior on color { ColorAnimation { duration: 300 * window.host.motionScale } }
+    border.width: 1
+    border.color: window.host.withAlpha(window.host.colorText, 0.08)
+    clip: true
+    opacity: open || (home && !toast && !island.tucked) ? 1 : 0
+    Behavior on opacity { NumberAnimation { duration: 220 * window.host.motionScale; easing.type: Easing.InOutQuad } }
+    visible: opacity > 0.01
+    HoverHandler { id: bellHover }
+
+    Glyph {
+      x: 22 - width / 2
+      y: 22 - height / 2
+      glyph: "󰂚"
+      color: notifIsland.unread > 0 ? window.host.colorText : window.host.colorMuted
+      pixelSize: 17
+      fontFamily: window.host.fontFamily
+      opacity: notifIsland.open ? 0 : 1
+      Behavior on opacity { NumberAnimation { duration: 140 } }
+    }
+    // The unread count, a small accent badge on the circle (red if one of them is critical).
+    Rectangle {
+      x: 26
+      y: 6
+      width: Math.max(16, unreadText.implicitWidth + 8)
+      height: 16
+      radius: 8
+      visible: notifIsland.unread > 0 && !notifIsland.open
+      color: window.host.unreadImportant ? "#ff453a" : window.host.colorAccent
+      Text {
+        id: unreadText
+        anchors.centerIn: parent
+        text: notifIsland.unread > 99 ? "99+" : String(notifIsland.unread)
+        color: window.host.colorAccentText
+        font.family: window.host.uiFont
+        font.pixelSize: 10
+        font.weight: Font.Bold
+        font.features: { "tnum": 1 }
+      }
+    }
+    MouseArea {
+      anchors.fill: parent
+      enabled: !notifIsland.open
+      cursorShape: Qt.PointingHandCursor
+      onClicked: window.view = "notifications"
+    }
+
+    NotificationList {
+      id: notificationList
+      x: 14
+      y: 14
+      width: 400 - 28
+      host: window.host
+      active: window.notificationsOpen
+      opacity: window.notificationsOpen ? 1 : 0
+      visible: opacity > 0.01
+      Behavior on opacity { NumberAnimation { duration: opacity > 0.5 ? 70 : 200 * window.host.motionScale; easing.type: Easing.InOutQuad } }
+      onCloseRequested: window.view = "rest"
     }
   }
 
