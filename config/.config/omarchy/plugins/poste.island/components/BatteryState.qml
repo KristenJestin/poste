@@ -33,6 +33,21 @@ Item {
   // Seconds until full charge or empty battery (0: unknown).
   readonly property real secondsLeft: simulated ? (simCharging ? 900 : 5400)
     : (dev ? Number(charging ? dev.timeToFull : dev.timeToEmpty) || 0 : 0)
+  // The detail (control center), from UPower: the power going in or out (W), the energy in the
+  // cell and when new (Wh), the health (%, -1 when the battery does not tell).
+  readonly property real watts: simulated ? 12.5 : (dev ? Math.abs(Number(dev.changeRate) || 0) : 0)
+  readonly property real energy: simulated ? 40 : (dev ? Number(dev.energy) || 0 : 0)
+  readonly property real energyFull: simulated ? 55 : (dev ? Number(dev.energyCapacity) || 0 : 0)
+  readonly property real health: !simulated && dev && dev.healthSupported ? Number(dev.healthPercentage) || -1 : -1
+  readonly property bool full: charging && percent >= 0.995
+  // "12.5 W  ·  40 / 55 Wh  ·  health 92 %", what UPower knows of it.
+  function detailText() {
+    var parts = []
+    if (watts > 0.05 && !full) parts.push(watts.toFixed(1) + " W " + (charging ? "in" : "out"))
+    if (energyFull > 0) parts.push(Math.round(energy) + " / " + Math.round(energyFull) + " Wh")
+    if (health > 0) parts.push("health " + Math.round(health) + " %")
+    return parts.join("  ·  ")
+  }
   readonly property string level: percent <= 0.10 ? "critical" : percent <= 0.30 ? "low" : "ok"
 
   readonly property color color: charging ? "#30d158" : level === "critical" ? "#ff453a" : level === "low" ? "#ffd60a" : "#f2f2f2"
@@ -59,9 +74,11 @@ Item {
 
   // '~15 min', '2 h 10'
   function timeText() {
+    if (full) return "full"
     var s = Math.round(secondsLeft)
     if (s <= 0) return ""
     var m = Math.round(s / 60)
+    if (m < 1) return ""
     return m < 60 ? "~" + m + " min" : "~" + Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0")
   }
 
