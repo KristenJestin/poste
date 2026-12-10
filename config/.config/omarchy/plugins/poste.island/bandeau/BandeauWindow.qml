@@ -62,7 +62,9 @@ PanelWindow {
   OsdView {
     id: osdView
     bandeau: win.bandeau
-    active: win.focused && win.bandeau.osdOpen
+    // An OSD with a bar (volume, brightness) shows in the island itself (IslandWindow.qml, osdRow);
+    // only the message ones (music) stay here.
+    active: win.focused && win.bandeau.osdOpen && !win.bandeau.osd.hasProgress
     anchors.horizontalCenter: parent.horizontalCenter
     y: win.stackTop + dictation.space
   }
@@ -74,7 +76,8 @@ PanelWindow {
     align: "left"
     anchors.left: parent.left
     anchors.leftMargin: win.windowMargin
-    y: win.windowMargin
+    // Level with the pills beside the island (IslandWindow.qml: 4 px under the top edge).
+    y: 4
   }
 
   DictationPill {

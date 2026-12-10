@@ -474,6 +474,8 @@ Item {
   // Each island gives the banner its drawn bottom edge (IslandWindow.qml, `edge`): the banner's
   // stack sits just below, on the same screen.
   function reportEdge(screenName, bottom) { Bandeau.setIslandEdge(screenName, bottom) }
+  // The banner, for the islands: a bar OSD (volume, brightness) shows in the island itself.
+  readonly property var bandeau: Bandeau
 
   // ---------------------------------------------------------------- notifications list
   // Unread count and the list both come from the Notification Center

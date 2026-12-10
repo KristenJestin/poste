@@ -39,6 +39,9 @@ PanelWindow {
   readonly property bool moduleOpen: wifiOpen || bluetoothOpen || audioOpen || vpnOpen || tailscaleOpen
   readonly property bool surfaceOpen: playerOpen || controlsOpen || notificationsOpen || launcherOpen || menuOpen || moduleOpen || askOpen || usageOpen
   readonly property bool restPill: !surfaceOpen
+  // A bar OSD (volume, brightness) on this screen: the resting island turns into it for a moment.
+  readonly property var osd: host.bandeau.osd
+  readonly property bool osdIn: restPill && focusedScreen && host.bandeau.osdOpen && !!osd.hasProgress
 
   Connections {
     target: window.host
@@ -256,6 +259,7 @@ PanelWindow {
       : window.wifiOpen || window.bluetoothOpen || window.vpnOpen || window.tailscaleOpen ? 400
       : window.audioOpen ? 420
       : window.playerOpen ? 420
+      : window.osdIn ? osdRow.implicitWidth + 36
       : Math.max(restRow.implicitWidth + 30, workspaceLine.implicitWidth + 40)
     // 16 px above the launcher, 12 px below its footer.
     readonly property real targetHeight: window.menuOpen ? menuView.implicitHeight + 32
@@ -305,9 +309,9 @@ PanelWindow {
       // A little above the middle: the workspace line runs under it.
       y: (window.host.restHeight - height) / 2 - 3
       spacing: 14
-      opacity: window.restPill ? 1 : 0
+      opacity: window.restPill && !window.osdIn ? 1 : 0
       visible: opacity > 0.01
-      Behavior on opacity { NumberAnimation { duration: window.restPill ? 220 * window.host.motionScale : 90; easing.type: Easing.InOutQuad } }
+      Behavior on opacity { NumberAnimation { duration: window.restPill && !window.osdIn ? 220 * window.host.motionScale : 90; easing.type: Easing.InOutQuad } }
 
       Row {
         anchors.verticalCenter: parent.verticalCenter
@@ -380,6 +384,48 @@ PanelWindow {
 
       // OBS: pill on the left (capture). Music and other
       // activities: on either side of the island (ActivityStrip.qml).
+    }
+
+    // The bar OSD (volume, brightness) in place of the clock: the icon in the accent, the bar, the value.
+    Row {
+      id: osdRow
+      anchors.horizontalCenter: parent.horizontalCenter
+      y: (window.host.restHeight - height) / 2
+      height: window.host.restHeight
+      spacing: 12
+      opacity: window.osdIn ? 1 : 0
+      visible: opacity > 0.01
+      Behavior on opacity { NumberAnimation { duration: window.osdIn ? 200 : 140; easing.type: Easing.InOutQuad } }
+      Glyph {
+        anchors.verticalCenter: parent.verticalCenter
+        glyph: window.osd.icon || ""
+        color: window.host.colorAccent
+        pixelSize: 16
+        fontFamily: window.host.fontFamily
+      }
+      Rectangle {
+        anchors.verticalCenter: parent.verticalCenter
+        width: 120; height: 5; radius: 2.5
+        color: window.host.withAlpha(window.host.colorText, 0.14)
+        Rectangle {
+          height: parent.height
+          radius: parent.radius
+          width: parent.width * (window.osd.maxValue > 0 ? Math.min(1, window.osd.value / window.osd.maxValue) : 0)
+          color: window.osd.dim ? window.host.colorMuted : window.host.colorAccent
+          Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        }
+      }
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        width: 34
+        horizontalAlignment: Text.AlignRight
+        text: window.osd.message || ""
+        color: window.host.colorText
+        font.family: window.host.uiFont
+        font.pixelSize: 13
+        font.weight: Font.DemiBold
+        font.features: { "tnum": 1 }
+      }
     }
 
     // The workspaces, a thin line along the bottom of the resting island, clear of the clock.
