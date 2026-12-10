@@ -689,9 +689,9 @@ PanelWindow {
   }
 
   // ---------------------------------------------------------------- notification island
-  // At the top left of the screen that takes the notifications, where a toast's icon appears
-  // (NotificationView: a 44 px circle at 10, 3): a glass circle with the bell, the unread count
-  // in the accent. A click unfolds it into the list of every notification, in place ("Nothing
+  // At the top left of the screen that takes the notifications, the same shape as the island
+  // (stuck to the top edge, its ears, 38 px high), the bell where a toast's icon appears
+  // (BandeauWindow.qml places the toasts for that): the unread count in the accent. A click unfolds it into the list of every notification, in place ("Nothing
   // new" when there is none). It steps aside while a toast card holds its place.
   Rectangle {
     id: notifIsland
@@ -699,19 +699,19 @@ PanelWindow {
     readonly property bool home: window.screenName === window.host.bandeau.primaryScreen
     readonly property bool toast: !!window.host.bandeau.cardsShown[window.screenName]
     readonly property int unread: window.host.unreadCount
-    x: 10
-    y: 3
-    property real springW: open ? 400 : 44
-    property real springH: open ? notificationList.implicitHeight + 28 : 44
+    x: 26
+    y: 0
+    property real springW: open ? 400 : 54
+    property real springH: open ? notificationList.implicitHeight + 28 : window.host.restHeight
     Behavior on springW { SpringAnimation { spring: 6.5 / window.host.motionScale; damping: 0.42; epsilon: 0.2 } }
     Behavior on springH { SpringAnimation { spring: 6.5 / window.host.motionScale; damping: 0.42; epsilon: 0.2 } }
     width: springW
     height: springH
-    radius: 22
-    color: open || bellHover.hovered ? window.host.cardColor : window.host.pillColor
-    Behavior on color { ColorAnimation { duration: 300 * window.host.motionScale } }
-    border.width: 1
-    border.color: window.host.withAlpha(window.host.colorText, 0.08)
+    radius: open ? 22 : height / 2
+    topLeftRadius: 0
+    topRightRadius: 0
+    color: !window.host.glass ? window.host.colorIsland
+      : window.host.withAlpha(window.host.glassBase, open || bellHover.hovered ? window.host.glassActiveAlpha : window.host.glassRestAlpha)
     clip: true
     opacity: open || (home && !toast && !island.tucked) ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: 220 * window.host.motionScale; easing.type: Easing.InOutQuad } }
@@ -719,8 +719,8 @@ PanelWindow {
     HoverHandler { id: bellHover }
 
     Glyph {
-      x: 22 - width / 2
-      y: 22 - height / 2
+      x: 27 - width / 2
+      y: window.host.restHeight / 2 - height / 2
       glyph: "󰂚"
       color: notifIsland.unread > 0 ? window.host.colorText : window.host.colorMuted
       pixelSize: 17
@@ -730,8 +730,8 @@ PanelWindow {
     }
     // The unread count, a small accent badge on the circle (red if one of them is critical).
     Rectangle {
-      x: 26
-      y: 6
+      x: 31
+      y: 5
       width: Math.max(16, unreadText.implicitWidth + 8)
       height: 16
       radius: 8
@@ -766,6 +766,31 @@ PanelWindow {
       visible: opacity > 0.01
       Behavior on opacity { NumberAnimation { duration: opacity > 0.5 ? 70 : 200 * window.host.motionScale; easing.type: Easing.InOutQuad } }
       onCloseRequested: window.view = "rest"
+    }
+  }
+
+  // Its ears, as the island's.
+  Repeater {
+    model: 2
+    delegate: Shape {
+      required property int index
+      readonly property bool isLeft: index === 0
+      readonly property real size: 16
+      x: isLeft ? notifIsland.x - size : notifIsland.x + notifIsland.width
+      y: notifIsland.y
+      width: size
+      height: size
+      opacity: notifIsland.opacity
+      visible: notifIsland.visible
+      preferredRendererType: Shape.CurveRenderer
+      ShapePath {
+        strokeWidth: -1
+        fillColor: notifIsland.color
+        startX: isLeft ? 0 : size; startY: 0
+        PathLine { x: isLeft ? size : 0; y: 0 }
+        PathLine { x: isLeft ? size : 0; y: size }
+        PathArc { x: isLeft ? 0 : size; y: 0; radiusX: size; radiusY: size; direction: isLeft ? PathArc.Counterclockwise : PathArc.Clockwise }
+      }
     }
   }
 

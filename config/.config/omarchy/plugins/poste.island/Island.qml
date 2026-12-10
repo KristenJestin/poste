@@ -513,16 +513,22 @@ Item {
   Process {
     id: storeProc
     // `list` can print a trailing second array; keep only the first value.
-    command: ["sh", "-c", "[ -x \"$1\" ] || exit 0; u=$(\"$1\" unread); s=$(\"$1\" seen); l=$(\"$1\" list 20 | jq -cs '.[0] // []'); printf '{\"unread\":%s,\"seen\":%s,\"list\":%s}' \"$u\" \"$s\" \"$l\"", "store", root.ncScript]
+    command: ["sh", "-c", "[ -x \"$1\" ] || exit 0; u=$(\"$1\" unread); s=$(\"$1\" seen); l=$(\"$1\" list 60 | jq -cs '.[0] // []'); printf '{\"unread\":%s,\"seen\":%s,\"list\":%s}' \"$u\" \"$s\" \"$l\"", "store", root.ncScript]
     onRunningChanged: if (!running && root.storePending) root.refreshStore()
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
         var data
         try { data = JSON.parse(text) } catch (e) { return }
-        root.unreadCount = Number(data.unread && data.unread.unread) || 0
         root.seenAt = Number(data.seen && data.seen.seen) || 0
-        root.notificationList = Array.isArray(data.list) ? data.list : []
+        // Kept: what someone may look back at. Dropped: the low-urgency ones (a screenshot
+        // saved, a setting changed), Omarchy's own action toasts and bare notify-send.
+        var all = Array.isArray(data.list) ? data.list : []
+        root.notificationList = all.filter(function(n) {
+          var app = String(n.app || "")
+          return Number(n.urgency) !== 0 && app !== "omarchy-action" && app !== "notify-send"
+        })
+        root.unreadCount = root.notificationList.filter(function(n) { return Number(n.timestamp) > root.seenAt }).length
       }
     }
   }

@@ -75,9 +75,10 @@ PanelWindow {
     screenName: win.screenName
     align: "left"
     anchors.left: parent.left
-    anchors.leftMargin: win.windowMargin
-    // Level with the pills beside the island (IslandWindow.qml: 3 px under the top edge).
-    y: 3
+    // A toast's icon (a 44 px circle at the card's leading edge) lands on the bell of the
+    // notification island (IslandWindow.qml, notifIsland: x 26, 54 wide, 38 high): its center at 53, 19.
+    anchors.leftMargin: 31
+    y: -3
   }
 
   DictationPill {
