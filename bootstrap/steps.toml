@@ -78,6 +78,14 @@ title = "omarchy-crash-watch.service disabled"
 check = ["sh", "-c", "! systemctl --user is-enabled --quiet omarchy-crash-watch.service && ! systemctl --user is-active --quiet omarchy-crash-watch.service"]
 run = [["systemctl", "--user", "disable", "--now", "omarchy-crash-watch.service"]]
 
+# App icons as their apps draw them: Omarchy 4.6 redraws them in the theme's colors
+# (icon set Papercraft by default), which the user does not want.
+[[user]]
+id = "omarchy-icons-original"
+title = "app icons: Omarchy's 'Original' icon set (not redrawn in the theme's colors)"
+check = ["sh", "-c", "! command -v omarchy-icons-current >/dev/null || [ \"$(omarchy-icons-current)\" = Original ]"]
+run = [["omarchy-icons-set", "Original"]]
+
 # ------------------------------------------------------------ Strata, the file manager
 # Upstream Strata (lgse/strata, release binary), installed in ~/.local/bin. An old
 # Omarchy `strata` package may still be in /usr/bin and come first in the PATH: everything here
