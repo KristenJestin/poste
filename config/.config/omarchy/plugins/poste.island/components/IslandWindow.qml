@@ -260,7 +260,7 @@ PanelWindow {
       : window.audioOpen ? 420
       : window.playerOpen ? 420
       : window.osdIn ? osdRow.implicitWidth + 36
-      : Math.max(restRow.implicitWidth + 60, workspaceLine.implicitWidth + 56, 150)
+      : Math.max(restRow.implicitWidth + 60, workspaceLine.implicitWidth + 48, 150)
     // 16 px above the launcher, 12 px below its footer.
     readonly property real targetHeight: window.menuOpen ? menuView.implicitHeight + 32
       : window.askOpen ? askView.implicitHeight + 16
@@ -316,7 +316,7 @@ PanelWindow {
       // in every unfolded view, so it never shows through a panel.
       anchors.horizontalCenter: parent.horizontalCenter
       // A little above the middle: the workspace line runs under it.
-      y: (window.host.restHeight - height) / 2 - 2
+      y: (window.host.restHeight - height) / 2 - 1
       spacing: 14
       opacity: window.restPill && !window.osdIn ? 1 : 0
       visible: opacity > 0.01
@@ -403,7 +403,8 @@ PanelWindow {
     WorkspaceLine {
       id: workspaceLine
       anchors.horizontalCenter: parent.horizontalCenter
-      y: window.host.restHeight - height - 3
+      // Stuck to the bottom edge of the island.
+      y: window.host.restHeight - height
       host: window.host
       screenName: window.screenName
       offset: window.offset

@@ -12,8 +12,7 @@ Row {
   required property var host
   required property string screenName
   required property int offset
-  // Ticks almost touching: one segmented line.
-  spacing: 1
+  spacing: 4
   height: 9
 
   readonly property int activeId: host.activeWorkspaces[screenName] !== undefined ? host.activeWorkspaces[screenName] : -1
@@ -29,13 +28,15 @@ Row {
       readonly property bool active: line.activeId === modelData
       readonly property bool occupied: (line.host.windowCounts[modelData] || 0) > 0
       // Short ticks; the shown workspace a longer one.
-      width: divider ? 6 : active ? 22 : 12
+      width: divider ? 8 : active ? 22 : 12
       Behavior on width { NumberAnimation { duration: 260 * line.host.motionScale; easing.type: Easing.OutQuint } }
       height: line.height
 
       Rectangle {
         visible: !cell.divider
-        anchors.verticalCenter: parent.verticalCenter
+        // Against the bottom of the hit area, itself against the bottom edge of the island.
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 1
         width: parent.width
         height: 3
         radius: 1.5
