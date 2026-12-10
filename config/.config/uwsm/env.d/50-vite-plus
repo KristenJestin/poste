@@ -1,6 +1,7 @@
 # Vite+ tools (claude, bun, agent-browser...) on the session's PATH, for the apps the
-# session starts (the island, Omarchy's agent usage), not only for the shells that
-# source ~/.vite-plus/env. Read by uwsm at login: a change waits for the next session.
-if [ -d "$HOME/.vite-plus/bin" ]; then
-  export PATH="$HOME/.vite-plus/bin:$PATH"
+# session starts (the island, Omarchy's agent usage), not only for the shells: the
+# same env script Vite+'s installer has .bashrc source, so its PATH stays Vite+'s
+# business. Read by uwsm at login: a change waits for the next session.
+if [ -r "$HOME/.vite-plus/env" ]; then
+  . "$HOME/.vite-plus/env"
 fi
