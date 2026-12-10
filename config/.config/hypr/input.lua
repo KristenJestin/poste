@@ -48,8 +48,17 @@
 -- o.window("(Alacritty|kitty|foot)", { scroll_touchpad = 1.5 })
 -- o.window("com.mitchellh.ghostty", { scroll_touchpad = 0.2 })
 
--- Touchpad gestures: Omarchy's (default/hypr/gestures.lua): 3 fingers left/right go to
--- the previous/next workspace, 4 fingers take the window along.
+-- Touchpad gestures (laptop; no effect on the desktop), as under Omarchy 3. Omarchy 4.6's
+-- (default/hypr/gestures.lua) go the other way and switch only when the fingers lift; here
+-- the workspace follows 3 fingers, and 4 fingers take the window along in the same sense.
+-- Hyprland refuses a second gesture on the same fingers and direction: unset first.
+for _, fingers in ipairs({ 3, 4 }) do
+  hl.gesture({ fingers = fingers, direction = "left", action = "unset" })
+  hl.gesture({ fingers = fingers, direction = "right", action = "unset" })
+end
+hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
+hl.gesture({ fingers = 4, direction = "left", action = function() hl.dispatch(hl.dsp.window.move({ workspace = "r+1" })) end })
+hl.gesture({ fingers = 4, direction = "right", action = function() hl.dispatch(hl.dsp.window.move({ workspace = "r-1" })) end })
 
 -- --- Personal settings (taken from Omarchy 3) ----------------------------
 -- Mouse a bit less sensitive, without acceleration.
