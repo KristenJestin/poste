@@ -53,21 +53,26 @@
 -- Thin, neutral borders (colors: the theme's hyprland_active_border / inactive).
 hl.config({ general = { border_size = 1 } })
 
--- Rounded corners and "Acrylic"-type blur.
+-- Rounded corners and Omarchy's frosted glass (default/hypr/glass.lua), set here so
+-- every machine looks the same: Omarchy turns it on only with a Glassy toggle (the
+-- dock's shelf, the bar, the windows), a state of each machine. What is behind a
+-- see-through window or popup is blurred, the windows included (xray off).
 hl.config({
   decoration = {
     rounding = 8,
     blur = {
       enabled = true,
-      size = 10,
-      passes = 3,
+      size = 4,
+      passes = 2,
       new_optimizations = true,
-      xray = true, -- the blur goes through the windows -> "Acrylic" look
+      xray = false,
       ignore_opacity = true,
-      noise = 0.08,
-      contrast = 0.9,
-      brightness = 0.9,
-      vibrancy = 0.2,
+      noise = 0.01,
+      contrast = 1.0,
+      brightness = 0.75,
+      vibrancy = 0.35,
+      vibrancy_darkness = 0.35,
+      popups = true,
     },
   },
 })
