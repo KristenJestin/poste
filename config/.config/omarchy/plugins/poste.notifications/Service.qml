@@ -1118,17 +1118,25 @@ Item {
   // the island, with the OSD and the dictated text. The service registers its model there and keeps all the
   // logic: which screen a toast goes to, how long it stays, what a click does.
 
-  readonly property string focusedScreenName: Hyprland.focusedMonitor ? String(Hyprland.focusedMonitor.name) : ""
+  // The toasts all go to one screen, whatever has the focus, with no screen to
+  // name per machine: the laptop's own screen (eDP) only when it is alone, else
+  // the middle one from left to right (the left one of two). One screen: that one.
+  readonly property string primaryScreenName: {
+    var list = Quickshell.screens.filter(function(s) { return !String(s.name).startsWith("eDP") })
+    if (!list.length) list = Quickshell.screens.slice()
+    list.sort(function(a, b) { return a.x - b.x })
+    return list.length ? String(list[Math.floor((list.length - 1) / 2)].name) : ""
+  }
 
-  // A toast belongs to the screen that was focused when it appeared and stays
-  // there until it leaves (its countdown keeps running); only new toasts
-  // follow the focus. Kept outside the model so its roles stay unchanged.
+  // A toast belongs to the screen it appeared on and stays there until it
+  // leaves (its countdown keeps running), even when the screens change.
+  // Kept outside the model so its roles stay unchanged.
   property var popupScreens: ({})
   property int popupScreensRev: 0
   function popupKey(row) { return String(row.originalId) + ":" + String(row.timestamp) }
   function claimScreen(row) {
     if (popupModel.count === 0) popupScreens = ({})
-    popupScreens[popupKey(row)] = focusedScreenName
+    popupScreens[popupKey(row)] = primaryScreenName
     popupScreensRev++
   }
   function popupOnScreen(key, screenName) {
@@ -1136,8 +1144,8 @@ Item {
     var known = false
     for (var i = 0; i < Quickshell.screens.length; i++)
       if (String(Quickshell.screens[i].name) === owner) known = true
-    // Unknown owner (screen unplugged, focus unknown): the focused screen.
-    if (!known) return focusedScreenName === "" || focusedScreenName === String(screenName)
+    // Unknown owner (screen unplugged): today's primary screen.
+    if (!known) return primaryScreenName === "" || primaryScreenName === String(screenName)
     return owner === String(screenName)
   }
 

@@ -77,6 +77,13 @@ Singleton {
   }
 
   readonly property string focusedScreen: Hyprland.focusedMonitor ? String(Hyprland.focusedMonitor.name) : ""
+  // Where the notifications go (the service's rule): the middle screen from left to right, the laptop's only when alone.
+  readonly property string primaryScreen: {
+    var list = Quickshell.screens.filter(function(s) { return !String(s.name).startsWith("eDP") })
+    if (!list.length) list = Quickshell.screens.slice()
+    list.sort(function(a, b) { return a.x - b.x })
+    return list.length ? String(list[Math.floor((list.length - 1) / 2)].name) : ""
+  }
 
   // ---------------------------------------------------------------- OSD
   // A single place: a new OSD replaces the one shown, in place (the bar slides from
@@ -248,8 +255,8 @@ Singleton {
     // Unique key from one run to the next (the time, like the service): a card still
     // leaving cannot be mistaken for a new one.
     function popupKey(row) { return String(row.originalId) + ":" + String(row.timestamp) }
-    // The whole demo follows the active screen, notifications included, like the OSD and the dictation.
-    function popupOnScreen(key, screenName) { return root.focusedScreen === "" || root.focusedScreen === String(screenName) }
+    // Like the service: the notifications on the primary screen (the OSD and the dictation follow the focus).
+    function popupOnScreen(key, screenName) { return root.primaryScreen === "" || root.primaryScreen === String(screenName) }
     function durationFor(urgency, expireTimeout) { return 6000 }
     function present(row) {
       return { title: row.summary, body: row.body, icon: "", crop: false, glyph: row.glyph,
