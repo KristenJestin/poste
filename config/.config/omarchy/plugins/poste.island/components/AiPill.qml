@@ -20,7 +20,7 @@ Rectangle {
   readonly property bool tipShown: small && (hover.hovered || tipHover.hovered)
   signal openRequested()
 
-  height: host.restHeight
+  height: host.pillHeight
   width: small ? height : row.implicitWidth + 24
   radius: height / 2
   color: host.colorIsland

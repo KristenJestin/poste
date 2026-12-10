@@ -24,7 +24,7 @@ Rectangle {
   readonly property color light: host.colorText
   readonly property color dark: host.colorAccentText   // readable on the accent, whatever it is
 
-  height: host.restHeight
+  height: host.pillHeight
   width: content.implicitWidth + 22
   radius: height / 2
   color: host.colorIsland

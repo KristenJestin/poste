@@ -48,7 +48,7 @@ Rectangle {
     return conv.question
   }
 
-  height: host.restHeight
+  height: host.pillHeight
   width: !compact ? height
     : kind === "music" ? 22 + 20 + 10 + musicWave.width + 4
     : Math.max(height, content.implicitWidth + 26)

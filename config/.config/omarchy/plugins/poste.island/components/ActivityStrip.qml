@@ -23,7 +23,7 @@ Item {
   signal openConversation(var conv)
   signal openPlayer()
 
-  readonly property real h: host.restHeight
+  readonly property real h: host.pillHeight
   height: h
   width: row.width
   opacity: hidden ? 0 : 1

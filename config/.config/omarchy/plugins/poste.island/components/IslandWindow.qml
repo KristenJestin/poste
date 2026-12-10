@@ -159,8 +159,8 @@ PanelWindow {
     readonly property bool shown: rec && !window.surfaceOpen && !island.tucked
     readonly property real overlap: 0
     x: island.x - width - (shown ? 26 : 0)
-    y: island.y + 4
-    height: window.host.restHeight
+    y: island.y + 3
+    height: window.host.pillHeight
     width: shown ? captureRow.implicitWidth + 26 : 0
     opacity: shown ? 1 : 0
     scale: shown ? 1 : 0.6
@@ -260,7 +260,7 @@ PanelWindow {
       : window.audioOpen ? 420
       : window.playerOpen ? 420
       : window.osdIn ? osdRow.implicitWidth + 36
-      : Math.max(restRow.implicitWidth + 44, workspaceLine.implicitWidth + 44, 104)
+      : Math.max(restRow.implicitWidth + 60, workspaceLine.implicitWidth + 56, 150)
     // 16 px above the launcher, 12 px below its footer.
     readonly property real targetHeight: window.menuOpen ? menuView.implicitHeight + 32
       : window.askOpen ? askView.implicitHeight + 16
@@ -337,7 +337,7 @@ PanelWindow {
         text: Qt.formatDateTime(window.host.clockDate, "HH:mm")
         color: window.host.colorText
         font.family: window.host.uiFont
-        font.pixelSize: 14
+        font.pixelSize: 15
         font.weight: Font.DemiBold
         font.features: { "tnum": 1, "case": 1 }
         font.letterSpacing: -0.3
@@ -394,7 +394,7 @@ PanelWindow {
     WorkspaceLine {
       id: workspaceLine
       anchors.horizontalCenter: parent.horizontalCenter
-      y: window.host.restHeight - height - 2
+      y: window.host.restHeight - height - 3
       host: window.host
       screenName: window.screenName
       offset: window.offset
@@ -697,7 +697,7 @@ PanelWindow {
     side: "right"
     // Clear of the island's ears (16 px), a little below the top edge.
     x: island.x + island.width + 26
-    y: island.y + 4
+    y: island.y + 3
     screenWidth: window.width
     roomRight: Math.max(0, window.width - x - 12)
     hidden: window.surfaceOpen || island.tucked
@@ -711,7 +711,7 @@ PanelWindow {
     kinds: ["remote", "battery", "device"]
     side: "left"
     x: (capture.visible ? capture.x - 8 : island.x - 26) - width
-    y: island.y + 4
+    y: island.y + 3
     screenWidth: window.width
     roomRight: Math.max(0, island.x - 20)
     hidden: window.surfaceOpen || island.tucked

@@ -76,8 +76,8 @@ PanelWindow {
     align: "left"
     anchors.left: parent.left
     anchors.leftMargin: win.windowMargin
-    // Level with the pills beside the island (IslandWindow.qml: 4 px under the top edge).
-    y: 4
+    // Level with the pills beside the island (IslandWindow.qml: 3 px under the top edge).
+    y: 3
   }
 
   DictationPill {
