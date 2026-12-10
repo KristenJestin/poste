@@ -78,6 +78,16 @@ title = "omarchy-crash-watch.service disabled"
 check = ["sh", "-c", "! systemctl --user is-enabled --quiet omarchy-crash-watch.service && ! systemctl --user is-active --quiet omarchy-crash-watch.service"]
 run = [["systemctl", "--user", "disable", "--now", "omarchy-crash-watch.service"]]
 
+# The theme's files are generated from the templates of ~/.config/omarchy/themed/ only when a
+# theme is applied: a template put in place or changed (a link of config/, or `poste sys sync`
+# moving its source) waits for the next theme switch. Due when the templates differ from the
+# ones of the last refresh (names and contents, stamp in ~/.local/state/poste/).
+[[user]]
+id = "omarchy-themed-refresh"
+title = "Omarchy theme regenerated from the templates of ~/.config/omarchy/themed/"
+check = ["sh", "-c", "d=\"@HOME@/.config/omarchy/themed\"; [ ! -d \"$d\" ] || ! command -v omarchy-theme-refresh >/dev/null || [ \"$(for f in \"$d\"/*; do echo \"$f\"; cat \"$f\"; done 2>/dev/null | sha256sum)\" = \"$(cat \"@HOME@/.local/state/poste/themed.sha256\" 2>/dev/null)\" ]"]
+run = [["sh", "-c", "d=\"@HOME@/.config/omarchy/themed\"; omarchy-theme-refresh && mkdir -p \"@HOME@/.local/state/poste\" && for f in \"$d\"/*; do echo \"$f\"; cat \"$f\"; done 2>/dev/null | sha256sum > \"@HOME@/.local/state/poste/themed.sha256\""]]
+
 # App icons as their apps draw them: Omarchy 4.6 redraws them in the theme's colors
 # (icon set Papercraft by default), which the user does not want.
 [[user]]
