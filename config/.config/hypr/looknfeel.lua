@@ -94,6 +94,10 @@ o.window({ tag = "pip" }, { tag = "-default-opacity" })
 o.window("(^steam.*|^qemu$|^com\\.libretro\\.RetroArch$|.*[Rr]esolve.*|^WebcamOverlay-.*|^.+-youtube\\.com__.*$|^.+-www\\.netflix\\.com__.*$|^.+-app\\.zoom\\.us__wc_home.*$)", { tag = "-default-opacity" })
 o.window({ tag = "default-opacity" }, { opacity = "0.97 0.9" })
 
+-- The island (poste.island): tinted glass at rest, blurred with the machine's own blur settings
+-- above; only under its shape (ignore_alpha below the glass alpha at rest, 0.42).
+hl.layer_rule({ match = { namespace = "^poste-island$" }, blur = true, ignore_alpha = 0.3, xray = false })
+
 -- Banner (poste.island/bandeau: notifications, OSD, dictated text under the island, dictation
 -- pill at the bottom): dark glass, blur of the windows really behind (xray off), only
 -- under the pieces (ignore_alpha > alpha of the shadow 0.38, < alpha of the glass 0.86). Its

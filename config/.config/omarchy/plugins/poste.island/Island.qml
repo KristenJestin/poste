@@ -224,6 +224,7 @@ Item {
 
   Component.onCompleted: {
     lockKnown = true
+    blurProc.running = true
     refreshWorkspaces()
     refreshUnread()
   }
@@ -270,8 +271,32 @@ Item {
       // start), Omarchy writes it when a screen comes or goes.
       if (/^monitor(added|removed)/.test(event.name)) blocksFile.reload()
       if (/workspace|window|monitor|focus|fullscreen/.test(event.name)) root.refreshWorkspaces()
+      if (event.name === "configreloaded") blurProc.running = true
     }
   }
+
+  // ---------------------------------------------------------------- glass
+  // The island is tinted glass only where the machine blurs (Hyprland's
+  // decoration:blur:enabled, read at start and after each config reload; the
+  // blur itself, its size and strength, is the machine's, through the layer rule
+  // of poste-island in looknfeel.lua). See-through at rest, near opaque under the
+  // pointer or unfolded. Without blur the island stays opaque, as before.
+  property bool glass: false
+  readonly property real glassRestAlpha: 0.42
+  readonly property real glassActiveAlpha: 0.86
+  Process {
+    id: blurProc
+    command: ["hyprctl", "-j", "getoption", "decoration:blur:enabled"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var o
+        try { o = JSON.parse(text) } catch (e) { root.glass = false; return }
+        root.glass = o.bool === true || o.int === 1
+      }
+    }
+  }
+
   Process {
     id: workspaceProc
     command: ["sh", "-c", "printf '{\"monitors\":'; hyprctl -j monitors; printf ',\"workspaces\":'; hyprctl -j workspaces; printf '}'"]

@@ -283,7 +283,10 @@ PanelWindow {
     Behavior on radiusCap { NumberAnimation { duration: 390 * window.host.motionScale; easing.type: Easing.OutQuint } }
     radius: Math.min(height / 2, radiusCap)
 
-    color: window.host.colorIsland
+    // Tinted glass where the machine blurs (Island.qml, glass): see-through at rest, near opaque under the pointer or unfolded.
+    color: !window.host.glass ? window.host.colorIsland
+      : window.host.withAlpha(window.host.colorIsland, window.restPill && !hover.hovered ? window.host.glassRestAlpha : window.host.glassActiveAlpha)
+    Behavior on color { ColorAnimation { duration: 350 * window.host.motionScale; easing.type: Easing.InOutQuad } }
     border.width: 1
     border.color: window.host.withAlpha(window.host.colorText, 0.07)
     clip: true
