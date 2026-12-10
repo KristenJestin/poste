@@ -722,31 +722,20 @@ PanelWindow {
       x: 25 - width / 2
       y: window.host.restHeight / 2 - height / 2
       glyph: "󰂚"
-      color: notifIsland.unread > 0 ? window.host.colorText : window.host.colorMuted
+      color: window.host.colorMuted
       pixelSize: 17
       fontFamily: window.host.fontFamily
       opacity: notifIsland.open ? 0 : 1
       Behavior on opacity { NumberAnimation { duration: 140 } }
     }
-    // The unread count, a small accent badge on the circle (red if one of them is critical).
+    // Unread: only a small dot on the bell, discreet (the app may have shown it already, which the
+    // island cannot know); red if one of them is critical.
     Rectangle {
-      x: 29
-      y: 5
-      width: Math.max(16, unreadText.implicitWidth + 8)
-      height: 16
-      radius: 8
+      x: 30
+      y: 9
+      width: 6; height: 6; radius: 3
       visible: notifIsland.unread > 0 && !notifIsland.open
-      color: window.host.unreadImportant ? "#ff453a" : window.host.colorAccent
-      Text {
-        id: unreadText
-        anchors.centerIn: parent
-        text: notifIsland.unread > 99 ? "99+" : String(notifIsland.unread)
-        color: window.host.colorAccentText
-        font.family: window.host.uiFont
-        font.pixelSize: 10
-        font.weight: Font.Bold
-        font.features: { "tnum": 1 }
-      }
+      color: window.host.unreadImportant ? "#ff453a" : window.host.withAlpha(window.host.colorText, 0.7)
     }
     MouseArea {
       anchors.fill: parent
