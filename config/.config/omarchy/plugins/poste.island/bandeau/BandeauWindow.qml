@@ -76,8 +76,8 @@ PanelWindow {
     align: "left"
     anchors.left: parent.left
     // A toast's icon (a 44 px circle at the card's leading edge) lands on the bell of the
-    // notification island (IslandWindow.qml, notifIsland: x 26, 54 wide, 38 high): its center at 53, 19.
-    anchors.leftMargin: 31
+    // notification island (IslandWindow.qml, notifIsland: in the corner, 50 wide, 38 high): its center at 25, 19.
+    anchors.leftMargin: 3
     y: -3
   }
 

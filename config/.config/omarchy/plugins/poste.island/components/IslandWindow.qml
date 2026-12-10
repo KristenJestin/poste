@@ -689,9 +689,10 @@ PanelWindow {
   }
 
   // ---------------------------------------------------------------- notification island
-  // At the top left of the screen that takes the notifications, the same shape as the island
-  // (stuck to the top edge, its ears, 38 px high), the bell where a toast's icon appears
-  // (BandeauWindow.qml places the toasts for that): the unread count in the accent. A click unfolds it into the list of every notification, in place ("Nothing
+  // In the top left corner of the screen that takes the notifications, stuck to both edges
+  // (an ear on each: along the top, along the left side), 38 px high like the island, the bell
+  // where a toast's icon appears (BandeauWindow.qml places the toasts for that), the unread
+  // count in the accent. Only there while the list holds something. A click unfolds it into the list of every notification, in place ("Nothing
   // new" when there is none). It steps aside while a toast card holds its place.
   Rectangle {
     id: notifIsland
@@ -699,27 +700,26 @@ PanelWindow {
     readonly property bool home: window.screenName === window.host.bandeau.primaryScreen
     readonly property bool toast: !!window.host.bandeau.cardsShown[window.screenName]
     readonly property int unread: window.host.unreadCount
-    x: 26
+    x: 0
     y: 0
-    property real springW: open ? 400 : 54
+    property real springW: open ? 400 : 50
     property real springH: open ? notificationList.implicitHeight + 28 : window.host.restHeight
     Behavior on springW { SpringAnimation { spring: 6.5 / window.host.motionScale; damping: 0.42; epsilon: 0.2 } }
     Behavior on springH { SpringAnimation { spring: 6.5 / window.host.motionScale; damping: 0.42; epsilon: 0.2 } }
     width: springW
     height: springH
-    radius: open ? 22 : height / 2
-    topLeftRadius: 0
-    topRightRadius: 0
+    radius: 0
+    bottomRightRadius: open ? 22 : height / 2
     color: !window.host.glass ? window.host.colorIsland
       : window.host.withAlpha(window.host.glassBase, open || bellHover.hovered ? window.host.glassActiveAlpha : window.host.glassRestAlpha)
     clip: true
-    opacity: open || (home && !toast && !island.tucked) ? 1 : 0
+    opacity: open || (home && !toast && !island.tucked && window.host.notificationList.length > 0) ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: 220 * window.host.motionScale; easing.type: Easing.InOutQuad } }
     visible: opacity > 0.01
     HoverHandler { id: bellHover }
 
     Glyph {
-      x: 27 - width / 2
+      x: 25 - width / 2
       y: window.host.restHeight / 2 - height / 2
       glyph: "󰂚"
       color: notifIsland.unread > 0 ? window.host.colorText : window.host.colorMuted
@@ -730,7 +730,7 @@ PanelWindow {
     }
     // The unread count, a small accent badge on the circle (red if one of them is critical).
     Rectangle {
-      x: 31
+      x: 29
       y: 5
       width: Math.max(16, unreadText.implicitWidth + 8)
       height: 16
@@ -769,28 +769,37 @@ PanelWindow {
     }
   }
 
-  // Its ears, as the island's.
-  Repeater {
-    model: 2
-    delegate: Shape {
-      required property int index
-      readonly property bool isLeft: index === 0
-      readonly property real size: 16
-      x: isLeft ? notifIsland.x - size : notifIsland.x + notifIsland.width
-      y: notifIsland.y
-      width: size
-      height: size
-      opacity: notifIsland.opacity
-      visible: notifIsland.visible
-      preferredRendererType: Shape.CurveRenderer
-      ShapePath {
-        strokeWidth: -1
-        fillColor: notifIsland.color
-        startX: isLeft ? 0 : size; startY: 0
-        PathLine { x: isLeft ? size : 0; y: 0 }
-        PathLine { x: isLeft ? size : 0; y: size }
-        PathArc { x: isLeft ? 0 : size; y: 0; radiusX: size; radiusY: size; direction: isLeft ? PathArc.Counterclockwise : PathArc.Clockwise }
-      }
+  // Its ears: one along the top edge (to its right), one along the left side (under it).
+  Shape {
+    x: notifIsland.width
+    y: 0
+    width: 16; height: 16
+    opacity: notifIsland.opacity
+    visible: notifIsland.visible
+    preferredRendererType: Shape.CurveRenderer
+    ShapePath {
+      strokeWidth: -1
+      fillColor: notifIsland.color
+      startX: 16; startY: 0
+      PathLine { x: 0; y: 0 }
+      PathLine { x: 0; y: 16 }
+      PathArc { x: 16; y: 0; radiusX: 16; radiusY: 16; direction: PathArc.Clockwise }
+    }
+  }
+  Shape {
+    x: 0
+    y: notifIsland.height
+    width: 16; height: 16
+    opacity: notifIsland.opacity
+    visible: notifIsland.visible
+    preferredRendererType: Shape.CurveRenderer
+    ShapePath {
+      strokeWidth: -1
+      fillColor: notifIsland.color
+      startX: 0; startY: 16
+      PathLine { x: 0; y: 0 }
+      PathLine { x: 16; y: 0 }
+      PathArc { x: 0; y: 16; radiusX: 16; radiusY: 16; direction: PathArc.Counterclockwise }
     }
   }
 
