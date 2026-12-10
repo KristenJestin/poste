@@ -12,8 +12,8 @@ Row {
   required property var host
   required property string screenName
   required property int offset
-  spacing: 4
-  height: 9
+  spacing: 3
+  height: 8
 
   readonly property int activeId: host.activeWorkspaces[screenName] !== undefined ? host.activeWorkspaces[screenName] : -1
   // Global ids to draw, 0 for the gap before each visiting group.
@@ -27,17 +27,19 @@ Row {
       readonly property bool divider: modelData === 0
       readonly property bool active: line.activeId === modelData
       readonly property bool occupied: (line.host.windowCounts[modelData] || 0) > 0
-      width: divider ? 4 : 14
+      // Short ticks; the shown workspace a longer one.
+      width: divider ? 5 : active ? 12 : 6
+      Behavior on width { NumberAnimation { duration: 260 * line.host.motionScale; easing.type: Easing.OutQuint } }
       height: line.height
 
       Rectangle {
         visible: !cell.divider
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width
-        height: 2.5
-        radius: 1.25
+        height: 2
+        radius: 1
         color: cell.active ? line.host.colorAccent : line.host.colorText
-        opacity: cell.active ? 1 : mouse.containsMouse ? 0.9 : cell.occupied ? 0.55 : 0.14
+        opacity: cell.active ? 1 : mouse.containsMouse ? 0.9 : cell.occupied ? 0.5 : 0.16
         Behavior on color { ColorAnimation { duration: 300 * line.host.motionScale } }
         Behavior on opacity { NumberAnimation { duration: 200 * line.host.motionScale } }
       }

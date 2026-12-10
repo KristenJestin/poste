@@ -260,7 +260,7 @@ PanelWindow {
       : window.audioOpen ? 420
       : window.playerOpen ? 420
       : window.osdIn ? osdRow.implicitWidth + 36
-      : Math.max(restRow.implicitWidth + 30, workspaceLine.implicitWidth + 40)
+      : Math.max(restRow.implicitWidth + 44, workspaceLine.implicitWidth + 44, 104)
     // 16 px above the launcher, 12 px below its footer.
     readonly property real targetHeight: window.menuOpen ? menuView.implicitHeight + 32
       : window.askOpen ? askView.implicitHeight + 16
@@ -307,7 +307,7 @@ PanelWindow {
       // in every unfolded view, so it never shows through a panel.
       anchors.horizontalCenter: parent.horizontalCenter
       // A little above the middle: the workspace line runs under it.
-      y: (window.host.restHeight - height) / 2 - 3
+      y: (window.host.restHeight - height) / 2 - 2
       spacing: 14
       opacity: window.restPill && !window.osdIn ? 1 : 0
       visible: opacity > 0.01
@@ -342,44 +342,6 @@ PanelWindow {
         font.features: { "tnum": 1, "case": 1 }
         font.letterSpacing: -0.3
       }
-      }
-
-      // Notifications dot: orange while something is unread (red if one of them
-      // is critical), a discreet grey
-      // once everything is read but the history still holds some, gone when
-      // the history is empty. Click opens the list in the island.
-      Item {
-        id: unreadDot
-        readonly property bool unread: window.host.unreadCount > 0
-        readonly property bool shown: unread || window.host.notificationList.length > 0
-        anchors.verticalCenter: parent.verticalCenter
-        width: shown ? 8 : 0
-        height: 8
-        visible: width > 0.5
-        Behavior on width { NumberAnimation { duration: 260 * window.host.motionScale; easing.type: Easing.OutQuint } }
-        Rectangle {
-          id: dotShape
-          anchors.centerIn: parent
-          width: 8; height: 8; radius: 4
-          color: unreadDot.unread && window.host.unreadImportant ? "#ff453a"
-            : unreadDot.unread ? window.host.colorAccent : window.host.withAlpha(window.host.colorText, 0.32)
-          Behavior on color { ColorAnimation { duration: 320 * window.host.motionScale; easing.type: Easing.InOutQuad } }
-          scale: unreadDot.shown ? 1 : 0
-          Behavior on scale { NumberAnimation { duration: 340 * window.host.motionScale; easing.type: Easing.OutBack; easing.overshoot: 2.2 } }
-        }
-        // Pop again when it turns orange.
-        onUnreadChanged: if (unread && shown) popAnim.restart()
-        SequentialAnimation {
-          id: popAnim
-          NumberAnimation { target: dotShape; property: "scale"; to: 1.6; duration: 140; easing.type: Easing.OutQuad }
-          NumberAnimation { target: dotShape; property: "scale"; to: 1; duration: 320; easing.type: Easing.OutBack; easing.overshoot: 2.2 }
-        }
-        MouseArea {
-          anchors.fill: parent
-          anchors.margins: -8
-          cursorShape: Qt.PointingHandCursor
-          onClicked: window.view = "notifications"
-        }
       }
 
       // OBS: pill on the left (capture). Music and other
@@ -432,7 +394,7 @@ PanelWindow {
     WorkspaceLine {
       id: workspaceLine
       anchors.horizontalCenter: parent.horizontalCenter
-      y: window.host.restHeight - height - 1
+      y: window.host.restHeight - height - 2
       host: window.host
       screenName: window.screenName
       offset: window.offset

@@ -351,6 +351,96 @@ Item {
       }
     }
 
+    // ---------------------------------------------------------------- music, notifications
+    // What the resting island no longer shows: the music playing (opens the player) and the
+    // notifications (the accent count while unread; opens the list).
+    Column {
+      width: parent.width
+      spacing: 2
+      visible: (!!cc.host.player && String(cc.host.player.trackTitle || "") !== "") || cc.host.notificationList.length > 0
+      Repeater {
+        model: [
+          { id: "music", glyph: "󰝚", view: "player" },
+          { id: "notifications", glyph: "󰂚", view: "notifications" }
+        ]
+        delegate: Rectangle {
+          id: link
+          required property var modelData
+          readonly property var mpris: cc.host.player
+          readonly property bool isMusic: modelData.id === "music"
+          readonly property int unread: cc.host.unreadCount
+          visible: isMusic ? !!mpris && String(mpris.trackTitle || "") !== "" : cc.host.notificationList.length > 0
+          width: parent.width
+          height: 40
+          radius: 12
+          color: linkMouse.containsMouse ? cc.host.withAlpha(cc.host.colorText, 0.07) : "transparent"
+          Behavior on color { ColorAnimation { duration: 140 } }
+          Text {
+            id: linkGlyph
+            anchors.left: parent.left
+            anchors.leftMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            text: link.modelData.glyph
+            color: link.isMusic ? cc.host.colorAccent : cc.host.colorMuted
+            font.family: cc.host.fontFamily
+            font.pixelSize: 15
+          }
+          Text {
+            anchors.left: linkGlyph.right
+            anchors.leftMargin: 12
+            anchors.right: linkEnd.left
+            anchors.rightMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            elide: Text.ElideRight
+            textFormat: Text.PlainText
+            text: link.isMusic
+              ? (link.mpris ? String(link.mpris.trackTitle || "") + (link.mpris.trackArtist ? "  ·  " + String(link.mpris.trackArtist) : "") : "")
+              : "Notifications"
+            color: cc.host.colorText
+            font.family: cc.host.uiFont
+            font.pixelSize: 13
+          }
+          Row {
+            id: linkEnd
+            anchors.right: parent.right
+            anchors.rightMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 8
+            Rectangle {
+              visible: !link.isMusic && link.unread > 0
+              anchors.verticalCenter: parent.verticalCenter
+              width: Math.max(18, countText.implicitWidth + 10); height: 18; radius: 9
+              color: cc.host.unreadImportant ? "#ff453a" : cc.host.colorAccent
+              Text {
+                id: countText
+                anchors.centerIn: parent
+                text: String(link.unread)
+                color: cc.host.colorAccentText
+                font.family: cc.host.uiFont
+                font.pixelSize: 11
+                font.weight: Font.Bold
+                font.features: { "tnum": 1 }
+              }
+            }
+            Text {
+              anchors.verticalCenter: parent.verticalCenter
+              text: "󰅂"
+              color: cc.host.colorMuted
+              font.family: cc.host.fontFamily
+              font.pixelSize: 12
+            }
+          }
+          MouseArea {
+            id: linkMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: cc.moduleRequested(link.modelData.view)
+          }
+        }
+      }
+    }
+
     // ---------------------------------------------------------------- battery
     // Laptops only (BatteryState.qml): level, state, time left.
     Column {
