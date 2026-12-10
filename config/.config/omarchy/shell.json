@@ -104,7 +104,7 @@
   ],
   "dock": {
     "background": "auto",
-    "visibility": "hidden"
+    "visibility": "off"
   },
   "idle": {
     "lock": 5400,
