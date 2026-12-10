@@ -285,11 +285,14 @@ Item {
   // of poste-island in looknfeel.lua). See-through at rest, near opaque under the
   // pointer or unfolded. Without blur the island stays opaque, as before.
   property bool glass: false
-  readonly property real glassRestAlpha: 0.42
+  // The glass is the banner's surface (the theme's background a little toward the text, lighter than
+  // colorIsland, which is near black and read as opaque even see-through), clear at rest.
+  readonly property color glassBase: Bandeau.colorSurface
+  readonly property real glassRestAlpha: 0.32
   readonly property real glassActiveAlpha: 0.86
   // The pills beside the island (a little denser than it at rest, for their text) and the cards they unfold.
-  readonly property color pillColor: glass ? withAlpha(colorIsland, glassRestAlpha + 0.12) : colorIsland
-  readonly property color cardColor: glass ? withAlpha(colorIsland, glassActiveAlpha) : colorIsland
+  readonly property color pillColor: glass ? withAlpha(glassBase, glassRestAlpha + 0.12) : colorIsland
+  readonly property color cardColor: glass ? withAlpha(glassBase, glassActiveAlpha) : colorIsland
   Process {
     id: blurProc
     command: ["hyprctl", "-j", "getoption", "decoration:blur:enabled"]

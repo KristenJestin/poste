@@ -40,10 +40,10 @@ Singleton {
 
   // ---------------------------------------------------------------- style
   // Text and accent of the island (Island.qml: colorText, colorAccent). The background is a dark glass:
-  // the theme's background tinted 6 % toward the text, 86 % opaque, blurred by Hyprland
-  // (looknfeel.lua) to stand out even from a black window.
+  // the theme's background tinted 6 % toward the text, 62 % opaque (the same glass as the island),
+  // blurred by Hyprland (looknfeel.lua); its outline keeps it apart from a black window.
   readonly property color colorSurface: Qt.tint(Color.background, withAlpha(Color.foreground, 0.06))
-  readonly property real surfaceOpacity: 0.86
+  readonly property real surfaceOpacity: 0.62
   readonly property color colorText: Qt.lighter(Color.foreground, 1.08)
   // Opaque grey (text mixed with the background): secondary text, sentence being dictated.
   readonly property color colorMuted: mix(colorText, colorSurface, 0.5)

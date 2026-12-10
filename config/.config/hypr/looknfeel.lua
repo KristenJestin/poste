@@ -95,12 +95,12 @@ o.window("(^steam.*|^qemu$|^com\\.libretro\\.RetroArch$|.*[Rr]esolve.*|^WebcamOv
 o.window({ tag = "default-opacity" }, { opacity = "0.97 0.9" })
 
 -- The island (poste.island): tinted glass at rest, blurred with the machine's own blur settings
--- above; only under its shape (ignore_alpha below the glass alpha at rest, 0.42).
-hl.layer_rule({ match = { namespace = "^poste-island$" }, blur = true, ignore_alpha = 0.3, xray = false })
+-- above; only under its shape (ignore_alpha below the glass alpha at rest, 0.32).
+hl.layer_rule({ match = { namespace = "^poste-island$" }, blur = true, ignore_alpha = 0.2, xray = false })
 
 -- Banner (poste.island/bandeau: notifications, OSD, dictated text under the island, dictation
 -- pill at the bottom): dark glass, blur of the windows really behind (xray off), only
--- under the pieces (ignore_alpha > alpha of the shadow 0.38, < alpha of the glass 0.86). Its
+-- under the pieces (ignore_alpha > alpha of the shadow 0.38, < alpha of the glass 0.62). Its
 -- appearances are animated in the island, not by the compositor.
 hl.layer_rule({ match = { namespace = "^poste-bandeau$" }, no_anim = true, blur = true, ignore_alpha = 0.45, xray = false })
 

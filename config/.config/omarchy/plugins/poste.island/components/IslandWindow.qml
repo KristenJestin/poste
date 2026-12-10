@@ -294,7 +294,7 @@ PanelWindow {
 
     // Tinted glass where the machine blurs (Island.qml, glass): see-through at rest, near opaque under the pointer or unfolded.
     color: !window.host.glass ? window.host.colorIsland
-      : window.host.withAlpha(window.host.colorIsland, window.restPill && !hover.hovered ? window.host.glassRestAlpha : window.host.glassActiveAlpha)
+      : window.host.withAlpha(window.host.glassBase, window.restPill && !hover.hovered ? window.host.glassRestAlpha : window.host.glassActiveAlpha)
     Behavior on color { ColorAnimation { duration: 350 * window.host.motionScale; easing.type: Easing.InOutQuad } }
     clip: true
 
