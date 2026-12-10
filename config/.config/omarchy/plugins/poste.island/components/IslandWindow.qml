@@ -293,9 +293,14 @@ PanelWindow {
     topRightRadius: 0
 
     // Tinted glass where the machine blurs (Island.qml, glass): see-through at rest, near opaque under the pointer or unfolded.
+    // Only the hover fades (hoverGlass); opening a view makes it dense at once, so the island
+    // still visibly grows into the view instead of fading in as a see-through shape.
+    property real hoverGlass: hover.hovered ? 1 : 0
+    Behavior on hoverGlass { NumberAnimation { duration: 350 * window.host.motionScale; easing.type: Easing.InOutQuad } }
     color: !window.host.glass ? window.host.colorIsland
-      : window.host.withAlpha(window.host.glassBase, window.restPill && !hover.hovered ? window.host.glassRestAlpha : window.host.glassActiveAlpha)
-    Behavior on color { ColorAnimation { duration: 350 * window.host.motionScale; easing.type: Easing.InOutQuad } }
+      : window.host.withAlpha(window.host.glassBase, window.restPill
+          ? window.host.glassRestAlpha + (window.host.glassActiveAlpha - window.host.glassRestAlpha) * hoverGlass
+          : window.host.glassActiveAlpha)
     clip: true
 
     HoverHandler { id: hover }
