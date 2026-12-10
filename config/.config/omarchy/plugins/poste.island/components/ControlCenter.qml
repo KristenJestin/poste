@@ -118,6 +118,7 @@ Item {
     if (event.key === Qt.Key_Escape) {
       if (cc.trayMenuStack.length > 0) cc.leaveTraySubmenu()
       else if (cc.trayMenuItem) cc.closeTrayMenu()
+      else if (cc.monthOpen) cc.toggleMonth()
       else cc.closeRequested()
       event.accepted = true
     }
@@ -129,15 +130,15 @@ Item {
   readonly property date shownMonth: new Date(today.getFullYear(), today.getMonth() + monthOffset, 1)
   function capitalize(text) { return text.charAt(0).toUpperCase() + text.slice(1) }
 
-  // Today's week, Monday first (the folded calendar).
-  readonly property var weekCells: {
-    var lead = (today.getDay() + 6) % 7
-    var list = []
-    for (var i = 0; i < 7; i++) {
-      var d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - lead + i)
-      list.push({ day: d.getDate(), inMonth: true, isToday: i === lead })
-    }
-    return list
+  // The row of today in the current month's six weeks (the folded calendar shows it).
+  readonly property int todayRow: {
+    var first = new Date(today.getFullYear(), today.getMonth(), 1)
+    return Math.floor(((first.getDay() + 6) % 7 + today.getDate() - 1) / 7)
+  }
+  // Unfold the month, or fold it back on this month.
+  function toggleMonth() {
+    if (monthOpen) { monthOffset = 0; monthOpen = false }
+    else monthOpen = true
   }
   // 42 cells, weeks starting on Monday.
   readonly property var cells: {
@@ -284,116 +285,123 @@ Item {
     spacing: 14
 
     // ---------------------------------------------------------------- calendar
-    // Folded: the date, then the week. A click on the date unfolds the month (arrows
-    // to move, a click on its name folds it back once back on this month).
+    // Folded: the date and today's week. A click on the header (or its chevron) unfolds the
+    // whole month, the week rows opening around today's; arrows move between months, and the
+    // same click folds it back (on this month again).
     Item {
+      id: calHeader
       width: parent.width
       height: 28
-      visible: !cc.monthOpen
       Text {
         anchors.left: parent.left
         anchors.leftMargin: 4
         anchors.verticalCenter: parent.verticalCenter
-        text: cc.capitalize(cc.locale.dayName(cc.today.getDay(), Locale.LongFormat)) + " " + cc.today.getDate()
-          + " " + cc.capitalize(cc.locale.standaloneMonthName(cc.today.getMonth(), Locale.LongFormat))
+        text: cc.monthOpen
+          ? cc.capitalize(cc.locale.standaloneMonthName(cc.shownMonth.getMonth(), Locale.LongFormat)) + " " + cc.shownMonth.getFullYear()
+          : cc.capitalize(cc.locale.dayName(cc.today.getDay(), Locale.LongFormat)) + " " + cc.today.getDate()
+            + " " + cc.capitalize(cc.locale.standaloneMonthName(cc.today.getMonth(), Locale.LongFormat))
         color: cc.host.colorText
         font.family: cc.host.uiFont
         font.pixelSize: 15
         font.weight: Font.DemiBold
-      }
-      Text {
-        anchors.right: parent.right
-        anchors.rightMargin: 6
-        anchors.verticalCenter: parent.verticalCenter
-        text: "󰅀"
-        color: dateMouse.containsMouse ? cc.host.colorText : cc.host.colorMuted
-        font.family: cc.host.fontFamily
-        font.pixelSize: 13
       }
       MouseArea {
-        id: dateMouse
         anchors.fill: parent
-        hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onClicked: cc.monthOpen = true
+        onClicked: cc.toggleMonth()
       }
-    }
-    Item {
-      width: parent.width
-      height: 28
-      visible: cc.monthOpen
-      IconButton {
-        anchors.left: parent.left
-        anchors.verticalCenter: parent.verticalCenter
-        glyph: "󰅁"
-        onActivated: cc.monthOffset--
-      }
-      Text {
-        anchors.centerIn: parent
-        text: cc.capitalize(cc.locale.standaloneMonthName(cc.shownMonth.getMonth(), Locale.LongFormat)) + " " + cc.shownMonth.getFullYear()
-        color: cc.host.colorText
-        font.family: cc.host.uiFont
-        font.pixelSize: 15
-        font.weight: Font.DemiBold
-        MouseArea {
-          anchors.fill: parent
-          anchors.margins: -6
-          cursorShape: Qt.PointingHandCursor
-          onClicked: if (cc.monthOffset !== 0) cc.monthOffset = 0; else cc.monthOpen = false
-        }
-      }
-      IconButton {
+      Row {
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        glyph: "󰅂"
-        onActivated: cc.monthOffset++
+        spacing: 2
+        IconButton {
+          glyph: "󰅁"
+          opacity: cc.monthOpen ? 1 : 0
+          visible: opacity > 0.01
+          Behavior on opacity { NumberAnimation { duration: 180 } }
+          onActivated: cc.monthOffset--
+        }
+        IconButton {
+          glyph: "󰅂"
+          opacity: cc.monthOpen ? 1 : 0
+          visible: opacity > 0.01
+          Behavior on opacity { NumberAnimation { duration: 180 } }
+          onActivated: cc.monthOffset++
+        }
+        IconButton {
+          glyph: "󰅀"
+          rotation: cc.monthOpen ? 180 : 0
+          Behavior on rotation { NumberAnimation { duration: 320 * cc.host.motionScale; easing.type: Easing.OutQuint } }
+          onActivated: cc.toggleMonth()
+        }
       }
     }
 
-    Grid {
-      id: grid
-      anchors.horizontalCenter: parent.horizontalCenter
-      columns: 7
-      columnSpacing: 4
-      rowSpacing: 2
-      readonly property int cell: Math.floor((column.width - 6 * columnSpacing) / 7)
+    Column {
+      id: cal
+      width: parent.width
+      spacing: 2
+      readonly property int cell: Math.floor((width - 6 * 4) / 7)
+      readonly property int rowH: 30
+      readonly property int rowGap: 2
 
-      Repeater {
-        model: 7
-        delegate: Text {
-          required property int index
-          width: grid.cell
-          height: 22
-          horizontalAlignment: Text.AlignHCenter
-          verticalAlignment: Text.AlignVCenter
-          // Monday first: Qt's dayName takes 0 = Sunday.
-          text: cc.capitalize(cc.locale.dayName((index + 1) % 7, Locale.ShortFormat)).replace(".", "").slice(0, 2)
-          color: cc.host.colorMuted
-          font.family: cc.host.uiFont
-          font.pixelSize: 11
-          font.weight: Font.DemiBold
+      Row {
+        spacing: 4
+        Repeater {
+          model: 7
+          delegate: Text {
+            required property int index
+            width: cal.cell
+            height: 22
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            // Monday first: Qt's dayName takes 0 = Sunday.
+            text: cc.capitalize(cc.locale.dayName((index + 1) % 7, Locale.ShortFormat)).replace(".", "").slice(0, 2)
+            color: cc.host.colorMuted
+            font.family: cc.host.uiFont
+            font.pixelSize: 11
+            font.weight: Font.DemiBold
+          }
         }
       }
-      Repeater {
-        model: cc.monthOpen ? cc.cells : cc.weekCells
-        delegate: Item {
-          required property var modelData
-          width: grid.cell
-          height: 30
-          Rectangle {
-            anchors.centerIn: parent
-            width: 28; height: 28; radius: 14
-            color: modelData.isToday ? cc.host.colorAccent : "transparent"
-          }
-          Text {
-            anchors.centerIn: parent
-            text: modelData.day
-            color: modelData.isToday ? cc.host.colorAccentText
-              : modelData.inMonth ? cc.host.colorText : cc.host.withAlpha(cc.host.colorText, 0.25)
-            font.family: cc.host.uiFont
-            font.pixelSize: 13
-            font.weight: modelData.isToday ? Font.Bold : Font.Normal
-            font.features: { "tnum": 1 }
+
+      // The six weeks of the month in a window that shows one row when folded (today's),
+      // all six unfolded; height and offset move together.
+      Item {
+        width: parent.width
+        height: cc.monthOpen ? 6 * cal.rowH + 5 * cal.rowGap : cal.rowH
+        Behavior on height { NumberAnimation { duration: 380 * cc.host.motionScale; easing.type: Easing.OutQuint } }
+        clip: true
+        Grid {
+          id: grid
+          columns: 7
+          columnSpacing: 4
+          rowSpacing: cal.rowGap
+          y: cc.monthOpen ? 0 : -cc.todayRow * (cal.rowH + cal.rowGap)
+          Behavior on y { NumberAnimation { duration: 380 * cc.host.motionScale; easing.type: Easing.OutQuint } }
+          Repeater {
+            model: cc.cells
+            delegate: Item {
+              required property var modelData
+              width: cal.cell
+              height: cal.rowH
+              Rectangle {
+                anchors.centerIn: parent
+                width: 28; height: 28; radius: 14
+                color: modelData.isToday ? cc.host.colorAccent : "transparent"
+              }
+              Text {
+                anchors.centerIn: parent
+                text: modelData.day
+                color: modelData.isToday ? cc.host.colorAccentText
+                  : modelData.inMonth || !cc.monthOpen ? cc.host.colorText : cc.host.withAlpha(cc.host.colorText, 0.25)
+                Behavior on color { ColorAnimation { duration: 200 } }
+                font.family: cc.host.uiFont
+                font.pixelSize: 13
+                font.weight: modelData.isToday ? Font.Bold : Font.Normal
+                font.features: { "tnum": 1 }
+              }
+            }
           }
         }
       }
