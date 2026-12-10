@@ -21,9 +21,11 @@ Item {
   implicitHeight: column.implicitHeight
 
   readonly property var locale: Qt.locale("en_GB")
-  // Tiles sit on a grid of 4 columns, whatever is shown.
-  readonly property real tileWidth: Math.floor((width - 8 * 3) / 4)
+  // Tiles sit on a grid of 3 columns, whatever is shown.
+  readonly property real tileWidth: Math.floor((width - 8 * 2) / 3)
   property int monthOffset: 0
+  // The calendar: today and its week; a click on the date unfolds the month.
+  property bool monthOpen: false
 
   // ---------------------------------------------------------------- tile states
   // A tile is lit while what it stands for is on; its second line says how.
@@ -109,6 +111,7 @@ Item {
     if (active) host.runAgentUpdate("limits")
     if (!active) return
     monthOffset = 0
+    monthOpen = false
     Qt.callLater(function() { cc.forceActiveFocus() })
   }
   Keys.onPressed: function(event) {
@@ -118,14 +121,24 @@ Item {
       else cc.closeRequested()
       event.accepted = true
     }
-    else if (event.key === Qt.Key_Left) { cc.monthOffset--; event.accepted = true }
-    else if (event.key === Qt.Key_Right) { cc.monthOffset++; event.accepted = true }
+    else if (event.key === Qt.Key_Left) { cc.monthOpen = true; cc.monthOffset--; event.accepted = true }
+    else if (event.key === Qt.Key_Right) { cc.monthOpen = true; cc.monthOffset++; event.accepted = true }
   }
 
   readonly property date today: host.clockDate
   readonly property date shownMonth: new Date(today.getFullYear(), today.getMonth() + monthOffset, 1)
   function capitalize(text) { return text.charAt(0).toUpperCase() + text.slice(1) }
 
+  // Today's week, Monday first (the folded calendar).
+  readonly property var weekCells: {
+    var lead = (today.getDay() + 6) % 7
+    var list = []
+    for (var i = 0; i < 7; i++) {
+      var d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - lead + i)
+      list.push({ day: d.getDate(), inMonth: true, isToday: i === lead })
+    }
+    return list
+  }
   // 42 cells, weeks starting on Monday.
   readonly property var cells: {
     var y = shownMonth.getFullYear(), m = shownMonth.getMonth()
@@ -271,9 +284,44 @@ Item {
     spacing: 14
 
     // ---------------------------------------------------------------- calendar
+    // Folded: the date, then the week. A click on the date unfolds the month (arrows
+    // to move, a click on its name folds it back once back on this month).
     Item {
       width: parent.width
       height: 28
+      visible: !cc.monthOpen
+      Text {
+        anchors.left: parent.left
+        anchors.leftMargin: 4
+        anchors.verticalCenter: parent.verticalCenter
+        text: cc.capitalize(cc.locale.dayName(cc.today.getDay(), Locale.LongFormat)) + " " + cc.today.getDate()
+          + " " + cc.capitalize(cc.locale.standaloneMonthName(cc.today.getMonth(), Locale.LongFormat))
+        color: cc.host.colorText
+        font.family: cc.host.uiFont
+        font.pixelSize: 15
+        font.weight: Font.DemiBold
+      }
+      Text {
+        anchors.right: parent.right
+        anchors.rightMargin: 6
+        anchors.verticalCenter: parent.verticalCenter
+        text: "󰅀"
+        color: dateMouse.containsMouse ? cc.host.colorText : cc.host.colorMuted
+        font.family: cc.host.fontFamily
+        font.pixelSize: 13
+      }
+      MouseArea {
+        id: dateMouse
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: cc.monthOpen = true
+      }
+    }
+    Item {
+      width: parent.width
+      height: 28
+      visible: cc.monthOpen
       IconButton {
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
@@ -289,9 +337,9 @@ Item {
         font.weight: Font.DemiBold
         MouseArea {
           anchors.fill: parent
-          enabled: cc.monthOffset !== 0
-          cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-          onClicked: cc.monthOffset = 0
+          anchors.margins: -6
+          cursorShape: Qt.PointingHandCursor
+          onClicked: if (cc.monthOffset !== 0) cc.monthOffset = 0; else cc.monthOpen = false
         }
       }
       IconButton {
@@ -327,7 +375,7 @@ Item {
         }
       }
       Repeater {
-        model: cc.cells
+        model: cc.monthOpen ? cc.cells : cc.weekCells
         delegate: Item {
           required property var modelData
           width: grid.cell
@@ -351,12 +399,66 @@ Item {
       }
     }
 
+    Rectangle { width: parent.width; height: 1; color: cc.host.withAlpha(cc.host.colorText, 0.08) }
+
+    // ---------------------------------------------------------------- tiles
+    // One flow, three per row: connections first (a click opens their module inside the
+    // island), then the settings (Sound opens its module, the other two switch in place).
+    Flow {
+      width: parent.width
+      spacing: 8
+      Tile {
+        // The Wi-Fi module's 'Advanced settings…' still opens Omarchy's panel.
+        glyph: cc.netGlyph; label: "Network"; detail: cc.netDetail; lit: cc.netOn
+        onActivated: cc.moduleRequested("wifi")
+      }
+      Tile {
+        glyph: cc.btOn ? "󰂯" : "󰂲"; label: "Bluetooth"; detail: cc.btDetail; lit: cc.btOn
+        onActivated: cc.moduleRequested("bluetooth")
+      }
+      Tile {
+        visible: cc.host.vpnAvailable || cc.host.vpnConnected
+        glyph: cc.host.vpnConnected ? "󰌾" : "󰦝"; label: "VPN"
+        detail: cc.host.vpnConnected ? "Connected" : "Off"; lit: cc.host.vpnConnected
+        onActivated: cc.moduleRequested("vpn")
+      }
+      Tile {
+        visible: cc.host.tsAvailable
+        tailscaleMark: true; label: "Tailscale"
+        detail: cc.host.tsConnected ? "Connected" : "Off"; lit: cc.host.tsConnected
+        onActivated: cc.moduleRequested("tailscale")
+      }
+
+      Tile {
+        glyph: cc.soundMuted ? "󰝟" : "󰕾"; label: "Sound"; detail: cc.soundDetail; lit: !!cc.sink && !!cc.sink.audio && !cc.soundMuted
+        onActivated: cc.moduleRequested("audio")
+      }
+      // Power profile (PowerProfileState.qml): a click goes to the next one (Saver,
+      // Balanced, Performance), remembered for the current source. A profile is never
+      // "off", so the tile is never lit.
+      Tile {
+        visible: cc.host.powerProfile.present
+        glyph: cc.host.powerProfile.glyph; label: "Power"
+        detail: cc.host.powerProfile.label(cc.host.powerProfile.active)
+        onActivated: cc.host.powerProfile.cycle()
+      }
+      // Do not disturb (Island.qml): lit while notifications are silenced.
+      Tile {
+        visible: cc.host.dndAvailable
+        glyph: cc.host.dndGlyph; label: "Silence"
+        detail: cc.host.dnd ? "On" : "Off"; lit: cc.host.dnd
+        onActivated: cc.host.toggleDnd()
+      }
+    }
+
     // ---------------------------------------------------------------- music, notifications
     // What the resting island no longer shows: the music playing (opens the player) and the
     // notifications (the accent count while unread; opens the list).
     Column {
       width: parent.width
       spacing: 2
+      Rectangle { width: parent.width; height: 1; color: cc.host.withAlpha(cc.host.colorText, 0.08) }
+      Item { width: 1; height: 4 }
       visible: (!!cc.host.player && String(cc.host.player.trackTitle || "") !== "") || cc.host.notificationList.length > 0
       Repeater {
         model: [
@@ -436,112 +538,6 @@ Item {
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: cc.moduleRequested(link.modelData.view)
-          }
-        }
-      }
-    }
-
-    // ---------------------------------------------------------------- battery
-    // Laptops only (BatteryState.qml): level, state, time left.
-    Column {
-      id: batterySection
-      readonly property var bat: cc.host.battery
-      width: parent.width
-      spacing: 8
-      visible: bat.present
-      Rectangle { width: parent.width; height: 1; color: cc.host.withAlpha(cc.host.colorText, 0.08) }
-      Item {
-        width: parent.width
-        height: 20
-        Glyph {
-          id: batGlyph
-          anchors.left: parent.left
-          anchors.verticalCenter: parent.verticalCenter
-          glyph: batterySection.bat.glyph
-          color: batterySection.bat.charging || batterySection.bat.level !== "ok" ? batterySection.bat.color : cc.host.colorText
-          fontFamily: cc.host.fontFamily
-          pixelSize: 16
-        }
-        Text {
-          anchors.left: batGlyph.right
-          anchors.leftMargin: 8
-          anchors.verticalCenter: parent.verticalCenter
-          text: batterySection.bat.charging ? "Charging" : "Battery"
-          color: cc.host.colorText
-          font.family: cc.host.uiFont
-          font.pixelSize: 13
-          font.weight: Font.DemiBold
-        }
-        Text {
-          anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
-          text: Math.round(batterySection.bat.percent * 100) + " %" + (batterySection.bat.timeText() ? "  ·  " + batterySection.bat.timeText() : "")
-          color: cc.host.colorMuted
-          font.family: cc.host.uiFont
-          font.pixelSize: 11
-          font.features: { "tnum": 1 }
-        }
-      }
-      Rectangle {
-        width: parent.width
-        height: 4
-        radius: 2
-        color: cc.host.withAlpha(cc.host.colorText, 0.1)
-        Rectangle {
-          width: Math.max(parent.height, parent.width * Math.max(0, Math.min(1, batterySection.bat.percent)))
-          height: parent.height
-          radius: 2
-          color: batterySection.bat.charging || batterySection.bat.level !== "ok" ? batterySection.bat.color : cc.host.withAlpha(cc.host.colorText, 0.55)
-          Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
-        }
-      }
-    }
-
-    // ---------------------------------------------------------------- devices
-    // Wireless devices (DevicesState.qml): one row each.
-    Column {
-      width: parent.width
-      spacing: 6
-      visible: deviceRepeater.count > 0
-      Rectangle { width: parent.width; height: 1; color: cc.host.withAlpha(cc.host.colorText, 0.08) }
-      Repeater {
-        id: deviceRepeater
-        model: cc.host.devices ? cc.host.devices.list : []
-        delegate: Item {
-          required property var modelData
-          width: parent.width
-          height: 20
-          Glyph {
-            id: devGlyph
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            width: 18
-            glyph: modelData.glyph
-            color: modelData.charging || modelData.low ? modelData.color : cc.host.colorText
-            fontFamily: cc.host.fontFamily
-            pixelSize: 15
-          }
-          Text {
-            anchors.left: devGlyph.right
-            anchors.leftMargin: 8
-            anchors.right: devPct.left
-            anchors.rightMargin: 10
-            anchors.verticalCenter: parent.verticalCenter
-            text: modelData.name
-            elide: Text.ElideRight
-            color: cc.host.colorText
-            font.family: cc.host.uiFont
-            font.pixelSize: 12
-          }
-          Text {
-            id: devPct
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            text: (modelData.charging ? "󱐋 " : "") + Math.round(modelData.percent * 100) + " %"
-            color: modelData.charging || modelData.low ? modelData.color : cc.host.colorMuted
-            font.family: cc.host.uiFont
-            font.pixelSize: 11
-            font.features: { "tnum": 1 }
           }
         }
       }
@@ -697,59 +693,108 @@ Item {
       }
     }
 
-    Rectangle { width: parent.width; height: 1; color: cc.host.withAlpha(cc.host.colorText, 0.08) }
-
-    // ---------------------------------------------------------------- tiles
+    // ---------------------------------------------------------------- battery
+    // Laptops only (BatteryState.qml): level, state, time left.
     Column {
+      id: batterySection
+      readonly property var bat: cc.host.battery
+      width: parent.width
       spacing: 8
-      // Connections: a click opens their module inside the island.
-      Row {
-        spacing: 8
-        Tile {
-          // The Wi-Fi module's 'Advanced settings…' still opens Omarchy's panel.
-          glyph: cc.netGlyph; label: "Network"; detail: cc.netDetail; lit: cc.netOn
-          onActivated: cc.moduleRequested("wifi")
+      visible: bat.present
+      Rectangle { width: parent.width; height: 1; color: cc.host.withAlpha(cc.host.colorText, 0.08) }
+      Item {
+        width: parent.width
+        height: 20
+        Glyph {
+          id: batGlyph
+          anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
+          glyph: batterySection.bat.glyph
+          color: batterySection.bat.charging || batterySection.bat.level !== "ok" ? batterySection.bat.color : cc.host.colorText
+          fontFamily: cc.host.fontFamily
+          pixelSize: 16
         }
-        Tile {
-          glyph: cc.btOn ? "󰂯" : "󰂲"; label: "Bluetooth"; detail: cc.btDetail; lit: cc.btOn
-          onActivated: cc.moduleRequested("bluetooth")
+        Text {
+          anchors.left: batGlyph.right
+          anchors.leftMargin: 8
+          anchors.verticalCenter: parent.verticalCenter
+          text: batterySection.bat.charging ? "Charging" : "Battery"
+          color: cc.host.colorText
+          font.family: cc.host.uiFont
+          font.pixelSize: 13
+          font.weight: Font.DemiBold
         }
-        Tile {
-          visible: cc.host.vpnAvailable || cc.host.vpnConnected
-          glyph: cc.host.vpnConnected ? "󰌾" : "󰦝"; label: "VPN"
-          detail: cc.host.vpnConnected ? "Connected" : "Off"; lit: cc.host.vpnConnected
-          onActivated: cc.moduleRequested("vpn")
-        }
-        Tile {
-          visible: cc.host.tsAvailable
-          tailscaleMark: true; label: "Tailscale"
-          detail: cc.host.tsConnected ? "Connected" : "Off"; lit: cc.host.tsConnected
-          onActivated: cc.moduleRequested("tailscale")
+        Text {
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          text: Math.round(batterySection.bat.percent * 100) + " %" + (batterySection.bat.timeText() ? "  ·  " + batterySection.bat.timeText() : "")
+          color: cc.host.colorMuted
+          font.family: cc.host.uiFont
+          font.pixelSize: 11
+          font.features: { "tnum": 1 }
         }
       }
+      Rectangle {
+        width: parent.width
+        height: 4
+        radius: 2
+        color: cc.host.withAlpha(cc.host.colorText, 0.1)
+        Rectangle {
+          width: Math.max(parent.height, parent.width * Math.max(0, Math.min(1, batterySection.bat.percent)))
+          height: parent.height
+          radius: 2
+          color: batterySection.bat.charging || batterySection.bat.level !== "ok" ? batterySection.bat.color : cc.host.withAlpha(cc.host.colorText, 0.55)
+          Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
+        }
+      }
+    }
 
-      // Settings: Sound opens its module, the other two switch in place.
-      Row {
-        spacing: 8
-        Tile {
-          glyph: cc.soundMuted ? "󰝟" : "󰕾"; label: "Sound"; detail: cc.soundDetail; lit: !!cc.sink && !!cc.sink.audio && !cc.soundMuted
-          onActivated: cc.moduleRequested("audio")
-        }
-        // Power profile (PowerProfileState.qml): a click goes to the next one (Saver,
-        // Balanced, Performance), remembered for the current source. A profile is never
-        // "off", so the tile is never lit.
-        Tile {
-          visible: cc.host.powerProfile.present
-          glyph: cc.host.powerProfile.glyph; label: "Power"
-          detail: cc.host.powerProfile.label(cc.host.powerProfile.active)
-          onActivated: cc.host.powerProfile.cycle()
-        }
-        // Do not disturb (Island.qml): lit while notifications are silenced.
-        Tile {
-          visible: cc.host.dndAvailable
-          glyph: cc.host.dndGlyph; label: "Silence"
-          detail: cc.host.dnd ? "On" : "Off"; lit: cc.host.dnd
-          onActivated: cc.host.toggleDnd()
+    // ---------------------------------------------------------------- devices
+    // Wireless devices (DevicesState.qml): one row each.
+    Column {
+      width: parent.width
+      spacing: 6
+      visible: deviceRepeater.count > 0
+      Rectangle { width: parent.width; height: 1; color: cc.host.withAlpha(cc.host.colorText, 0.08) }
+      Repeater {
+        id: deviceRepeater
+        model: cc.host.devices ? cc.host.devices.list : []
+        delegate: Item {
+          required property var modelData
+          width: parent.width
+          height: 20
+          Glyph {
+            id: devGlyph
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            width: 18
+            glyph: modelData.glyph
+            color: modelData.charging || modelData.low ? modelData.color : cc.host.colorText
+            fontFamily: cc.host.fontFamily
+            pixelSize: 15
+          }
+          Text {
+            anchors.left: devGlyph.right
+            anchors.leftMargin: 8
+            anchors.right: devPct.left
+            anchors.rightMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            text: modelData.name
+            elide: Text.ElideRight
+            color: cc.host.colorText
+            font.family: cc.host.uiFont
+            font.pixelSize: 12
+          }
+          Text {
+            id: devPct
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            text: (modelData.charging ? "󱐋 " : "") + Math.round(modelData.percent * 100) + " %"
+            color: modelData.charging || modelData.low ? modelData.color : cc.host.colorMuted
+            font.family: cc.host.uiFont
+            font.pixelSize: 11
+            font.features: { "tnum": 1 }
+          }
         }
       }
     }
