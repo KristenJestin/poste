@@ -690,7 +690,7 @@ PanelWindow {
 
   // ---------------------------------------------------------------- notification island
   // In the top left corner of the screen that takes the notifications, stuck to both edges
-  // (an ear on each: along the top, along the left side), 38 px high like the island, the bell
+  // (only its bottom right corner rounded, no ears), 38 px high like the island, the bell
   // where a toast's icon appears (BandeauWindow.qml places the toasts for that), the unread
   // count in the accent. Only there while the list holds something. A click unfolds it into the list of every notification, in place ("Nothing
   // new" when there is none). It steps aside while a toast card holds its place.
@@ -766,40 +766,6 @@ PanelWindow {
       visible: opacity > 0.01
       Behavior on opacity { NumberAnimation { duration: opacity > 0.5 ? 70 : 200 * window.host.motionScale; easing.type: Easing.InOutQuad } }
       onCloseRequested: window.view = "rest"
-    }
-  }
-
-  // Its ears: one along the top edge (to its right), one along the left side (under it).
-  Shape {
-    x: notifIsland.width
-    y: 0
-    width: 16; height: 16
-    opacity: notifIsland.opacity
-    visible: notifIsland.visible
-    preferredRendererType: Shape.CurveRenderer
-    ShapePath {
-      strokeWidth: -1
-      fillColor: notifIsland.color
-      startX: 16; startY: 0
-      PathLine { x: 0; y: 0 }
-      PathLine { x: 0; y: 16 }
-      PathArc { x: 16; y: 0; radiusX: 16; radiusY: 16; direction: PathArc.Clockwise }
-    }
-  }
-  Shape {
-    x: 0
-    y: notifIsland.height
-    width: 16; height: 16
-    opacity: notifIsland.opacity
-    visible: notifIsland.visible
-    preferredRendererType: Shape.CurveRenderer
-    ShapePath {
-      strokeWidth: -1
-      fillColor: notifIsland.color
-      startX: 0; startY: 16
-      PathLine { x: 0; y: 0 }
-      PathLine { x: 16; y: 0 }
-      PathArc { x: 0; y: 16; radiusX: 16; radiusY: 16; direction: PathArc.Counterclockwise }
     }
   }
 
