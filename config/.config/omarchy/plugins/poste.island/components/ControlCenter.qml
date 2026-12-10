@@ -498,7 +498,8 @@ Item {
         delegate: Column {
           id: agentBlock
           required property var modelData
-          readonly property var brand: AgentBrand.brandOrName(modelData.name, modelData.name, modelData.id === "codex" ? "Codex" : "", "")
+          // By id: Omarchy names them "Claude" (no longer "Claude Code") and "Codex".
+          readonly property var brand: AgentBrand.brands[modelData.id] || AgentBrand.brandOrName(modelData.name, modelData.name, "", "")
           readonly property var session: usage.pick(modelData, "session")
           readonly property var week: usage.pick(modelData, "week")
           width: usage.width
