@@ -723,8 +723,7 @@ PanelWindow {
   ActivityStrip {
     id: ambient
     host: window.host
-    // No music at rest any more: it is in the control center.
-    kinds: ["remote", "battery", "device"]
+    kinds: ["remote", "music", "battery", "device"]
     side: "left"
     x: (capture.visible ? capture.x - 8 : island.x - 26) - width
     y: island.y + 3
