@@ -460,17 +460,16 @@ Item {
     }
 
     // ---------------------------------------------------------------- music, notifications
-    // What the resting island no longer shows: the music playing (opens the player) and the
-    // notifications (the accent count while unread; opens the list).
+    // The notifications (the accent count while unread; opens the list). The music playing is
+    // not here: its bubble beside the island has it.
     Column {
       width: parent.width
       spacing: 2
       Rectangle { width: parent.width; height: 1; color: cc.host.withAlpha(cc.host.colorText, 0.08) }
       Item { width: 1; height: 4 }
-      visible: (!!cc.host.player && String(cc.host.player.trackTitle || "") !== "") || cc.host.notificationList.length > 0
+      visible: cc.host.notificationList.length > 0
       Repeater {
         model: [
-          { id: "music", glyph: "󰝚", view: "player" },
           { id: "notifications", glyph: "󰂚", view: "notifications" }
         ]
         delegate: Rectangle {
