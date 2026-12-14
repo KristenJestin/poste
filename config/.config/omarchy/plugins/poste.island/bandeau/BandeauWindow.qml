@@ -75,8 +75,7 @@ PanelWindow {
     screenName: win.screenName
     align: "left"
     anchors.left: parent.left
-    // Off the edges, unlike the notification island it covers while it shows (IslandWindow.qml,
-    // notifIsland, in the corner): a card is never stuck to the screen.
+    // Off the edges: a card is never stuck to the screen.
     anchors.leftMargin: 8
     y: 8
   }
