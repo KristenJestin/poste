@@ -18,11 +18,11 @@ import "file:///usr/share/omarchy/shell/plugins/osd/OsdModel.js" as OsdModel
 //
 // Three places:
 // - Just under the island, a stack that follows its bottom edge (that of the open view if there is one):
-//   from top to bottom, the dictated text, then the OSD. The island is never covered or enlarged.
+//   the OSD. The island is never covered or enlarged.
 // - At the top left, against the top of the screen, the notifications (three at most, in a
 //   column that grows downward, see NotificationView.qml).
 // - At the bottom of the active screen, alone, the dictation pill: the microphone and the wave while
-//   listening, the dots during the transcription.
+//   listening, the dots during the transcription, then the dictated text when the source gives some.
 //
 // Who feeds it:
 // - OSD: poste.osd (clone of omarchy.osd) calls showOsdPayload(Omarchy's JSON payload).
@@ -162,7 +162,7 @@ Singleton {
 
   // ---------------------------------------------------------------- dictation
   // The bottom pill as soon as the dictation listens or transcribes, whatever the source; the
-  // text under the island when the source gives some (Vocaline).
+  // text in it when the source gives some (Vocaline).
   property bool dictationListening: false
   property bool dictationTranscribing: false
   property real dictationLevel: 0
@@ -174,7 +174,6 @@ Singleton {
   readonly property real dictLevel: demoDictation ? demoLevel : dictationLevel
   readonly property string dictFinals: demoDictation ? demoFinals : dictationFinals
   readonly property string dictPartial: demoDictation ? demoPartial : dictationPartial
-  readonly property bool dictTextShown: dictActive && (dictFinals !== "" || dictPartial !== "")
 
   // A single wave for all the sources: each only gives its current level,
   // sampled here 100 times per second into the bars' history, the
@@ -229,8 +228,8 @@ Singleton {
 
   // ---------------------------------------------------------------- demo
   // omarchy-shell bandeau demo: a rising volume OSD, a music OSD, two
-  // notifications (one of which has a text that grows longer, then comes again: ×2), a dictation (the pill and its wave at the bottom,
-  // then a text under the island that goes onto two lines), then the volume muted, all invented, on
+  // notifications (one of which has a text that grows longer, then comes again: ×2), a dictation (the pill at the bottom, its wave,
+  // then a text that grows past the pill's width), then the volume muted, all invented, on
   // the active screen (the demo follows it). Nothing is sent to the notification server or written to
   // the history.
   property bool demoRunning: false

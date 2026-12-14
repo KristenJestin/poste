@@ -8,15 +8,13 @@ import Quickshell.Wayland
 //
 // At the top, the stack, just under the bottom edge of the island as it is drawn: it follows its
 // spring frame by frame, so it goes down under a view that opens and goes up when it
-// closes, without ever covering it. From top to bottom: the dictated text, then the OSD. Each
-// piece keeps the place it takes (`space`, animated), those below slide when it arrives or
-// leaves. The OSD and the dictated text go to the active screen.
+// closes, without ever covering it: the OSD, on the active screen.
 //
 // At the top left, the notifications: they come from outside, they have nothing to do with the
 // island. Against the top of the screen, at the margin of the windows (Hyprland's gaps_out). A
 // notification stays on the screen where it appeared (rule of the service).
 //
-// At the bottom of the active screen, alone: the dictation pill.
+// At the bottom of the active screen, alone: the dictation pill (microphone, wave, dictated text).
 PanelWindow {
   id: win
   required property var bandeau
@@ -30,7 +28,7 @@ PanelWindow {
   // hand (change both together).
   readonly property int windowMargin: 10
 
-  visible: dictation.live || osdView.live || notifs.live || pill.live
+  visible: osdView.live || notifs.live || pill.live
   color: "transparent"
   surfaceFormat.opaque: false
   exclusionMode: ExclusionMode.Ignore
@@ -50,15 +48,6 @@ PanelWindow {
     height: notifs.cardsHeight
   }
 
-  DictationView {
-    id: dictation
-    bandeau: win.bandeau
-    active: win.focused && win.bandeau.dictTextShown
-    anchors.horizontalCenter: parent.horizontalCenter
-    y: win.stackTop
-    maxTextWidth: Math.max(240, Math.min(900, win.width * 0.6))
-  }
-
   OsdView {
     id: osdView
     bandeau: win.bandeau
@@ -66,7 +55,7 @@ PanelWindow {
     // only the message ones (music) stay here.
     active: win.focused && win.bandeau.osdOpen && !win.bandeau.osd.hasProgress
     anchors.horizontalCenter: parent.horizontalCenter
-    y: win.stackTop + dictation.space
+    y: win.stackTop
   }
 
   NotificationView {
@@ -84,6 +73,7 @@ PanelWindow {
     id: pill
     bandeau: win.bandeau
     active: win.focused && win.bandeau.dictActive
+    maxTextWidth: Math.max(200, Math.min(640, win.width * 0.5))
     anchors.horizontalCenter: parent.horizontalCenter
     y: win.height - win.bandeau.bottomMargin - height
   }

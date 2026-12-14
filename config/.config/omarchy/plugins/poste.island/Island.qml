@@ -7,8 +7,8 @@
 //
 // One island per screen shows that screen's workspaces, the clock, and the
 // now-playing cover + wave; clicking the music opens a player on that screen.
-// What passes (notifications, volume, OSD, dictated text) is shown in the banner (bandeau/),
-// stacked just under the island; only the dictation pill (microphone, wave) goes at the bottom of the
+// What passes (notifications, volume, OSD) is shown in the banner (bandeau/), stacked just under
+// the island; only the dictation pill (microphone, wave, dictated text) goes at the bottom of the
 // active screen. The island does not transform to show it.
 import QtQuick
 import Qt.labs.folderlistmodel
@@ -629,8 +629,8 @@ Item {
   // Contract of the loaded element: read properties `listening` (microphone open),
   // `transcribing` (ending in progress), `level` (current level from 0 to 1;
   // the source updates it at its own pace and smooths it if it is slow), `finals` (frozen text
-  // of the dictation) and `partial` (sentence in progress). The microphone and wave go at the bottom of the active screen,
-  // the text, if any, just under the island (the banner, bandeau/).
+  // of the dictation) and `partial` (sentence in progress). The microphone, the wave and the text, if any,
+  // go in the pill at the bottom of the active screen (the banner, bandeau/).
   property var dictationItems: []
   function collectDictations() {
     var list = []
@@ -665,7 +665,7 @@ Item {
   readonly property real voxLevel: dictation && dictation.listening ? Number(dictation.level) || 0 : 0
   readonly property string dictationFinals: dictation ? String(dictation.finals || "") : ""
   readonly property string dictationPartial: dictation ? String(dictation.partial || "") : ""
-  // The dictation shows in the banner: the pill at the bottom, the text under the island.
+  // The dictation shows in the banner: the pill at the bottom, with the text in it.
   Binding { target: Bandeau; property: "dictationListening"; value: root.voxListening }
   Binding { target: Bandeau; property: "dictationTranscribing"; value: root.voxTranscribing }
   Binding { target: Bandeau; property: "dictationLevel"; value: root.voxLevel }

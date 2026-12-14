@@ -2,34 +2,59 @@ import QtQuick
 import "../components"
 
 // The dictation pill, alone at the bottom of the active screen, the same for all the sources
-// (SUPER+A Vocaline or voxtype, or any source of the island's 'dictation' slot): the light
-// grey microphone, still, then the voice wave (14 bars, the most recent on the right, from
-// the level history kept by the banner) while listening, or three pulsing dots
-// during the transcription. The island's look: its solid background, its height, rounded into a pill.
-// It comes in growing from the bottom and leaves by narrowing; the change from the wave to the
-// dots narrows its width smoothly.
+// (SUPER+A Vocaline or voxtype, or any source of the island's 'dictation' slot). All the dictation
+// is in it: the red microphone, then the red voice wave (the most recent level on the right)
+// while listening, or three pulsing dots during the transcription, then the dictated text when the
+// source gives some (Vocaline): the frozen sentences in normal color, the sentence in progress in
+// grey, on one line; too long, it is the end that stays visible. The banner's glass, rounded into
+// a pill. It comes in growing from the bottom and leaves by narrowing; it widens smoothly as the
+// text grows, and keeps its last state during the exit fade.
 Item {
   id: pill
   required property var bandeau
   property bool active: false
+  property real maxTextWidth: 640
 
-  // The dots in place of the wave. Kept as is during the exit fade.
+  // What is shown, kept as is during the exit fade (the source empties it as it stops).
   property bool transcribing: false
-  function keep() { transcribing = bandeau.dictTranscribing && !bandeau.dictListening }
-  onActiveChanged: if (active) keep()
+  property string finals: ""
+  property string partial: ""
+  function keep() {
+    transcribing = bandeau.dictTranscribing && !bandeau.dictListening
+    finals = bandeau.dictFinals
+    partial = bandeau.dictPartial
+  }
+  onActiveChanged: if (active && bandeau) keep()
+  Component.onCompleted: if (active) keep()
+  // Read again one loop turn later, once all the island's values are set: when the dictation
+  // stops, the text empties at the same time as it hides.
+  property bool keepQueued: false
+  function queueKeep() {
+    if (keepQueued) return
+    keepQueued = true
+    Qt.callLater(function() {
+      pill.keepQueued = false
+      if (pill.active) pill.keep()
+    })
+  }
   Connections {
     target: pill.bandeau
-    function onDictListeningChanged() { if (pill.active) pill.keep() }
-    function onDictTranscribingChanged() { if (pill.active) pill.keep() }
+    function onDictListeningChanged() { pill.queueKeep() }
+    function onDictTranscribingChanged() { pill.queueKeep() }
+    function onDictFinalsChanged() { pill.queueKeep() }
+    function onDictPartialChanged() { pill.queueKeep() }
   }
 
-  readonly property int bars: bandeau.dictBars
-  readonly property real barWidth: 2.5
-  readonly property real waveMax: 18
+  readonly property color red: bandeau.colorUrgent
+  readonly property int bars: 7
+  readonly property real barWidth: 2
+  readonly property real waveMin: 4
+  readonly property real waveMax: 16
+  readonly property bool hasText: finals !== "" || partial !== ""
 
-  height: 34
-  width: row.implicitWidth + 28
-  Behavior on width { enabled: pill.live; NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
+  height: 40
+  width: row.width + 14 + 18
+  Behavior on width { enabled: pill.live; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
 
   readonly property bool live: opacity > 0.01
   visible: live
@@ -48,20 +73,22 @@ Item {
     id: row
     x: 14
     anchors.verticalCenter: parent.verticalCenter
-    spacing: 10
+    spacing: 12
 
     Glyph {
       anchors.verticalCenter: parent.verticalCenter
       glyph: "󰍬"
-      color: pill.bandeau.withAlpha(pill.bandeau.colorText, 0.75)
+      color: pill.red
       fontFamily: pill.bandeau.fontFamily
-      pixelSize: 15
+      pixelSize: 16
     }
 
-    // The wave: one bar per recent level, the most recent on the right.
+    // The wave: one bar per recent level (the banner keeps a longer history), the most recent on
+    // the right.
     Row {
       anchors.verticalCenter: parent.verticalCenter
       visible: !pill.transcribing
+      height: pill.waveMax
       spacing: 2
       Repeater {
         model: pill.bars
@@ -72,10 +99,9 @@ Item {
           readonly property real level: back < levels.length ? levels[levels.length - 1 - back] : 0
           anchors.verticalCenter: parent.verticalCenter
           width: pill.barWidth
-          height: 3 + (pill.waveMax - 3) * level
+          height: pill.waveMin + (pill.waveMax - pill.waveMin) * level
           radius: pill.barWidth / 2
-          color: pill.bandeau.colorAccent
-          opacity: 0.45 + 0.55 * (index / pill.bars)
+          color: pill.red
           Behavior on height { NumberAnimation { duration: 90; easing.type: Easing.OutQuad } }
         }
       }
@@ -102,6 +128,37 @@ Item {
             NumberAnimation { to: 0.35; duration: 280; easing.type: Easing.InQuad }
             PauseAnimation { duration: (2 - dot.index) * 160 }
           }
+        }
+      }
+    }
+
+    // The dictated text, on one line: its end stays visible, what overflows on the left is
+    // clipped.
+    Item {
+      anchors.verticalCenter: parent.verticalCenter
+      visible: pill.hasText
+      width: pill.hasText ? Math.min(pill.maxTextWidth, words.implicitWidth) : 0
+      height: words.implicitHeight
+      clip: true
+      Row {
+        id: words
+        anchors.right: parent.right
+        spacing: pill.finals !== "" && pill.partial !== "" ? 4 : 0
+        Text {
+          visible: text !== ""
+          text: pill.finals
+          textFormat: Text.PlainText
+          color: pill.bandeau.colorText
+          font.family: pill.bandeau.fontFamily
+          font.pixelSize: 14
+        }
+        Text {
+          visible: text !== ""
+          text: pill.partial
+          textFormat: Text.PlainText
+          color: pill.bandeau.colorMuted
+          font.family: pill.bandeau.fontFamily
+          font.pixelSize: 14
         }
       }
     }

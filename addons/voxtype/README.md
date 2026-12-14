@@ -16,7 +16,7 @@ Hyprland.
 - The island (`island/VoxtypeState.qml`, slot `dictation`) reads the daemon's state file
   (`$XDG_RUNTIME_DIR/voxtype/state`) and, while recording, the mic level from
   `voxtype-audio-bridge`: the pill shows the mic and the wave, then the dots while transcribing.
-  voxtype gives no text while one speaks, so nothing shows under the island.
+  voxtype gives no text while one speaks, so the pill shows no text.
 
 ## Commands
 

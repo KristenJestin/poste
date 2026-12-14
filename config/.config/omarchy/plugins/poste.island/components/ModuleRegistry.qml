@@ -21,7 +21,7 @@ import "ModulePlayers.js" as ModulePlayers
 // "coverFile" (a track's cover when the queue gives none, `%s` for its `cover_id`).
 // Slots that the island loads (see Island.qml): 'capture'
 // (recording source for the capture pill), 'dictation' (dictation source for
-// the dictation pill at the bottom of the screen and the text under the island).
+// the dictation pill at the bottom of the screen, with the dictated text in it).
 //
 // Exposed: launcherDocs [{ module, data }], slots { <slot>: [file url, …] },
 // players [{ module, bus, quality, starred, like, launcher }].

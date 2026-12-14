@@ -5,7 +5,7 @@ import Quickshell.Io
 // Vocaline dictation, read on the daemon's socket (vocaline module), provided to the 'dictation' slot
 // of the island (island/island.json). The stream gives one JSON object per line: hello, state, level,
 // partial, final, silence, error; what is unknown or malformed is ignored. Vocaline pastes
-// the whole dictation only once, at the stop: the banner, under the island, is the only place where
+// the whole dictation only once, at the stop: the pill at the bottom of the screen is the only place where
 // the text can be seen while you talk. Daemon absent or stream cut: nothing is in progress,
 // new try 5 s later, without writing anything to the log.
 Item {

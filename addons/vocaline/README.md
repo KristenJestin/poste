@@ -1,8 +1,8 @@
 # poste vocaline
 
 Plugs [Vocaline](https://github.com/KristenJestin/vocaline) dictation into the desktop: the SUPER+A
-key, the dictation pill at the bottom of the active screen (microphone and wave) and the dictated
-text live just under the island. Vocaline itself (daemon, microphone, engine, paste) is not in
+key and the dictation pill at the bottom of the active screen (microphone, wave and the dictated
+text live). Vocaline itself (daemon, microphone, engine, paste) is not in
 poste: this module only links it to the island and to Hyprland.
 
 ## How it works
@@ -13,14 +13,14 @@ poste: this module only links it to the island and to Hyprland.
   in one block into the window you started from.
 - The island reads the `watch` stream directly on Vocaline's socket (`$XDG_RUNTIME_DIR/vocaline.sock`,
   `island/VocalineState.qml`, slot `dictation`):
-  - everything is shown in the banner (`bandeau`), on the active screen: the pill at the bottom, the text under the island;
+  - everything is shown in the banner (`bandeau`), on the active screen, in one pill at the bottom;
   - `loading` and `listening`: the pill with the microphone and the wave (`level`), and the listening sound;
     the module only gives the current level (`level`, scaled to the island's wave
     and smoothed between two events, since the daemon sends 10 per second),
     and the banner samples it at 100 per second;
   - `stopping`: the end dots, and the end sound;
-  - under the island: the frozen sentences (`final`), then the sentence in progress (`partial`) in grey,
-    three lines at most (the end stays visible);
+  - in the pill, after the wave: the frozen sentences (`final`), then the sentence in progress
+    (`partial`) in grey, on one line (the end stays visible);
   - `idle`: everything fades.
 - Daemon absent or stream cut: the island checks every 5 seconds whether the socket is back, and only
   reconnects then (nothing in the log while it is absent).
