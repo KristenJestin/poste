@@ -148,6 +148,13 @@ PanelWindow {
     onTriggered: focusGrab.armed = true
   }
   onSurfaceOpenChanged: if (!surfaceOpen) focusGrab.armed = false
+  // A bubble's card opened by a click (music, battery…): a click elsewhere, on any screen, closes it.
+  readonly property bool stripCardPinned: (activities.openKey !== "" && activities.openPinned) || (ambient.openKey !== "" && ambient.openPinned)
+  HyprlandFocusGrab {
+    windows: [window]
+    active: window.stripCardPinned && !window.surfaceOpen
+    onCleared: { activities.close(); ambient.close() }
+  }
 
   // Screen recording (OBS): a
   // separate pill, just to the left of the island, within the height of the bar (does not
