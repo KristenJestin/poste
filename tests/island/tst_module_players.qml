@@ -81,5 +81,8 @@ TestCase {
     compare(ModulePlayers.upNext(JSON.stringify({ current: null, tracks: [{ title: "A" }] }), 4).length, 1)
     compare(ModulePlayers.upNext("not json", 4), [])
     compare(ModulePlayers.upNext(JSON.stringify({ current: 0, tracks: [{ title: "A" }] }), 4), [])
+    // No cover file: the one named by its cover id.
+    compare(ModulePlayers.upNext(JSON.stringify({ current: null, tracks: [{ title: "A", cover: null, cover_id: "c1" }] }), 4,
+      "/cache/thumbs/%s.img")[0].cover, "/cache/thumbs/c1.img")
   }
 }

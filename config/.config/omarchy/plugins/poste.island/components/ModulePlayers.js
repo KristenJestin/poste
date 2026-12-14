@@ -16,7 +16,8 @@ function declaration(module, block) {
     launcher: str(block.launcher),
     app: str(block.app),
     queue: Array.isArray(block.queue) ? block.queue.map(String) : [],
-    queuePlay: Array.isArray(block.queuePlay) ? block.queuePlay.map(String) : []
+    queuePlay: Array.isArray(block.queuePlay) ? block.queuePlay.map(String) : [],
+    coverFile: str(block.coverFile)
   }
 }
 
@@ -30,7 +31,7 @@ function extras(players, bus, metadata) {
     var b = players[i].bus
     if (str(bus) !== "" && (bus === b || bus.indexOf(b + ".") === 0)) { decl = players[i]; break }
   }
-  if (!decl) return { detail: "", hasAction: false, actionOn: false, like: [], launcher: "", app: "", queue: [], queuePlay: [] }
+  if (!decl) return { detail: "", hasAction: false, actionOn: false, like: [], launcher: "", app: "", queue: [], queuePlay: [], coverFile: "" }
   var hasAction = decl.starred !== "" && decl.like.length > 0
   return {
     detail: decl.quality !== "" ? String(meta[decl.quality] || "") : "",
@@ -40,14 +41,16 @@ function extras(players, bus, metadata) {
     launcher: decl.launcher,
     app: decl.app,
     queue: decl.queue,
-    queuePlay: decl.queuePlay
+    queuePlay: decl.queuePlay,
+    coverFile: decl.coverFile
   }
 }
 
 // The tracks after the current one in what the `queue` command printed
-// ({ "current": <index from 0 or null>, "tracks": [{ "title", "artist", "cover" }] }), at most
-// `max`: [{ pos (from 1, for `queuePlay`), title, artist, cover }]. Anything else: [].
-function upNext(text, max) {
+// ({ "current": <index from 0 or null>, "tracks": [{ "title", "artist", "cover", "cover_id" }] }),
+// at most `max`: [{ pos (from 1, for `queuePlay`), title, artist, cover }]. A track without a
+// `cover` file takes `coverFile` (a path where `%s` is its `cover_id`), if given. Anything else: [].
+function upNext(text, max, coverFile) {
   var q
   try { q = JSON.parse(String(text || "")) } catch (e) { return [] }
   if (!q || !Array.isArray(q.tracks)) return []
@@ -56,7 +59,9 @@ function upNext(text, max) {
   for (var i = cur + 1; i < q.tracks.length && out.length < max; i++) {
     var t = q.tracks[i] || {}
     if (str(t.title) === "") continue
-    out.push({ pos: i + 1, title: t.title, artist: str(t.artist), cover: str(t.cover) })
+    var cover = str(t.cover)
+    if (cover === "" && str(coverFile).indexOf("%s") !== -1 && str(t.cover_id) !== "") cover = coverFile.replace("%s", t.cover_id)
+    out.push({ pos: i + 1, title: t.title, artist: str(t.artist), cover: cover })
   }
   return out
 }

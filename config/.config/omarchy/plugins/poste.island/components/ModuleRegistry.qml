@@ -17,7 +17,8 @@ import "ModulePlayers.js" as ModulePlayers
 // "launcher" (launcher extension opened by the pill instead, for a player without a window),
 // "queue" (command printing what plays: { "current": <index from 0 or null>, "tracks":
 // [{ "title", "artist", "cover" }] }) and "queuePlay" (command that plays a track, its position
-// from 1 appended): the music card opened by a click lists what plays next (UpNext.qml).
+// from 1 appended): the music card opened by a click lists what plays next (UpNext.qml);
+// "coverFile" (a track's cover when the queue gives none, `%s` for its `cover_id`).
 // Slots that the island loads (see Island.qml): 'capture'
 // (recording source for the capture pill), 'dictation' (dictation source for
 // the dictation pill at the bottom of the screen and the text under the island).

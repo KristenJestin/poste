@@ -38,7 +38,8 @@ Item {
     id: proc
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: next.tracks = ModulePlayers.upNext(text, next.maxRows)
+      onStreamFinished: next.tracks = ModulePlayers.upNext(text, next.maxRows,
+        next.extras.coverFile.replace(/^~\//, Quickshell.env("HOME") + "/"))
     }
   }
 
@@ -79,6 +80,7 @@ Item {
           width: 28; height: 28; radius: 7
           color: next.host.withAlpha(next.host.colorText, 0.08)
           Image {
+            id: thumb
             anchors.fill: parent
             source: row.modelData.cover !== "" ? "file://" + row.modelData.cover : ""
             sourceSize.width: 56
@@ -86,6 +88,14 @@ Item {
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             visible: status === Image.Ready
+          }
+          Glyph {
+            anchors.centerIn: parent
+            visible: thumb.status !== Image.Ready
+            glyph: "󰝚"
+            color: next.host.colorMuted
+            fontFamily: next.host.fontFamily
+            pixelSize: 13
           }
         }
         Column {

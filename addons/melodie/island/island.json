@@ -5,6 +5,7 @@
     "starred": "melodie:starred",
     "like": ["melodie", "like", "--toggle"],
     "queue": ["melodie", "queue", "--list", "--json"],
-    "queuePlay": ["melodie", "queue", "--play"]
+    "queuePlay": ["melodie", "queue", "--play"],
+    "coverFile": "~/.cache/melodie/covers/thumbs/%s.img"
   }
 }
