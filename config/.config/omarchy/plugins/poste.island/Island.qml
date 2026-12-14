@@ -488,7 +488,8 @@ Item {
   // ---------------------------------------------------------------- notifications list
   // Unread count and the list both come from the Notification Center
   // plugin's store (its CLI), so "read" and "cleared" mean the same thing as
-  // in its own panel. Opening the list marks everything read.
+  // in its own panel. Opening the list marks everything read, and a notification its sender
+  // took back (read in the app, poste.notifications/Service.qml) no longer counts as unread.
   readonly property string ncScript: home + "/.config/omarchy/plugins/jankeesvw.notification-center/bin/notification-center"
   readonly property string ncStore: home + "/.local/state/omarchy-notification-center"
   property int unreadCount: 0
@@ -497,11 +498,13 @@ Item {
   readonly property bool unreadImportant: {
     for (var i = 0; i < notificationList.length; i++) {
       var n = notificationList[i]
-      if (n && Number(n.urgency) === 2 && Number(n.timestamp) > seenAt) return true
+      if (n && Number(n.urgency) === 2 && isUnread(n)) return true
     }
     return false
   }
   property var notificationList: []
+  property var readBySender: ({})
+  function isUnread(n) { return Number(n.timestamp) > seenAt && !readBySender[String(n.key)] }
   property bool storePending: false
   function refreshStore() {
     if (storeProc.running) { storePending = true; return }
@@ -513,7 +516,7 @@ Item {
   Process {
     id: storeProc
     // `list` can print a trailing second array; keep only the first value.
-    command: ["sh", "-c", "[ -x \"$1\" ] || exit 0; u=$(\"$1\" unread); s=$(\"$1\" seen); l=$(\"$1\" list 60 | jq -cs '.[0] // []'); printf '{\"unread\":%s,\"seen\":%s,\"list\":%s}' \"$u\" \"$s\" \"$l\"", "store", root.ncScript]
+    command: ["sh", "-c", "[ -x \"$1\" ] || exit 0; u=$(\"$1\" unread); s=$(\"$1\" seen); l=$(\"$1\" list 60 | jq -cs '.[0] // []'); r=$(jq -Rsc 'split(\"\\n\") | map(select(length > 0))' \"$2\" 2>/dev/null || echo '[]'); printf '{\"unread\":%s,\"seen\":%s,\"list\":%s,\"read\":%s}' \"$u\" \"$s\" \"$l\" \"${r:-[]}\"", "store", root.ncScript, root.home + "/.local/state/poste/notifications-read-by-sender"]
     onRunningChanged: if (!running && root.storePending) root.refreshStore()
     stdout: StdioCollector {
       waitForEnd: true
@@ -521,6 +524,9 @@ Item {
         var data
         try { data = JSON.parse(text) } catch (e) { return }
         root.seenAt = Number(data.seen && data.seen.seen) || 0
+        var read = {}
+        if (Array.isArray(data.read)) data.read.forEach(function(k) { read[String(k)] = true })
+        root.readBySender = read
         // Kept: what someone may look back at. Dropped: the low-urgency ones (a screenshot
         // saved, a setting changed), Omarchy's own action toasts and bare notify-send.
         var all = Array.isArray(data.list) ? data.list : []
@@ -528,7 +534,7 @@ Item {
           var app = String(n.app || "")
           return Number(n.urgency) !== 0 && app !== "omarchy-action" && app !== "notify-send"
         })
-        root.unreadCount = root.notificationList.filter(function(n) { return Number(n.timestamp) > root.seenAt }).length
+        root.unreadCount = root.notificationList.filter(root.isUnread).length
       }
     }
   }

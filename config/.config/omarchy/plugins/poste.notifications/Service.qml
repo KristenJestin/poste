@@ -159,25 +159,25 @@ Item {
       if (service.liveRefs[snapshot.originalId] === notification)
         delete service.liveRefs[snapshot.originalId]
       service.forgetRetained(notification)
-      if (reason === NotificationCloseReason.CloseRequested) service.logClosedBySender(snapshot)
+      if (reason === NotificationCloseReason.CloseRequested) service.markReadBySender(snapshot)
     })
     watchForUpdates(notification, snapshot.originalId, track)
     showNotification(notification, snapshot)
   }
 
-  // Put a tracked notification on screen, or into history when DND silences it.
-  // A study, before deciding anything: which applications take back their own notification
-  // (CloseNotification, typically once the message is read in the app), and how long after.
-  // One line per retraction: date, application, seconds since it arrived. No content.
-  readonly property string closedLog: home + "/.local/state/poste/notifications-closed-by-sender.log"
-  function logClosedBySender(snapshot) {
-    var app = String(snapshot.app || "").replace(/[\t\n]/g, " ")
-    var after = Math.max(0, Math.round((Date.now() - Number(snapshot.timestamp || Date.now())) / 1000))
+  // A notification its sender takes back (CloseNotification) was read in the app: Discord,
+  // T3 Code and others do it once the message is seen there, seconds or hours later. Its key
+  // (the store's, NotificationLogic.imageStem) goes into a file the island reads, so it no longer
+  // counts as unread; it stays in the history. The last 500 keys are kept.
+  readonly property string readBySenderPath: home + "/.local/state/poste/notifications-read-by-sender"
+  function markReadBySender(snapshot) {
+    var key = String(snapshot.timestamp || 0) + "-" + String(snapshot.originalId || 0)
     Quickshell.execDetached(["bash", "-c",
-      "mkdir -p \"$(dirname \"$1\")\" && printf '%s\\t%s\\t%s\\n' \"$(date -Is)\" \"$2\" \"$3\" >> \"$1\"",
-      "--", closedLog, app, String(after)])
+      "mkdir -p \"$(dirname \"$1\")\" && { tail -n 499 \"$1\" 2>/dev/null; printf '%s\\n' \"$2\"; } > \"$1.tmp\" && mv \"$1.tmp\" \"$1\"",
+      "--", readBySenderPath, key])
   }
 
+  // Put a tracked notification on screen, or into history when DND silences it.
   function showNotification(notification, snapshot) {
     // DND bypass rules: chat apps abuse urgency=critical to force
     // visibility, so critical alone isn't enough - we also require the
