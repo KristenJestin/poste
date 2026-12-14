@@ -251,7 +251,8 @@ Item {
             var a = slot.activity
             if (!a || slot.leaving) return
             if (a.kind === "ai") { strip.close(); strip.openConversation(a.conv) }
-            else if (a.kind === "music") { strip.close(); strip.openPlayer() }
+            // Music: its own card under the bubble (play, pause, next), like the others; the card
+            // leads to the full player.
             // The other machine is there with a single mode: the click starts it.
             else if (a.kind === "remote" && strip.quickStart()) strip.close()
             else if (a.kind === "timer" && a.timer.done) strip.host.cancelTimer(a.timer.id)

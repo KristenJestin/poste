@@ -12,6 +12,8 @@ its data repository), and plugged in once `melodie` is in the `PATH` (`requires`
   Without typing, `melodie home --json` (mixes, then playlists); while typing,
   `melodie search --json`. The entries and their actions (play, shuffle, queue, mix, like, add to
   a playlist) come as they are from Mélodie, in the launcher's JSON format.
+  Four entries of the main list drive the player without opening anything: 'Play or pause',
+  'Next track', 'Previous track', 'Stop the music' (`melodie toggle`, `next`, `prev`, `stop`).
 - **Player card** (`island/island.json`, `player` block): for the MPRIS player
   `org.mpris.MediaPlayer2.melodie`, the stream quality under the artist (`melodie:quality`),
   the heart lit for a liked track (`melodie:starred`, toggled by `melodie like --toggle`), and

@@ -1,5 +1,63 @@
 {
   "//": "Launcher extension of this module (same format as ~/.config/poste-island/launcher/launcher.json: items, extensions, engines). Merged by the island from ~/.local/share/poste/modules/<name>/island/launcher.json.",
+  "items": [
+    {
+      "name": "Play or pause",
+      "subtitle": "Mélodie · the current track",
+      "icon": "󰐎",
+      "keywords": [
+        "pause",
+        "play",
+        "resume",
+        "toggle",
+        "music"
+      ],
+      "type": "command",
+      "command": "melodie toggle",
+      "requires": "melodie"
+    },
+    {
+      "name": "Next track",
+      "subtitle": "Mélodie",
+      "icon": "󰒭",
+      "keywords": [
+        "next",
+        "skip",
+        "music",
+        "track"
+      ],
+      "type": "command",
+      "command": "melodie next",
+      "requires": "melodie"
+    },
+    {
+      "name": "Previous track",
+      "subtitle": "Mélodie · or the start of this one",
+      "icon": "󰒮",
+      "keywords": [
+        "previous",
+        "prev",
+        "back",
+        "music",
+        "track"
+      ],
+      "type": "command",
+      "command": "melodie prev",
+      "requires": "melodie"
+    },
+    {
+      "name": "Stop the music",
+      "subtitle": "Mélodie · empties the queue",
+      "icon": "󰓛",
+      "keywords": [
+        "stop",
+        "music"
+      ],
+      "type": "command",
+      "command": "melodie stop",
+      "requires": "melodie"
+    }
+  ],
   "extensions": [
     {
       "id": "melodie",
