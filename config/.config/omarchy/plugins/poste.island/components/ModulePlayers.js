@@ -14,7 +14,9 @@ function declaration(module, block) {
     starred: str(block.starred),
     like: Array.isArray(block.like) ? block.like.map(String) : [],
     launcher: str(block.launcher),
-    app: str(block.app)
+    app: str(block.app),
+    queue: Array.isArray(block.queue) ? block.queue.map(String) : [],
+    queuePlay: Array.isArray(block.queuePlay) ? block.queuePlay.map(String) : []
   }
 }
 
@@ -28,7 +30,7 @@ function extras(players, bus, metadata) {
     var b = players[i].bus
     if (str(bus) !== "" && (bus === b || bus.indexOf(b + ".") === 0)) { decl = players[i]; break }
   }
-  if (!decl) return { detail: "", hasAction: false, actionOn: false, like: [], launcher: "", app: "" }
+  if (!decl) return { detail: "", hasAction: false, actionOn: false, like: [], launcher: "", app: "", queue: [], queuePlay: [] }
   var hasAction = decl.starred !== "" && decl.like.length > 0
   return {
     detail: decl.quality !== "" ? String(meta[decl.quality] || "") : "",
@@ -36,6 +38,25 @@ function extras(players, bus, metadata) {
     actionOn: hasAction && !!meta[decl.starred],
     like: hasAction ? decl.like : [],
     launcher: decl.launcher,
-    app: decl.app
+    app: decl.app,
+    queue: decl.queue,
+    queuePlay: decl.queuePlay
   }
+}
+
+// The tracks after the current one in what the `queue` command printed
+// ({ "current": <index from 0 or null>, "tracks": [{ "title", "artist", "cover" }] }), at most
+// `max`: [{ pos (from 1, for `queuePlay`), title, artist, cover }]. Anything else: [].
+function upNext(text, max) {
+  var q
+  try { q = JSON.parse(String(text || "")) } catch (e) { return [] }
+  if (!q || !Array.isArray(q.tracks)) return []
+  var cur = typeof q.current === "number" ? q.current : -1
+  var out = []
+  for (var i = cur + 1; i < q.tracks.length && out.length < max; i++) {
+    var t = q.tracks[i] || {}
+    if (str(t.title) === "") continue
+    out.push({ pos: i + 1, title: t.title, artist: str(t.artist), cover: str(t.cover) })
+  }
+  return out
 }

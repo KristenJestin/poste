@@ -307,6 +307,7 @@ Item {
       id: card
       host: strip.host
       activity: strip.openActivity || cardLoader.lastActivity || { kind: "" }
+      expanded: strip.openPinned
       onOpenConversation: function(c) { strip.openConversation(c) }
       onOpenPlayer: strip.openPlayer()
       onDone: strip.close()

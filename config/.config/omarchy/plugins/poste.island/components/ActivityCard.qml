@@ -8,7 +8,8 @@ import Quickshell.Widgets
 //   AI: the question, where it stands (or the start of the answer), Open and
 //     stop / unpin;
 //   battery: the gauge, the percentage and the estimated time;
-//   music: cover, title, artist, progress, previous / play / next;
+//   music: cover, title, artist, progress, previous / play / next; opened by a click, what
+//     plays next (UpNext.qml);
 //   remote: the other machine, what it is doing, the modes to start, or the mic and stop.
 Rectangle {
   id: card
@@ -27,6 +28,8 @@ Rectangle {
     ? { percent: device.percent, charging: device.charging, color: device.color, glyph: device.glyph, label: device.name }
     : { percent: battery.percent, charging: battery.charging, color: battery.color, glyph: battery.glyph, label: battery.timeText() || (battery.charging ? "Charging" : "") }
   readonly property bool hovered: hover.hovered
+  // Opened by a click rather than a hover: the same card with more (music: what plays next).
+  property bool expanded: false
   signal openConversation(var conv)
   signal openPlayer()
   signal done()
@@ -410,7 +413,7 @@ Rectangle {
         required property var modelData
         required property int index
         width: musicCard.width
-        height: tile.implicitHeight
+        height: tile.implicitHeight + upNext.height
         Rectangle {
           visible: index > 0
           x: 18
@@ -420,11 +423,20 @@ Rectangle {
         }
         MusicTile {
           id: tile
-          anchors.fill: parent
+          width: parent.width
+          height: implicitHeight
           host: card.host
           mpris: modelData
           shown: musicCard.visible && card.visible
           onOpenPlayer: { card.openPlayer(); card.done() }
+        }
+        UpNext {
+          id: upNext
+          y: tile.height
+          width: parent.width
+          host: card.host
+          mpris: modelData
+          shown: card.expanded && musicCard.visible && card.visible
         }
       }
     }

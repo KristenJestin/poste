@@ -14,7 +14,10 @@ import "ModulePlayers.js" as ModulePlayers
 // line under the artist), "starred" (boolean metadata key, the heart is lit when true),
 // "like" (command run by the heart), "app" (desktop entry of the player's app, when its MPRIS
 // has no DesktopEntry: the sound source pill shows it and brings its window up or opens it),
-// "launcher" (launcher extension opened by the pill instead, for a player without a window).
+// "launcher" (launcher extension opened by the pill instead, for a player without a window),
+// "queue" (command printing what plays: { "current": <index from 0 or null>, "tracks":
+// [{ "title", "artist", "cover" }] }) and "queuePlay" (command that plays a track, its position
+// from 1 appended): the music card opened by a click lists what plays next (UpNext.qml).
 // Slots that the island loads (see Island.qml): 'capture'
 // (recording source for the capture pill), 'dictation' (dictation source for
 // the dictation pill at the bottom of the screen and the text under the island).

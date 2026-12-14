@@ -12,7 +12,9 @@ TestCase {
     starred: "example:starred",
     like: ["example", "like", "--toggle"],
     launcher: "example",
-    app: "example-app"
+    app: "example-app",
+    queue: ["example", "queue", "--json"],
+    queuePlay: ["example", "queue", "--play"]
   })
 
   function test_declaration_needs_a_bus() {
@@ -35,6 +37,8 @@ TestCase {
     compare(e.like, ["example", "like", "--toggle"])
     compare(e.launcher, "example")
     compare(e.app, "example-app")
+    compare(e.queue, ["example", "queue", "--json"])
+    compare(e.queuePlay, ["example", "queue", "--play"])
 
     e = ModulePlayers.extras(players, "org.mpris.MediaPlayer2.example", {})
     compare(e.detail, "")
@@ -64,5 +68,18 @@ TestCase {
     var e = ModulePlayers.extras(players, "b", { k: true })
     verify(!e.hasAction)
     verify(!e.actionOn)
+  }
+
+  function test_up_next() {
+    var q = JSON.stringify({ current: 1, tracks: [
+      { title: "A", artist: "X" }, { title: "B", artist: "X" },
+      { title: "C", artist: "Y", cover: "/tmp/c.img" }, { title: "" }, { title: "D" }, { title: "E" } ] })
+    compare(ModulePlayers.upNext(q, 2), [
+      { pos: 3, title: "C", artist: "Y", cover: "/tmp/c.img" },
+      { pos: 5, title: "D", artist: "", cover: "" }])
+    // Nothing current: from the first track.
+    compare(ModulePlayers.upNext(JSON.stringify({ current: null, tracks: [{ title: "A" }] }), 4).length, 1)
+    compare(ModulePlayers.upNext("not json", 4), [])
+    compare(ModulePlayers.upNext(JSON.stringify({ current: 0, tracks: [{ title: "A" }] }), 4), [])
   }
 }

@@ -19,6 +19,8 @@ its data repository), and plugged in once `melodie` is in the `PATH` (`requires`
   the heart lit for a liked track (`melodie:starred`, toggled by `melodie like --toggle`), and
   the sound source pill brings Mélodie's window up, or opens it (through the DesktopEntry its
   MPRIS gives).
+  The music card opened by a click lists what plays next (`melodie queue --list --json`, which
+  never starts the player); a click on a track plays it (`melodie queue --play <position>`).
   Everything else on the card (title, cover, progress, controls) is the island's generic card.
 - **Command**: `poste melodie <command>` passes the command as is to `melodie`.
 - **App**: Mélodie's `install.sh` puts 'Mélodie' (its window, `melodie-desktop`) among the
