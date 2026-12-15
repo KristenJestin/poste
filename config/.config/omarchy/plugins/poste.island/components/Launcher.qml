@@ -1081,7 +1081,14 @@ Item {
   }
   function copyText(text) { Quickshell.execDetached(["wl-copy", "--", String(text)]) }
   function openUrl(url) { Quickshell.execDetached(["xdg-open", String(url)]) }
-  function launchApp(id) { Quickshell.execDetached(["uwsm-app", "--", "gtk-launch", id + ".desktop"]) }
+  // A Steam game's entry ("steam steam://rungameid/<id>"): Steam starts with -silent, so its own
+  // window does not open over the game (only when Steam is not running yet).
+  function launchApp(id) {
+    var entry = DesktopEntries.byId(id)
+    var game = entry ? /^steam\s+(steam:\/\/rungameid\/[0-9]+)\s*$/.exec(String(entry.execString || "")) : null
+    if (game) Quickshell.execDetached(["uwsm-app", "--", "steam", "-silent", game[1]])
+    else Quickshell.execDetached(["uwsm-app", "--", "gtk-launch", id + ".desktop"])
+  }
 
   // Each row kind's actions; the first is what Enter does. Rows with a key
   // (apps, items, extensions, extension items) can also be pinned.
