@@ -326,6 +326,16 @@ Item {
       }
     }
 
+    // Hover selection on real pointer moves only (HoverSelect): a submenu or a search
+    // changing the rows under a still pointer keeps the keyboard's selection.
+    HoverSelect {
+      anchors.fill: parent
+      onMoved: function(x, y) {
+        var i = list.indexAt(x + list.contentX, y + list.contentY)
+        if (i >= 0) menu.selected = i
+      }
+    }
+
     // Submenus slide in from the side they were entered from.
     transform: Translate { id: slideShift }
     SequentialAnimation {
@@ -351,7 +361,6 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onEntered: menu.selected = row.index
         onClicked: menu.activate(row.index)
       }
       Glyph {

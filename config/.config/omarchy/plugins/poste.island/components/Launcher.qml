@@ -1473,26 +1473,12 @@ Item {
       }
     }
 
-    // Hover selection from one static area over the list, on real pointer moves only. Qt
-    // sends hover moves at the same position when the rows change under a still pointer
-    // (typing a search), and the pointer entering the opened launcher is not a move either:
-    // both keep the selection where the keyboard put it.
-    MouseArea {
-      id: hoverArea
+    // Hover selection on real pointer moves only (HoverSelect).
+    HoverSelect {
       anchors.fill: parent
-      z: 10
-      hoverEnabled: true
-      acceptedButtons: Qt.NoButton
-      property real lastX: -1
-      property real lastY: -1
-      onEntered: { lastX = mouseX; lastY = mouseY }
-      onExited: { lastX = -1; lastY = -1 }
-      onPositionChanged: function(mouse) {
-        var moved = lastX >= 0 && (mouse.x !== lastX || mouse.y !== lastY)
-        lastX = mouse.x
-        lastY = mouse.y
-        if (!moved || launcher.actionsOpen) return
-        var i = list.indexAt(mouse.x + list.contentX, mouse.y + list.contentY)
+      onMoved: function(x, y) {
+        if (launcher.actionsOpen) return
+        var i = list.indexAt(x + list.contentX, y + list.contentY)
         if (i >= 0) launcher.selected = i
       }
     }
@@ -1734,10 +1720,17 @@ Item {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onEntered: launcher.actionIndex = index
             onClicked: launcher.runAction(launcher.selected, modelData.id)
           }
         }
+      }
+    }
+    // The panel opens under a still pointer: only a real move picks an action (HoverSelect).
+    HoverSelect {
+      anchors.fill: actionsColumn
+      onMoved: function(x, y) {
+        var row = actionsColumn.childAt(x, y)
+        if (row && row.index !== undefined) launcher.actionIndex = row.index
       }
     }
   }
