@@ -1473,15 +1473,25 @@ Item {
       }
     }
 
-    // Hover selection from one static area over the list: it only sees real
-    // pointer moves, never rows sliding under a still pointer while typing.
+    // Hover selection from one static area over the list, on real pointer moves only. Qt
+    // sends hover moves at the same position when the rows change under a still pointer
+    // (typing a search), and the pointer entering the opened launcher is not a move either:
+    // both keep the selection where the keyboard put it.
     MouseArea {
+      id: hoverArea
       anchors.fill: parent
       z: 10
       hoverEnabled: true
       acceptedButtons: Qt.NoButton
+      property real lastX: -1
+      property real lastY: -1
+      onEntered: { lastX = mouseX; lastY = mouseY }
+      onExited: { lastX = -1; lastY = -1 }
       onPositionChanged: function(mouse) {
-        if (launcher.actionsOpen) return
+        var moved = lastX >= 0 && (mouse.x !== lastX || mouse.y !== lastY)
+        lastX = mouse.x
+        lastY = mouse.y
+        if (!moved || launcher.actionsOpen) return
         var i = list.indexAt(mouse.x + list.contentX, mouse.y + list.contentY)
         if (i >= 0) launcher.selected = i
       }
