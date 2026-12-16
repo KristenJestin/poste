@@ -1,0 +1,44 @@
+# Steps of the rature add-on, merged with bootstrap/steps.toml when the add-on is chosen.
+
+# Installed at its latest release if absent, then moved by `poste sys update`. The betas are
+# followed (the `dev` branch), never the alphas of the feature branches nor the prototypes
+# published in the same repository. The archive holds the binary, its desktop entry and its
+# icon, but no install script: the binary goes to ~/.local/bin, the entry and the icon are this
+# add-on's files below. `rature --version` prints `rature <version> (<channel>, <commit>)`: the
+# version is its second word.
+[[app]]
+id = "rature"
+title = "Rature (Markdown reader) in ~/.local/bin"
+github = "KristenJestin/rature"
+prerelease = true
+prerelease_tag = "v*-beta.*"
+asset = "rature-{version}-x86_64-linux.tar.gz"
+bin = "rature-{version}/rature"
+version = ["sh", "-c", "v=$(\"$HOME/.local/bin/rature\" --version) || exit 1; set -- $v; echo \"$2\""]
+
+# Rature's desktop entry with the explicit path, and its icon (packaging/linux of Rature).
+[[file]]
+id = "rature-desktop"
+title = "Rature: desktop entry pointing to ~/.local/bin/rature"
+target = "@HOME@/.local/share/applications/rature.desktop"
+source = "files/rature.desktop"
+
+[[file]]
+id = "rature-icon"
+title = "Rature: icon"
+target = "@HOME@/.local/share/icons/hicolor/scalable/apps/rature.svg"
+source = "files/rature.svg"
+
+# Markdown files open in Rature, not in Omawrite (Omarchy's default). Plain text stays with the
+# editor.
+[[user]]
+id = "rature-markdown"
+title = "Rature: Markdown files open in it"
+check = ["sh", "-c", "[ \"$(xdg-mime query default text/markdown)\" = rature.desktop ] && [ \"$(xdg-mime query default text/x-markdown)\" = rature.desktop ]"]
+run = [["xdg-mime", "default", "rature.desktop", "text/markdown", "text/x-markdown"]]
+
+# Omawrite is an Omarchy package: poste never removes a package, the user does it once.
+[[manual]]
+id = "omawrite-remove"
+title = "Omawrite: remove its package, Rature replaces it (sudo pacman -Rns omawrite)"
+check = ["sh", "-c", "! pacman -Q omawrite >/dev/null 2>&1"]

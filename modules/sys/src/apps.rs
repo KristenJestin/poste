@@ -30,6 +30,9 @@ pub struct App {
     /// Follows the most recent release, pre-releases included (otherwise GitHub's "latest").
     #[serde(default)]
     pub prerelease: bool,
+    /// With `prerelease`: the tag a pre-release must match (`*` any text), the others are left
+    /// out (`v*-beta.*` follows the betas, not the alphas of branches nor the prototypes).
+    pub prerelease_tag: Option<String>,
     pub package: Option<String>,
     /// Path of the program in the archive; `{version}` is the release's version.
     pub bin: Option<String>,
@@ -385,14 +388,29 @@ pub struct Target {
     pub version: String,
 }
 
+/// The releases `target` weighs: the latest stable one, and with `prerelease` the latest
+/// pre-release whose tag matches `prerelease_tag` (any, without it).
+fn candidates<'a>(app: &App, rel: &'a [Release]) -> [Option<&'a Release>; 2] {
+    let stable = rel.iter().find(|r| !r.prerelease);
+    let pre = rel
+        .iter()
+        .find(|r| {
+            r.prerelease
+                && app
+                    .prerelease_tag
+                    .as_deref()
+                    .is_none_or(|g| glob(g, &r.tag))
+        })
+        .filter(|_| app.prerelease);
+    [stable, pre]
+}
+
 /// The latest release, and with `prerelease` the latest pre-release too: the higher version of
 /// the two (a rolling pre-release such as `dev-latest` carries its version in its asset).
 pub fn target(app: &App, rel: &[Release], tools: &Tools) -> Result<Target> {
-    let stable = rel.iter().find(|r| !r.prerelease);
-    let pre = rel.iter().find(|r| r.prerelease).filter(|_| app.prerelease);
     let mut best: Option<Target> = None;
     let mut errors = Vec::new();
-    for r in [stable, pre].into_iter().flatten() {
+    for r in candidates(app, rel).into_iter().flatten() {
         // One of the two without a matching asset does not hide the other.
         let a = match asset_of(app, &r.tag, tools) {
             Ok(a) => a,
@@ -1037,6 +1055,24 @@ mod tests {
         );
         let two = "v-0.2.0-1-x86_64.pkg.tar.zst sha256:a\nv-0.2.0-2-x86_64.pkg.tar.zst sha256:b\n";
         assert!(pick_asset(&a, "v0.2.0", two).is_err(), "ambiguous");
+    }
+
+    #[test]
+    fn prerelease_tag_leaves_out_other_prereleases() {
+        let rel = parse_releases(
+            "proto-html-blitz-20 true\nv0.1.0-alpha.feat-32-blank-note.105 true\n\
+             v0.1.0-beta.105 true\nv0.0.9 false\n",
+        );
+        let tags = |a: &App| candidates(a, &rel).map(|r| r.map(|r| r.tag.as_str()));
+        let base = "id = \"r\"\ntitle = \"R\"\ngithub = \"o/r\"\nasset = \"r-{version}.tar.gz\"\nbin = \"r\"\n";
+        let only_betas = app(&format!(
+            "{base}prerelease = true\nprerelease_tag = \"v*-beta.*\"\n"
+        ));
+        assert_eq!(tags(&only_betas), [Some("v0.0.9"), Some("v0.1.0-beta.105")]);
+        let any = app(&format!("{base}prerelease = true\n"));
+        assert_eq!(tags(&any), [Some("v0.0.9"), Some("proto-html-blitz-20")]);
+        let stable = app(base);
+        assert_eq!(tags(&stable), [Some("v0.0.9"), None]);
     }
 
     #[test]

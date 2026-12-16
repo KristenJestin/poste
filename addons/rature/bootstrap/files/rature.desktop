@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Rature
+GenericName=Markdown reader
+Comment=Read and edit Markdown, and see what changed
+Exec=@HOME@/.local/bin/rature %f
+Icon=rature
+Terminal=false
+MimeType=text/markdown;text/x-markdown;
+Categories=Utility;TextEditor;
+StartupWMClass=rature

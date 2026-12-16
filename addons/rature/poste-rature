@@ -1,0 +1,3 @@
+#!/bin/sh
+# Module rature of poste: passes the command as is to Rature.
+exec rature "$@"
