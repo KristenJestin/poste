@@ -102,6 +102,7 @@ commands = [{ name = "status", description = "state of the repository" }]   # op
 | [`power`](modules/power/README.md) | battery alerts (low, critical, plugged in but draining) and almost-full disk; light daemon (laptops). |
 | [`unity`](modules/unity/README.md) | the Unity projects of the machine (Unity Hub's and the ones under `~/Projects`) in the island launcher; hides the editor entries Unity Hub installs. |
 | [`files`](modules/files/README.md) | fast file search in the island launcher (SUPER+D): index on disk rebuilt at each opening, no daemon, exclusions in .gitignore syntax. |
+| [`tool`](modules/tool/README.md) | command line tools declared in `tool.toml` files of the data repository, without shell: commands (HTTP, programs, ssh, files), probes shown as island tiles, launcher entries, and an MCP server for agents that get the declared output only. |
 
 A module is a separate application, in `modules/<name>/`, with its `README.md`,
 its `AGENTS.md` and its `module.toml` card. Its program is either a Rust crate

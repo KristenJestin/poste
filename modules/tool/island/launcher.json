@@ -1,0 +1,19 @@
+{
+  "//": "Launcher extension of the tool module: the commands and probes declared in the tool.toml files of this machine (poste tool launcher).",
+  "extensions": [
+    {
+      "id": "tool",
+      "name": "Tools",
+      "subtitle": "Commands and probes of this machine's tools",
+      "icon": "󱁤",
+      "keyword": ["tool", "tools"],
+      "keywords": ["tool", "tools", "command", "probe"],
+      "ttl": 20,
+      "requires": "poste",
+      "source": {
+        "type": "script",
+        "command": "poste tool launcher"
+      }
+    }
+  ]
+}

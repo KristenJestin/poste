@@ -23,6 +23,17 @@ fn parts(secs: u64) -> (i64, u32, u32, u64, u64, u64) {
     (y, m, d, rest / 3600, (rest % 3600) / 60, rest % 60)
 }
 
+/// Days since 1970-01-01 of a date of the Gregorian calendar (the inverse of `civil_from_days`).
+pub fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
 /// `2026-10-08T12:00:00Z`
 pub fn rfc3339(secs: u64) -> String {
     let (y, m, d, hh, mm, ss) = parts(secs);
@@ -59,5 +70,8 @@ mod tests {
         assert_eq!(rfc3339(0), "1970-01-01T00:00:00Z");
         assert_eq!(rfc3339(1_700_000_000), "2023-11-14T22:13:20Z");
         assert_eq!(compact(1_709_208_000), "20240229-120000");
+        assert_eq!(days_from_civil(1970, 1, 1), 0);
+        assert_eq!(days_from_civil(2024, 2, 29) * 86_400 + 12 * 3600, 1_709_208_000);
+        assert_eq!(civil_from_days(days_from_civil(1999, 12, 31)), (1999, 12, 31));
     }
 }

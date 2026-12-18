@@ -1,0 +1,13 @@
+[Unit]
+Description=poste tool: probes every 30 seconds
+Documentation=file://%h/Projects/poste/modules/tool/README.md
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=30s
+AccuracySec=5s
+# No catching up: a probe missed during sleep is useless.
+Persistent=false
+
+[Install]
+WantedBy=timers.target

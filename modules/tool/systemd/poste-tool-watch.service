@@ -1,0 +1,10 @@
+[Unit]
+Description=poste tool: runs the probes that are due and writes their island tiles
+Documentation=file://%h/Projects/poste/modules/tool/README.md
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/share/poste/modules/tool/poste-tool watch
+Environment=PATH=%h/.local/share/omarchy/bin:/usr/share/omarchy/bin:%h/.local/bin:/usr/local/bin:/usr/bin
+Nice=19
+TimeoutStartSec=2min

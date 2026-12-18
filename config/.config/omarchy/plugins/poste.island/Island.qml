@@ -59,6 +59,9 @@ Item {
   // Island pieces provided by the modules (launcher, QML elements): see ModuleRegistry.qml.
   ModuleRegistry { id: moduleRegistry }
   readonly property var modules: moduleRegistry
+  // Tiles that programs put in the control center (components/StateTiles.qml).
+  StateTiles { id: stateTilesReg; host: root }
+  readonly property var stateTiles: stateTilesReg
 
   // ---------------------------------------------------------------- style
   readonly property color colorIsland: Qt.darker(Color.background, 1.9)

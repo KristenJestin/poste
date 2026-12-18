@@ -1,0 +1,13 @@
+name = "tool"
+description = "Command line tools declared in tool.toml files of the data repository: commands, probes, launcher entries, island tiles, MCP server"
+commands = [
+  { name = "<tool> <command> [args]", description = "runs a declared command (--json, --dry-run, --yes)" },
+  { name = "list", description = "the tools of this machine and their commands" },
+  { name = "check", description = "checks the tool.toml files against the format" },
+  { name = "probe [name…]", description = "runs probes and prints their state (--json)" },
+  { name = "watch", description = "runs the probes that are due and writes their tiles (what the timer runs)" },
+  { name = "login <tool> [secret]", description = "stores a tool's secrets in the keyring" },
+  { name = "launcher [tool command [args]]", description = "entries of the launcher's \"Tools\" extension (JSON)" },
+  { name = "mcp", description = "MCP server on stdio: the commands open to agents, and the probes" },
+]
+units = ["poste-tool-watch.timer"]

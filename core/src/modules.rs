@@ -2,7 +2,8 @@
 //!
 //! Search order, the first hit wins:
 //! 1. `<data>/poste/modules/<name>/poste-<name>`
-//! 2. each folder of `modules` in config.toml (`poste-<name>` or `<name>/poste-<name>`)
+//! 2. each folder of `modules` in config.toml, then `<data>/modules` of the data repository
+//!    (`poste-<name>` or `<name>/poste-<name>`)
 //! 3. the `PATH`
 
 use crate::{config::Config, env::Env};

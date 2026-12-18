@@ -762,6 +762,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "poste-tool"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "libc",
+ "poste-core",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
 name = "poste-unity"
 version = "0.1.0"
 dependencies = [

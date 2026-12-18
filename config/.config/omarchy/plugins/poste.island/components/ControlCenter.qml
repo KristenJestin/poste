@@ -457,6 +457,19 @@ Item {
         detail: cc.host.dnd ? "On" : "Off"; lit: cc.host.dnd
         onActivated: cc.host.toggleDnd()
       }
+      // Tiles put by programs (StateTiles.qml, docs/tiles-format.md): the probes of the tools…
+      Repeater {
+        model: cc.host.stateTiles ? cc.host.stateTiles.tiles : []
+        delegate: Tile {
+          required property var modelData
+          readonly property bool stale: cc.host.stateTiles.stale(modelData)
+          glyph: String(modelData.glyph || "󰋽")
+          label: String(modelData.label)
+          detail: stale ? "Stale" : String(modelData.detail || "")
+          lit: !stale && modelData.lit === true
+          onActivated: cc.host.stateTiles.activate(modelData, cc.screenName)
+        }
+      }
     }
 
     // ---------------------------------------------------------------- music, notifications

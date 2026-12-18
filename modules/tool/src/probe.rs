@@ -1,0 +1,681 @@
+//! Probes: a source read, facts drawn from it, the first state rule that matches. Read only.
+//!
+//! `watch` writes, for the probes that are due, their state (`~/.local/state/poste/tool/probes/`)
+//! and their island tile (`~/.local/state/poste/tiles/`, docs/tiles-format.md), and notifies
+//! the state changes listed in `notify_on`.
+
+use crate::proc;
+use crate::run;
+use crate::spec::{self, Cond, Probe, Tool};
+use crate::template::{self, Ctx};
+use anyhow::{bail, Context, Result};
+use poste_core::env::Env;
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, UNIX_EPOCH};
+
+/// What a source gave.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Facts {
+    pub fields: BTreeMap<String, String>,
+    /// Time of the event (seconds since 1970).
+    pub time: Option<i64>,
+    pub exit: Option<i32>,
+    pub status: Option<u16>,
+    /// Nothing found: no file, no matching line, no answer.
+    pub missing: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reading {
+    pub state: String,
+    pub label: String,
+    pub ok: bool,
+    /// `ok`, `warn` or `error`.
+    pub level: &'static str,
+    /// Seconds since the event.
+    pub age: Option<u64>,
+    pub facts: Facts,
+}
+
+fn now() -> i64 {
+    poste_core::time::now_secs() as i64
+}
+
+/// Reads a probe now.
+pub fn read(env: &Env, tool: &Tool, p: &Probe) -> Result<Reading> {
+    let facts = gather(env, tool, p).with_context(|| format!("probe {}.{}", tool.name, p.name))?;
+    Ok(classify(p, facts, now()))
+}
+
+/// The state of a probe given its facts.
+pub fn classify(p: &Probe, facts: Facts, now: i64) -> Reading {
+    let age = facts.time.map(|t| (now - t).max(0) as u64);
+    let state = p
+        .states
+        .iter()
+        .find(|r| r.when.iter().all(|(k, c)| holds(k, c, &facts, age)))
+        .map(|r| r.name.clone())
+        .unwrap_or_else(|| p.default.clone());
+    let ok = p.ok.contains(&state);
+    let level = if ok {
+        "ok"
+    } else if p.warn.contains(&state) {
+        "warn"
+    } else {
+        "error"
+    };
+    Reading {
+        label: p.label(&state).to_string(),
+        state,
+        ok,
+        level,
+        age,
+        facts,
+    }
+}
+
+fn holds(key: &str, c: &Cond, f: &Facts, age: Option<u64>) -> bool {
+    match key {
+        "age_over" | "age_under" => {
+            let (Cond::Str(d), Some(age)) = (c, age) else {
+                return false;
+            };
+            let Ok(limit) = spec::duration(d) else {
+                return false;
+            };
+            if key == "age_over" {
+                age > limit
+            } else {
+                age < limit
+            }
+        }
+        "missing" => matches!(c, Cond::Bool(b) if *b == f.missing),
+        "exit" => matches!((c, f.exit), (Cond::Int(i), Some(e)) if *i == i64::from(e)),
+        "status" => matches!((c, f.status), (Cond::Int(i), Some(s)) if *i == i64::from(s)),
+        field => {
+            let Some(v) = f.fields.get(field) else {
+                return false;
+            };
+            match c {
+                Cond::Str(s) => v == s,
+                Cond::Int(i) => v.trim().parse::<i64>().ok() == Some(*i),
+                Cond::Bool(b) => v == if *b { "true" } else { "false" },
+                Cond::List(l) => l.contains(v),
+                Cond::Test(t) => {
+                    if let Some(re) = &t.matches {
+                        match regex::Regex::new(re) {
+                            Ok(re) if re.is_match(v) => {}
+                            _ => return false,
+                        }
+                    }
+                    if t.over.is_some() || t.under.is_some() {
+                        let Ok(n) = v.trim().parse::<f64>() else {
+                            return false;
+                        };
+                        if t.over.is_some_and(|o| n <= o) || t.under.is_some_and(|u| n >= u) {
+                            return false;
+                        }
+                    }
+                    true
+                }
+            }
+        }
+    }
+}
+
+fn gather(env: &Env, tool: &Tool, p: &Probe) -> Result<Facts> {
+    let src = &p.source;
+    let lookup = |entry: &str| -> Result<String> {
+        proc::secret_lookup(entry)?
+            .with_context(|| format!("secret {entry} missing: poste tool login {}", tool.name))
+    };
+    let mut ctx = Ctx::new(&tool.secrets, Some(&lookup));
+    for (k, v) in &tool.vars {
+        ctx.set_str(k, v);
+    }
+    let re = src
+        .matches
+        .as_deref()
+        .map(regex::Regex::new)
+        .transpose()
+        .context("invalid match")?;
+    let mut facts = Facts::default();
+    match src.kind()? {
+        "log" | "file" => {
+            let path = env.expand(&ctx.expand(src.log.as_ref().or(src.file.as_ref()).unwrap())?);
+            let Some(path) = newest(&path) else {
+                facts.missing = true;
+                return Ok(facts);
+            };
+            let text = run::read_tail(&path, 1 << 20)?;
+            let mtime = std::fs::metadata(&path)
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|m| m.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_secs() as i64);
+            let found = if src.log.is_some() {
+                last_line(&text, re.as_ref())
+            } else {
+                Some(match &re {
+                    Some(re) => match re.captures_iter(&text).last() {
+                        Some(c) => captures(re, &c),
+                        None => {
+                            facts.missing = true;
+                            BTreeMap::new()
+                        }
+                    },
+                    None => BTreeMap::new(),
+                })
+            };
+            match found {
+                Some(fields) => facts.fields = fields,
+                None => facts.missing = true,
+            }
+            facts.time = mtime;
+        }
+        "journal" => {
+            let unit = ctx.expand(src.journal.as_ref().unwrap())?;
+            let mut c = std::process::Command::new("journalctl");
+            if src.user {
+                c.arg("--user");
+            }
+            c.args(["-u", &unit, "-n", "500", "-o", "short-unix", "--no-pager", "-q"]);
+            let out = proc::run(&mut c, None, Duration::from_secs(10))?;
+            let text = out.stdout_text();
+            // Each line starts with its time: `1700000000.123456 host process[pid]: message`.
+            let mut hit = None;
+            for line in text.lines().rev() {
+                let (t, msg) = line.split_once(' ').unwrap_or(("", line));
+                let fields = match &re {
+                    Some(re) => re.captures(msg).map(|c| captures(re, &c)),
+                    None if !msg.trim().is_empty() => Some(BTreeMap::new()),
+                    None => None,
+                };
+                if let Some(f) = fields {
+                    hit = Some((t.split('.').next().and_then(|s| s.parse::<i64>().ok()), f));
+                    break;
+                }
+            }
+            match hit {
+                Some((t, f)) => {
+                    facts.time = t;
+                    facts.fields = f;
+                }
+                None => facts.missing = true,
+            }
+        }
+        "exec" => {
+            let argv = src
+                .exec
+                .as_ref()
+                .unwrap()
+                .iter()
+                .map(|a| ctx.expand(a))
+                .collect::<Result<Vec<_>>>()?;
+            let Some((prog, rest)) = argv.split_first() else {
+                bail!("exec: empty command");
+            };
+            let out = proc::run(
+                std::process::Command::new(prog).args(rest),
+                None,
+                Duration::from_secs(10),
+            )?;
+            facts.exit = out.code;
+            let text = out.stdout_text();
+            if src.pick.is_empty() {
+                match last_line(&text, re.as_ref()) {
+                    Some(f) => facts.fields = f,
+                    None => facts.missing = true,
+                }
+            } else {
+                let v: Value = serde_json::from_str(text.trim()).unwrap_or(Value::Null);
+                facts.fields = picks(&v, &src.pick)?;
+                facts.missing = v.is_null();
+            }
+        }
+        "http" => {
+            let h = src.http.as_ref().unwrap();
+            let req = run::http_request(env, &mut ctx, tool, h, Duration::from_secs(10))?;
+            match proc::http(&req) {
+                Ok(resp) => {
+                    facts.status = Some(resp.status);
+                    let v: Value = serde_json::from_str(&resp.body).unwrap_or(Value::Null);
+                    facts.fields = picks(&v, &src.pick)?;
+                    if let Some(re) = &re {
+                        if let Some(c) = re.captures(&resp.body) {
+                            facts.fields.extend(captures(re, &c));
+                        }
+                    }
+                }
+                Err(_) => facts.missing = true,
+            }
+        }
+        other => bail!("unknown source {other}"),
+    }
+    if let Some(field) = &p.time {
+        facts.time = facts.fields.get(field).and_then(|t| parse_time(t));
+    }
+    Ok(facts)
+}
+
+fn picks(v: &Value, pick: &BTreeMap<String, String>) -> Result<BTreeMap<String, String>> {
+    let mut out = BTreeMap::new();
+    for (name, path) in pick {
+        let x = template::pick(v, path)?;
+        if !x.is_null() {
+            out.insert(name.clone(), template::text(&x));
+        }
+    }
+    Ok(out)
+}
+
+fn captures(re: &regex::Regex, c: &regex::Captures) -> BTreeMap<String, String> {
+    re.capture_names()
+        .flatten()
+        .filter_map(|n| c.name(n).map(|m| (n.to_string(), m.as_str().to_string())))
+        .collect()
+}
+
+/// The last line matching `re` (or the last non-empty line), with its named groups.
+fn last_line(text: &str, re: Option<&regex::Regex>) -> Option<BTreeMap<String, String>> {
+    for line in text.lines().rev() {
+        match re {
+            Some(re) => {
+                if let Some(c) = re.captures(line) {
+                    return Some(captures(re, &c));
+                }
+            }
+            None if !line.trim().is_empty() => return Some(BTreeMap::new()),
+            None => {}
+        }
+    }
+    None
+}
+
+/// The path, or with a `*` in its file name, the newest file that matches.
+fn newest(path: &Path) -> Option<PathBuf> {
+    let name = path.file_name()?.to_string_lossy().into_owned();
+    if !name.contains('*') {
+        return path.is_file().then(|| path.to_path_buf());
+    }
+    let (pre, post) = name.split_once('*')?;
+    let dir = path.parent()?;
+    std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .filter(|e| {
+            let n = e.file_name().to_string_lossy().into_owned();
+            n.len() >= pre.len() + post.len() && n.starts_with(pre) && n.ends_with(post)
+        })
+        .filter_map(|e| {
+            let m = e.metadata().ok()?;
+            m.is_file().then(|| (m.modified().ok(), e.path()))
+        })
+        .max_by_key(|(m, _)| *m)
+        .map(|(_, p)| p)
+}
+
+/// A time in a log: seconds or milliseconds since 1970, RFC 3339 (`Z` or an offset), or a local
+/// `YYYY-MM-DD HH:MM:SS` (`T` or space, `/` or `-`, fraction ignored).
+pub fn parse_time(s: &str) -> Option<i64> {
+    let s = s.trim();
+    if !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()) {
+        let n: i64 = s.parse().ok()?;
+        return Some(if s.len() >= 13 { n / 1000 } else { n });
+    }
+    let b = s.as_bytes();
+    if b.len() < 19 {
+        return None;
+    }
+    let num = |a: usize, z: usize| s.get(a..z)?.parse::<i64>().ok();
+    let (y, mo, d, h, mi, se) = (
+        num(0, 4)?,
+        num(5, 7)?,
+        num(8, 10)?,
+        num(11, 13)?,
+        num(14, 16)?,
+        num(17, 19)?,
+    );
+    if !matches!(b[4], b'-' | b'/') || b[7] != b[4] || !matches!(b[10], b'T' | b' ') {
+        return None;
+    }
+    let mut rest = &s[19..];
+    if let Some(r) = rest.strip_prefix(['.', ',']) {
+        rest = r.trim_start_matches(|c: char| c.is_ascii_digit());
+    }
+    let rest = rest.trim();
+    let offset = if rest.is_empty() {
+        None
+    } else if rest == "Z" || rest == "z" {
+        Some(0)
+    } else {
+        let sign = match rest.as_bytes()[0] {
+            b'+' => 1,
+            b'-' => -1,
+            _ => return None,
+        };
+        let digits: String = rest[1..].chars().filter(|c| c.is_ascii_digit()).collect();
+        if digits.len() != 4 {
+            return None;
+        }
+        let oh: i64 = digits[..2].parse().ok()?;
+        let om: i64 = digits[2..].parse().ok()?;
+        Some(sign * (oh * 3600 + om * 60))
+    };
+    match offset {
+        Some(off) => Some(poste_core::time::days_from_civil(y, mo, d) * 86_400 + h * 3600 + mi * 60 + se - off),
+        None => local(y, mo, d, h, mi, se),
+    }
+}
+
+fn local(y: i64, mo: i64, d: i64, h: i64, mi: i64, s: i64) -> Option<i64> {
+    // SAFETY: mktime reads and normalises a tm we own; the TZ comes from the environment.
+    unsafe {
+        let mut tm: libc::tm = std::mem::zeroed();
+        tm.tm_year = (y - 1900) as i32;
+        tm.tm_mon = (mo - 1) as i32;
+        tm.tm_mday = d as i32;
+        tm.tm_hour = h as i32;
+        tm.tm_min = mi as i32;
+        tm.tm_sec = s as i32;
+        tm.tm_isdst = -1;
+        let t = libc::mktime(&mut tm);
+        (t != -1).then_some(t)
+    }
+}
+
+/// `12 s`, `3 min`, `2 h`, `4 d`.
+pub fn age_text(age: u64) -> String {
+    match age {
+        0..=59 => format!("{age} s"),
+        60..=3599 => format!("{} min", age / 60),
+        3600..=86_399 => format!("{} h", age / 3600),
+        _ => format!("{} d", age / 86_400),
+    }
+}
+
+/// The tile's second line.
+pub fn detail(p: &Probe, r: &Reading) -> String {
+    let template = p
+        .tile
+        .as_ref()
+        .and_then(|t| t.detail.clone())
+        .unwrap_or_else(|| "{state} · {age}".into());
+    let empty = BTreeMap::new();
+    let mut ctx = Ctx::new(&empty, None);
+    for (k, v) in &r.facts.fields {
+        ctx.set_str(k, v);
+    }
+    ctx.set_str("state", &r.label);
+    ctx.set_str("age", &r.age.map(age_text).unwrap_or_default());
+    let text = ctx.expand(&template).unwrap_or_else(|_| r.label.clone());
+    let parts: Vec<&str> = text
+        .split(" · ")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    parts.join(" · ")
+}
+
+/// The JSON a probe gives (`poste tool probe --json`, MCP): never its fields, which come from
+/// logs and may hold anything.
+pub fn summary(tool: &Tool, p: &Probe, r: &Reading) -> Value {
+    json!({
+        "tool": tool.name,
+        "probe": p.name,
+        "state": r.state,
+        "label": r.label,
+        "ok": r.ok,
+        "level": r.level,
+        "age": r.age,
+    })
+}
+
+/// The last state the timer wrote: its label, and the event's age now.
+pub fn last(env: &Env, tool: &Tool, p: &Probe) -> Option<(String, Option<u64>)> {
+    let file = states_dir(env).join(format!("{}.{}.json", tool.name, p.name));
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()?;
+    let label = v.get("label")?.as_str()?.to_string();
+    let updated = v.get("updated").and_then(Value::as_i64).unwrap_or(0);
+    let age = v
+        .get("age")
+        .and_then(Value::as_u64)
+        .map(|a| a + (now() - updated).max(0) as u64);
+    Some((label, age))
+}
+
+pub fn tiles_dir(env: &Env) -> PathBuf {
+    env.state_dir().join("tiles")
+}
+
+fn states_dir(env: &Env) -> PathBuf {
+    env.state_dir().join("tool/probes")
+}
+
+fn write_atomic(path: &Path, text: &str) -> Result<()> {
+    if let Some(d) = path.parent() {
+        std::fs::create_dir_all(d)?;
+    }
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}
+
+/// Runs the probes with `watch` that are due (all of them with `force`), writes their state and
+/// tile, notifies changes, and removes the tiles of probes that are gone. Errors are per probe.
+pub fn watch(env: &Env, tools: &[Tool], force: bool) -> Vec<String> {
+    let mut errors = Vec::new();
+    let mut tiles: Vec<String> = Vec::new();
+    let t_now = now();
+    for tool in tools {
+        for p in &tool.probe {
+            let Some(every) = p.watch.as_deref() else {
+                continue;
+            };
+            let every = spec::duration(every).unwrap_or(60);
+            let id = format!("tool.{}.{}", tool.name, p.name);
+            if p.tile.is_some() {
+                tiles.push(id.clone());
+            }
+            let state_file = states_dir(env).join(format!("{}.{}.json", tool.name, p.name));
+            let prev: Option<Value> = std::fs::read_to_string(&state_file)
+                .ok()
+                .and_then(|t| serde_json::from_str(&t).ok());
+            let updated = prev
+                .as_ref()
+                .and_then(|v| v.get("updated"))
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
+            // A little slack so a 30 s timer runs a 30 s probe each time.
+            if !force && t_now - updated + 3 < every as i64 {
+                continue;
+            }
+            let reading = match read(env, tool, p) {
+                Ok(r) => r,
+                Err(e) => {
+                    errors.push(format!("{e:#}"));
+                    let mut r = classify(p, Facts::default(), t_now);
+                    r.state = "error".into();
+                    r.label = "Error".into();
+                    r.ok = false;
+                    r.level = "error";
+                    r.age = None;
+                    r
+                }
+            };
+            let prev_state = prev
+                .as_ref()
+                .and_then(|v| v.get("state"))
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            let since = match (&prev_state, prev.as_ref().and_then(|v| v.get("since"))) {
+                (Some(s), Some(t)) if *s == reading.state => t.as_i64().unwrap_or(t_now),
+                _ => t_now,
+            };
+            if prev_state.as_deref().is_some_and(|s| s != reading.state)
+                && p.notify_on.contains(&reading.state)
+            {
+                let title = p
+                    .tile
+                    .as_ref()
+                    .map(|t| t.label.clone())
+                    .unwrap_or_else(|| format!("{} {}", tool.name, p.name));
+                proc::notify(&title, &reading.label);
+            }
+            let state = json!({
+                "state": reading.state,
+                "label": reading.label,
+                "ok": reading.ok,
+                "since": since,
+                "updated": t_now,
+                "age": reading.age,
+            });
+            if let Err(e) = write_atomic(&state_file, &state.to_string()) {
+                errors.push(format!("{}: {e:#}", state_file.display()));
+            }
+            if let Some(tile) = &p.tile {
+                let lit = match &tile.lit {
+                    Some(l) => l.contains(&reading.state),
+                    None => reading.ok,
+                };
+                let doc = json!({
+                    "id": id,
+                    "label": tile.label,
+                    "glyph": tile.glyph,
+                    "detail": detail(p, &reading),
+                    "lit": lit,
+                    "level": reading.level,
+                    "updated": t_now,
+                    "staleAfter": (every * 3).max(90),
+                    "action": { "type": "launcher", "extension": "tool" },
+                });
+                let file = tiles_dir(env).join(format!("{id}.json"));
+                if let Err(e) = write_atomic(&file, &doc.to_string()) {
+                    errors.push(format!("{}: {e:#}", file.display()));
+                }
+            }
+        }
+    }
+    // Tiles of this module whose probe is gone.
+    if let Ok(rd) = std::fs::read_dir(tiles_dir(env)) {
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if let Some(id) = name.strip_prefix("tool.").and_then(|n| n.strip_suffix(".json")) {
+                if !tiles.contains(&format!("tool.{id}")) {
+                    let _ = std::fs::remove_file(e.path());
+                }
+            }
+        }
+    }
+    errors
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn probe(text: &str) -> Probe {
+        toml::from_str(text).unwrap()
+    }
+
+    #[test]
+    fn times() {
+        assert_eq!(parse_time("1700000000"), Some(1_700_000_000));
+        assert_eq!(parse_time("1700000000123"), Some(1_700_000_000));
+        assert_eq!(parse_time("2023-11-14T22:13:20Z"), Some(1_700_000_000));
+        assert_eq!(parse_time("2023-11-14T23:13:20.5+01:00"), Some(1_700_000_000));
+        assert_eq!(parse_time("2023-11-14 21:13:20-0100"), Some(1_700_000_000));
+        assert!(parse_time("2023-11-14 22:13:20").is_some());
+        assert_eq!(parse_time("yesterday"), None);
+        assert_eq!(parse_time("2023-11-14X22:13:20"), None);
+    }
+
+    #[test]
+    fn first_matching_rule_gives_the_state() {
+        let p = probe(
+            r#"
+name = "link"
+source = { log = "/x" }
+ok = ["up"]
+warn = ["stale"]
+labels = { up = "Connected" }
+states = [
+  { name = "down", when = { event = "disconnected" } },
+  { name = "stale", when = { age_over = "10m" } },
+  { name = "up", when = { event = ["connected", "resumed"] } },
+  { name = "busy", when = { load = { over = 2.0 } } },
+  { name = "none", when = { missing = true } },
+]
+"#,
+        );
+        let at = |event: &str, age: i64| Facts {
+            fields: [("event".to_string(), event.to_string())].into(),
+            time: Some(1000 - age),
+            ..Facts::default()
+        };
+        let r = classify(&p, at("connected", 5), 1000);
+        assert_eq!((r.state.as_str(), r.label.as_str(), r.ok, r.level), ("up", "Connected", true, "ok"));
+        assert_eq!(r.age, Some(5));
+        assert_eq!(classify(&p, at("resumed", 5), 1000).state, "up");
+        assert_eq!(classify(&p, at("connected", 900), 1000).state, "stale");
+        assert_eq!(classify(&p, at("connected", 900), 1000).level, "warn");
+        assert_eq!(classify(&p, at("disconnected", 900), 1000).state, "down");
+        assert_eq!(classify(&p, at("other", 5), 1000).state, "unknown");
+        assert_eq!(classify(&p, at("other", 5), 1000).level, "error");
+        let busy = Facts {
+            fields: [("load".to_string(), "3.5".to_string())].into(),
+            ..Facts::default()
+        };
+        assert_eq!(classify(&p, busy, 1000).state, "busy");
+        let none = Facts {
+            missing: true,
+            ..Facts::default()
+        };
+        assert_eq!(classify(&p, none, 1000).state, "none");
+    }
+
+    #[test]
+    fn last_matching_line_of_a_log() {
+        let re = regex::Regex::new(r"^(?P<time>\S+) state=(?P<event>\w+)").unwrap();
+        let text = "2023-11-14T22:00:00Z state=up\nnoise\n2023-11-14T22:10:00Z state=down\nmore noise\n";
+        let f = last_line(text, Some(&re)).unwrap();
+        assert_eq!(f["event"], "down");
+        assert_eq!(f["time"], "2023-11-14T22:10:00Z");
+        assert!(last_line("nothing", Some(&re)).is_none());
+        assert!(last_line("\n\n", None).is_none());
+    }
+
+    #[test]
+    fn details() {
+        let p = probe(r#"name = "x"
+source = { log = "/x" }
+states = []
+tile = { label = "X" }"#);
+        let mut r = classify(&p, Facts::default(), 0);
+        r.label = "Up".into();
+        r.age = Some(180);
+        assert_eq!(detail(&p, &r), "Up · 3 min");
+        r.age = None;
+        assert_eq!(detail(&p, &r), "Up");
+        assert_eq!(age_text(7200), "2 h");
+        assert_eq!(age_text(200_000), "2 d");
+    }
+
+    #[test]
+    fn newest_file_of_a_pattern() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("app-1.log"), "a").unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        std::fs::write(d.path().join("app-2.log"), "b").unwrap();
+        std::fs::write(d.path().join("other.txt"), "c").unwrap();
+        assert_eq!(
+            newest(&d.path().join("app-*.log")).unwrap(),
+            d.path().join("app-2.log")
+        );
+        assert!(newest(&d.path().join("none-*.log")).is_none());
+        assert!(newest(&d.path().join("missing.log")).is_none());
+    }
+}

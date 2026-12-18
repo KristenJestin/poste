@@ -147,9 +147,17 @@ impl Config {
         self.skip.iter().any(|d| d == id)
     }
 
-    /// Declared module folders, `~` expanded.
+    /// Module folders: those declared (`~` expanded), then `<data>/modules` of the data
+    /// repository, so that moving the data repository breaks nothing.
     pub fn module_dirs(&self, env: &Env) -> Vec<PathBuf> {
-        self.modules.iter().map(|m| env.expand(m)).collect()
+        let mut dirs: Vec<PathBuf> = self.modules.iter().map(|m| env.expand(m)).collect();
+        if let Some(data) = self.data_path(env) {
+            let own = data.join("modules");
+            if !dirs.contains(&own) {
+                dirs.push(own);
+            }
+        }
+        dirs
     }
 }
 
@@ -168,6 +176,14 @@ mod tests {
             c.module_dirs(&e),
             vec![PathBuf::from("/h/a"), PathBuf::from("/b")]
         );
+        // The data repository's own modules folder comes last, once.
+        let d = Config::parse("data = \"~/d\"\nmodules = [\"~/a\", \"~/d/modules\"]\n").unwrap();
+        assert_eq!(
+            d.module_dirs(&e),
+            vec![PathBuf::from("/h/a"), PathBuf::from("/h/d/modules")]
+        );
+        let d = Config::parse("data = \"~/d\"\n").unwrap();
+        assert_eq!(d.module_dirs(&e), vec![PathBuf::from("/h/d/modules")]);
     }
 
     #[test]
