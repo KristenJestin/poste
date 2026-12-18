@@ -13,14 +13,22 @@ MouseArea {
   hoverEnabled: true
   acceptedButtons: Qt.NoButton
   z: 10
+  // The pointer's last position in the window, which covers the whole screen: it stays the same
+  // while the island grows, moves or resizes the list under a still pointer, which changes the
+  // position in this area.
   property real lastX: -1
   property real lastY: -1
-  onEntered: { lastX = mouseX; lastY = mouseY }
+  function remember(x, y) {
+    var p = area.mapToItem(null, x, y)
+    var same = lastX >= 0 && Math.abs(p.x - lastX) < 1 && Math.abs(p.y - lastY) < 1
+    lastX = p.x
+    lastY = p.y
+    return same
+  }
+  onEntered: remember(mouseX, mouseY)
   onExited: { lastX = -1; lastY = -1 }
   onPositionChanged: function(mouse) {
-    var didMove = lastX >= 0 && (mouse.x !== lastX || mouse.y !== lastY)
-    lastX = mouse.x
-    lastY = mouse.y
-    if (didMove) area.moved(mouse.x, mouse.y)
+    var first = lastX < 0
+    if (!remember(mouse.x, mouse.y) && !first) area.moved(mouse.x, mouse.y)
   }
 }
