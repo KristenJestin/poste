@@ -1,7 +1,8 @@
 # Tiles format
 
-The island's control center shows, after its own tiles (network, Bluetooth, sound…), tiles that
-programs put there, without knowing them. A program writes one JSON file per tile; the island
+The island's control center shows, in the grid of its connections (network, Bluetooth, VPN,
+Tailscale, four per row) and after them, tiles that programs put there, without knowing them. A
+click whose action leaves the island (`app`, `command`, `url`) closes the control center first. A program writes one JSON file per tile; the island
 watches the folder and redraws. This document is the contract. The reference implementation is
 `components/StateTiles.qml` of the island, and `poste tool watch` writes the tiles of the probes
 (docs/tool-format.md).

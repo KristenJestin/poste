@@ -8,7 +8,7 @@ import Quickshell.Io
 // (inotifywait, with a short delay); a tile not updated for `staleAfter` seconds shows "Stale".
 //
 // Exposed: tiles [{ id, label, glyph, detail, lit, level, updated, staleAfter, action }], sorted
-// by id; stale(tile); activate(tile, screenName).
+// by id; stale(tile); leavesIsland(tile); activate(tile, screenName).
 Item {
   id: st
   required property var host
@@ -23,6 +23,12 @@ Item {
   function stale(t) {
     var after = Number(t.staleAfter) || 300
     return !t.updated || st.now - Number(t.updated) > after
+  }
+
+  // Whether a click opens something outside the island (the launcher stays inside).
+  function leavesIsland(t) {
+    var a = t && t.action
+    return !!a && (a.type === "app" || a.type === "command" || a.type === "url")
   }
 
   // What a click does: the launcher's action types that make sense here.

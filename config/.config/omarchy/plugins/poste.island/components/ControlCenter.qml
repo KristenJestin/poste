@@ -22,7 +22,8 @@ Item {
 
   readonly property var locale: Qt.locale("en_GB")
   // Tiles sit on a grid of 3 columns, whatever is shown.
-  readonly property real tileWidth: Math.floor((width - 8 * 2) / 3)
+  // The width of a tile in a grid of `columns` (8 between tiles).
+  function tileWidth(columns) { return Math.floor((width - 8 * (columns - 1)) / columns) }
   property int monthOffset: 0
   // The calendar: today and its week; a click on the date unfolds the month.
   property bool monthOpen: false
@@ -164,8 +165,9 @@ Item {
     property string detail: ""
     property bool lit: false
     property bool tailscaleMark: false   // Tailscale's own mark instead of a glyph
+    property int columns: 3              // tiles per row of its grid
     signal activated()
-    width: cc.tileWidth
+    width: cc.tileWidth(columns)
     height: 68
     Rectangle {
       anchors.fill: parent
@@ -410,28 +412,34 @@ Item {
     Rectangle { width: parent.width; height: 1; color: cc.host.withAlpha(cc.host.colorText, 0.08) }
 
     // ---------------------------------------------------------------- tiles
-    // One flow, three per row: connections first (a click opens their module inside the
-    // island), the tiles of programs, then the settings (Sound opens its module, the other
-    // two switch in place).
+    // Two grids: the connections, four per row (a click opens their module inside the island),
+    // with the tiles of programs after them; then the settings, three per row (Sound opens its
+    // module, the other two switch in place).
     Flow {
+      id: connections
+      readonly property int columns: 4
       width: parent.width
       spacing: 8
       Tile {
+        columns: connections.columns
         // The Wi-Fi module's 'Advanced settings…' still opens Omarchy's panel.
         glyph: cc.netGlyph; label: "Network"; detail: cc.netDetail; lit: cc.netOn
         onActivated: cc.moduleRequested("wifi")
       }
       Tile {
+        columns: connections.columns
         glyph: cc.btOn ? "󰂯" : "󰂲"; label: "Bluetooth"; detail: cc.btDetail; lit: cc.btOn
         onActivated: cc.moduleRequested("bluetooth")
       }
       Tile {
+        columns: connections.columns
         visible: cc.host.vpnAvailable || cc.host.vpnConnected
         glyph: cc.host.vpnConnected ? "󰌾" : "󰦝"; label: "VPN"
         detail: cc.host.vpnConnected ? "Connected" : "Off"; lit: cc.host.vpnConnected
         onActivated: cc.moduleRequested("vpn")
       }
       Tile {
+        columns: connections.columns
         visible: cc.host.tsAvailable
         tailscaleMark: true; label: "Tailscale"
         detail: cc.host.tsConnected ? "Connected" : "Off"; lit: cc.host.tsConnected
@@ -442,16 +450,25 @@ Item {
       Repeater {
         model: cc.host.stateTiles ? cc.host.stateTiles.tiles : []
         delegate: Tile {
+          columns: connections.columns
           required property var modelData
           readonly property bool stale: cc.host.stateTiles.stale(modelData)
           glyph: String(modelData.glyph || "󰋽")
           label: String(modelData.label)
           detail: stale ? "Stale" : String(modelData.detail || "")
           lit: !stale && modelData.lit === true
-          onActivated: cc.host.stateTiles.activate(modelData, cc.screenName)
+          onActivated: {
+            // An action that leaves the island (an application, a command, a page) closes the
+            // control center first, so what it opens is not behind it.
+            if (cc.host.stateTiles.leavesIsland(modelData)) cc.closeRequested()
+            cc.host.stateTiles.activate(modelData, cc.screenName)
+          }
         }
       }
-
+    }
+    Flow {
+      width: parent.width
+      spacing: 8
       Tile {
         glyph: cc.soundMuted ? "󰝟" : "󰕾"; label: "Sound"; detail: cc.soundDetail; lit: !!cc.sink && !!cc.sink.audio && !cc.soundMuted
         onActivated: cc.moduleRequested("audio")
