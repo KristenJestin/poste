@@ -67,6 +67,7 @@ fn load() -> Result<(Env, Vec<Tool>, Vec<spec::Broken>)> {
             broken.push(spec::Broken {
                 file: t.dir.join("tool.toml"),
                 error: format!("{} (poste tool check)", errs.join("; ")),
+                shadowed: false,
             });
         }
     }
@@ -408,10 +409,11 @@ fn command(mut args: Vec<String>) -> Result<i32> {
     };
     let name = args.first().context("poste tool <tool> <command>")?;
     if let Some(b) = broken.iter().find(|b| {
-        b.file
-            .parent()
-            .and_then(|d| d.file_name())
-            .is_some_and(|d| d == name.as_str())
+        !b.shadowed
+            && b.file
+                .parent()
+                .and_then(|d| d.file_name())
+                .is_some_and(|d| d == name.as_str())
     }) {
         bail!("{name} is not usable: {}", b.error);
     }

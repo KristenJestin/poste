@@ -15,7 +15,8 @@ the format is a change to this file.
 - `~/.config/poste/tools/<name>.toml`: the values of this machine (`[vars]` only), never in a
   repository: hosts, addresses, paths.
 - The secrets are in the keyring (Secret Service), stored by `poste tool login <name>`.
-- `POSTE_TOOL_PATH` (folders separated by `:`) adds folders, for trying a tool out.
+- `POSTE_TOOL_PATH` (folders separated by `:`) adds folders, for trying a tool out. A tool
+  there with the name of one of `<data>` is hidden by it: `poste tool check` says so.
 
 `poste tool check` checks every file. A file that cannot be read, or that breaks a rule of
 `check` (an agent command without `output`, a free value sent to a remote shell…), is reported,
@@ -210,7 +211,7 @@ Sources (one kind each):
 
 | Source | Facts |
 | --- | --- |
-| `log` | a file: its last line matching `match`, whose named groups become fields. With `*` in the file name, the newest file that matches, then the older ones (a rotated log, up to 5, compressed ones left out) until a line matches. No match: `missing` |
+| `log` | a file: its last line matching `match`, whose named groups become fields. The file is read back from its end to its start (64 MiB at most), so a line written once, long ago, is found. With `*` in the file name, the newest file that matches, then the older ones (a rotated log, up to 5, compressed ones left out) until a line matches. No match: `missing` |
 | `file` | a whole file (its last 1 MiB): the last match of `match` |
 | `journal` | a unit's journal (`user = true` for a user unit), like `log` |
 | `exec` | a program: `exit`, and its output like `log`, or `pick` on its JSON |
@@ -222,8 +223,9 @@ Conditions (`when`), all of which must hold:
 | --- | --- |
 | `age_over`, `age_under` | the event is older / younger than a duration |
 | `missing` | `true`: nothing was found; `false`: something was |
-| `exit`, `status` | the exit code / HTTP status is this number |
-| any field | a string: equal; a list: one of them; `{ matches, over, under }`: a regular expression, numeric bounds |
+| `exit` | the exit code of an `exec` source is this number |
+| `status` | the HTTP status of an `http` source is this number |
+| any field (`exit` and `status` too, on other sources) | a string: equal; a list: one of them; `{ matches, over, under }`: a regular expression, numeric bounds |
 
 With `sources`, every condition names its source: `client.state`, `link.age_under`,
 `link.missing`. A state can then cross two lines written at different times: a client that says

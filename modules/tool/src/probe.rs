@@ -66,7 +66,12 @@ pub fn classify(p: &Probe, facts: BTreeMap<String, Facts>, now: i64) -> Reading 
     let age_of = |f: &Facts| f.time.map(|t| (now - t).max(0) as u64);
     // With several sources, a condition names its source (`link.age_under`).
     let cond = |k: &str, c: &Cond| match p.split_key(k) {
-        Some((s, key)) => facts.get(s).is_some_and(|f| holds(key, c, f, age_of(f))),
+        Some((s, key)) => {
+            let kind = p.source_named(s).and_then(|x| x.kind().ok()).unwrap_or("");
+            facts
+                .get(s)
+                .is_some_and(|f| holds(kind, key, c, f, age_of(f)))
+        }
         None => false,
     };
     let age = match &p.source {
@@ -97,8 +102,9 @@ pub fn classify(p: &Probe, facts: BTreeMap<String, Facts>, now: i64) -> Reading 
     }
 }
 
-fn holds(key: &str, c: &Cond, f: &Facts, age: Option<u64>) -> bool {
-    match key {
+fn holds(kind: &str, key: &str, c: &Cond, f: &Facts, age: Option<u64>) -> bool {
+    let fact = if spec::is_fact(kind, key) { key } else { "" };
+    match fact {
         "age_over" | "age_under" => {
             let (Cond::Str(d), Some(age)) = (c, age) else {
                 return false;
@@ -115,8 +121,8 @@ fn holds(key: &str, c: &Cond, f: &Facts, age: Option<u64>) -> bool {
         "missing" => matches!(c, Cond::Bool(b) if *b == f.missing),
         "exit" => matches!((c, f.exit), (Cond::Int(i), Some(e)) if *i == i64::from(e)),
         "status" => matches!((c, f.status), (Cond::Int(i), Some(s)) if *i == i64::from(s)),
-        field => {
-            let Some(v) = f.fields.get(field) else {
+        _ => {
+            let Some(v) = f.fields.get(key) else {
                 return false;
             };
             match c {
@@ -179,13 +185,20 @@ fn gather(env: &Env, tool: &Tool, src: &spec::Source, time: Option<&String>) -> 
             };
             let mut mtime = mtime_of(first);
             let found = if src.log.is_some() {
-                // A rotated log: the last matching line may be in an older file.
+                // Each file read back to its start before the older one: a line written once
+                // (a state that only changes now and then) is found under megabytes of others.
                 let mut hit = None;
+                let mut budget = MAX_SCAN;
                 for f in files.iter().take(MAX_ROTATED) {
-                    if let Some(fields) = last_line(&run::read_tail(f, 1 << 20)?, re.as_ref()) {
-                        mtime = mtime_of(f);
-                        hit = Some(fields);
-                        break;
+                    match last_match_back(f, re.as_ref(), &mut budget)? {
+                        Back::Found(fields) => {
+                            mtime = mtime_of(f);
+                            hit = Some(fields);
+                            break;
+                        }
+                        Back::None => {}
+                        // An older file would only give an older line than the unread part.
+                        Back::OutOfBudget => break,
                     }
                 }
                 hit
@@ -338,6 +351,70 @@ fn last_line(text: &str, re: Option<&regex::Regex>) -> Option<BTreeMap<String, S
 
 /// How many files of a rotated log are read, newest first, to find a matching line.
 const MAX_ROTATED: usize = 5;
+
+/// How many bytes of a log, all files together, are read back to find a matching line.
+const MAX_SCAN: u64 = 64 << 20;
+
+/// The size of the blocks a log is read back in.
+const BLOCK: u64 = 1 << 20;
+
+enum Back {
+    Found(BTreeMap<String, String>),
+    /// The whole file was read: no line matches.
+    None,
+    /// The budget ran out before the file's start.
+    OutOfBudget,
+}
+
+/// The last line of a file matching `re` (or the last non-empty line), read from the end in
+/// blocks, taking what it reads from `budget`.
+fn last_match_back(path: &Path, re: Option<&regex::Regex>, budget: &mut u64) -> Result<Back> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(path).with_context(|| format!("reading {}", path.display()))?;
+    let mut pos = f.metadata()?.len();
+    // The start of a line cut by a block's edge, kept for the next (earlier) block.
+    let mut carry: Vec<u8> = Vec::new();
+    loop {
+        if pos == 0 {
+            // The file's first line, whole.
+            let text = String::from_utf8_lossy(&carry);
+            return Ok(match last_line(&text, re) {
+                Some(fields) => Back::Found(fields),
+                None => Back::None,
+            });
+        }
+        if *budget == 0 {
+            return Ok(Back::OutOfBudget);
+        }
+        let n = BLOCK.min(pos).min(*budget);
+        *budget -= n;
+        pos -= n;
+        f.seek(SeekFrom::Start(pos))?;
+        let mut buf = vec![0; n as usize];
+        f.read_exact(&mut buf)?;
+        buf.extend_from_slice(&carry);
+        // Before the first newline: a line whose start is in the earlier block.
+        let cut = if pos == 0 {
+            0
+        } else {
+            match buf.iter().position(|&b| b == b'\n') {
+                Some(i) => i + 1,
+                None => {
+                    carry = buf;
+                    continue;
+                }
+            }
+        };
+        if let Some(fields) = last_line(&String::from_utf8_lossy(&buf[cut..]), re) {
+            return Ok(Back::Found(fields));
+        }
+        if pos == 0 {
+            return Ok(Back::None);
+        }
+        buf.truncate(cut);
+        carry = buf;
+    }
+}
 
 /// The path, or with a `*` in its file name, the files that match, newest first (compressed
 /// ones left out: they cannot be read as text).
@@ -811,5 +888,75 @@ states = [
             classify(&p, both(f("other", 5), f("", 5)), 1000).state,
             "unknown"
         );
+    }
+
+    #[test]
+    fn a_log_is_read_back_to_its_start() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("app.log");
+        let re = regex::Regex::new(r"state=(?P<state>\w+)").unwrap();
+        // The one state line, then three blocks of noise; a long line across block edges.
+        let mut text = String::from("state=connected\n");
+        text.push_str(&"x".repeat(BLOCK as usize + 10));
+        text.push('\n');
+        for i in 0..40_000 {
+            text.push_str(&format!("noise line {i} with a few words in it\n"));
+        }
+        std::fs::write(&f, &text).unwrap();
+        assert!(text.len() as u64 > 2 * BLOCK);
+        let mut budget = MAX_SCAN;
+        match last_match_back(&f, Some(&re), &mut budget).unwrap() {
+            Back::Found(fields) => assert_eq!(fields["state"], "connected"),
+            _ => panic!("not found"),
+        }
+        // A line cut by a block's edge is read whole.
+        let cut = d.path().join("cut.log");
+        let mut text = "a".repeat(BLOCK as usize - 3);
+        text.push_str("\nhead state=up tail\n");
+        text.push_str(&"b".repeat(BLOCK as usize - 5));
+        text.push('\n');
+        std::fs::write(&cut, &text).unwrap();
+        let re2 = regex::Regex::new(r"^head state=(?P<state>\w+) tail$").unwrap();
+        let mut budget = MAX_SCAN;
+        assert!(matches!(
+            last_match_back(&cut, Some(&re2), &mut budget).unwrap(),
+            Back::Found(f) if f["state"] == "up"
+        ));
+        // No match: the whole file was read; a budget too small: said so.
+        let none = regex::Regex::new("never").unwrap();
+        let mut budget = MAX_SCAN;
+        assert!(matches!(
+            last_match_back(&f, Some(&none), &mut budget).unwrap(),
+            Back::None
+        ));
+        let mut budget = BLOCK;
+        assert!(matches!(
+            last_match_back(&f, Some(&re), &mut budget).unwrap(),
+            Back::OutOfBudget
+        ));
+        let empty = d.path().join("empty.log");
+        std::fs::write(&empty, "").unwrap();
+        let mut budget = MAX_SCAN;
+        assert!(matches!(
+            last_match_back(&empty, None, &mut budget).unwrap(),
+            Back::None
+        ));
+    }
+
+    #[test]
+    fn exit_and_status_are_fields_of_a_log() {
+        let p = probe(
+            r#"
+name = "api"
+source = { log = "/x" }
+states = [{ name = "down", when = { status = 503 } }]
+"#,
+        );
+        let f = Facts {
+            fields: [("status".to_string(), "503".to_string())].into(),
+            ..Facts::default()
+        };
+        let r = classify(&p, BTreeMap::from([(String::new(), f)]), 0);
+        assert_eq!(r.state, "down");
     }
 }

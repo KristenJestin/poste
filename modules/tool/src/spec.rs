@@ -390,6 +390,14 @@ impl Probe {
         self.sources.contains_key(s).then_some((s, k))
     }
 
+    /// A source by the name conditions give it (`""` for a single `source`).
+    pub fn source_named(&self, name: &str) -> Option<&Source> {
+        match &self.source {
+            Some(s) => name.is_empty().then_some(s),
+            None => self.sources.get(name),
+        }
+    }
+
     pub fn label<'a>(&'a self, state: &'a str) -> &'a str {
         self.labels.get(state).map(String::as_str).unwrap_or(state)
     }
@@ -401,7 +409,7 @@ pub struct Source {
     /// Field holding the event's time (with `sources`).
     #[serde(default)]
     pub time: Option<String>,
-    /// A log file: its last line matching `match`. With `*` in the file name, the newest file
+    /// A log file: its last line matching `match`, read back to its start. With `*` in the file name, the newest file
     /// that matches, then the older ones (rotated logs) while no line matches.
     #[serde(default)]
     pub log: Option<String>,
@@ -545,6 +553,15 @@ pub fn local_file(env: &Env, name: &str) -> PathBuf {
 }
 
 /// Folders holding tools: `<data>/tools`, then `POSTE_TOOL_PATH` (folders separated by `:`).
+/// Whether a condition key is a fact of the source rather than one of its fields: `exit` of an
+/// `exec`, `status` of an `http`, `age_over`/`age_under`/`missing` of any. Elsewhere `exit` and
+/// `status` are ordinary fields (a log line's `(?P<status>…)`).
+pub fn is_fact(kind: &str, key: &str) -> bool {
+    matches!(key, "age_over" | "age_under" | "missing")
+        || (key == "exit" && kind == "exec")
+        || (key == "status" && kind == "http")
+}
+
 pub fn tool_dirs(env: &Env, cfg: &Config) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     if let Some(data) = cfg.data_path(env) {
@@ -561,6 +578,8 @@ pub fn tool_dirs(env: &Env, cfg: &Config) -> Vec<PathBuf> {
 pub struct Broken {
     pub file: PathBuf,
     pub error: String,
+    /// A valid tool hidden by an earlier one of the same name: the earlier one stays usable.
+    pub shadowed: bool,
 }
 
 /// Every tool of the machine (`<dir>/<name>/tool.toml`); the first one of a name wins.
@@ -583,11 +602,22 @@ pub fn discover(env: &Env, cfg: &Config) -> (Vec<Tool>, Vec<Broken>) {
                 .and_then(|t| Tool::parse(&t, &sub))
                 .and_then(|mut t| t.apply_local(env).map(|_| t));
             match loaded {
-                Ok(t) if tools.iter().any(|o| o.name == t.name) => {}
-                Ok(t) => tools.push(t),
+                Ok(t) => match tools.iter().find(|o| o.name == t.name) {
+                    Some(o) => broken.push(Broken {
+                        error: format!(
+                            "hidden by the tool {} of {}",
+                            t.name,
+                            env.display(&o.dir.join("tool.toml"))
+                        ),
+                        file,
+                        shadowed: true,
+                    }),
+                    None => tools.push(t),
+                },
                 Err(e) => broken.push(Broken {
                     file,
                     error: format!("{e:#}"),
+                    shadowed: false,
                 }),
             }
         }

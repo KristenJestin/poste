@@ -735,3 +735,35 @@ states = [
         "{out}"
     );
 }
+
+#[test]
+fn a_tool_hidden_by_one_of_the_same_name() {
+    let fx = fx();
+    fx.tool("demo", "description = \"data\"\n");
+    let extra = fx.home.join("extra");
+    write(&extra.join("demo/tool.toml"), "description = \"extra\"\n");
+    let o = fx
+        .cmd(&["check"])
+        .env("POSTE_TOOL_PATH", &extra)
+        .output()
+        .unwrap();
+    let out = String::from_utf8_lossy(&o.stdout);
+    assert_eq!(o.status.code(), Some(1), "{out}");
+    assert!(
+        out.contains("extra/demo/tool.toml: hidden by the tool demo of"),
+        "{out}"
+    );
+    // The tool that wins stays usable.
+    let o = fx
+        .cmd(&["demo"])
+        .env("POSTE_TOOL_PATH", &extra)
+        .output()
+        .unwrap();
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(String::from_utf8_lossy(&o.stdout).contains("data"));
+}

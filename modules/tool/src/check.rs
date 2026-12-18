@@ -301,7 +301,7 @@ pub fn check(tool: &Tool, all: &[Tool]) -> Vec<String> {
         }
         for r in &p.states {
             for (k, c) in &r.when {
-                let Some((_, key)) = p.split_key(k) else {
+                let Some((src, key)) = p.split_key(k) else {
                     e(format!(
                         "{at}: state {}: {k}: name its source (<source>.{k}), one of {}",
                         r.name,
@@ -309,7 +309,12 @@ pub fn check(tool: &Tool, all: &[Tool]) -> Vec<String> {
                     ));
                     continue;
                 };
-                let bad = match (key, c) {
+                let kind = p
+                    .source_named(src)
+                    .and_then(|x| x.kind().ok())
+                    .unwrap_or("");
+                let fact = if spec::is_fact(kind, key) { key } else { "" };
+                let bad = match (fact, c) {
                     ("age_over" | "age_under", Cond::Str(d)) => {
                         spec::duration(d).err().map(|x| x.to_string())
                     }
@@ -601,7 +606,7 @@ http = { url = "https://example.com", auth = "none" }
 env = { A = "b" }
 [[probe]]
 name = "p"
-source = { log = "/x", match = "(" }
+source = { exec = ["true"], match = "(" }
 ok = ["nope"]
 tile = { label = "P" }
 states = [{ name = "s", when = { age_over = "soon", exit = "zero" } }]
