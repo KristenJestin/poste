@@ -32,6 +32,8 @@ Item {
     if (a.type === "launcher" && a.extension) st.host.openLauncherExtOn(screenName, String(a.extension))
     else if (a.type === "command" && a.command) Quickshell.execDetached(["setsid", "-f", "bash", "-c", String(a.command)])
     else if (a.type === "url" && a.url) Qt.openUrlExternally(String(a.url))
+    // An application by its .desktop entry, without a shell (the name checked like the writer does).
+    else if (a.type === "app" && /^[A-Za-z0-9._][A-Za-z0-9._-]*$/.test(String(a.desktop || ""))) Quickshell.execDetached(["gtk-launch", String(a.desktop)])
   }
 
   // Files are separated by an ASCII record separator, so a file may hold a JSON on several lines.

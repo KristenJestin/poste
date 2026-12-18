@@ -292,6 +292,13 @@ pub fn check(tool: &Tool, all: &[Tool]) -> Vec<String> {
                 e(format!("{at}: state {s} is not declared"));
             }
         }
+        if let Some(d) = p.tile.as_ref().and_then(|t| t.open.as_ref()) {
+            if !spec::valid_desktop(d) {
+                e(format!(
+                    "{at}: tile: open: {d} is not a .desktop entry name (letters, digits, . _ -)"
+                ));
+            }
+        }
         if let Some(lit) = p.tile.as_ref().and_then(|t| t.lit.as_ref()) {
             for s in lit {
                 if !names.contains(s) {
@@ -608,7 +615,7 @@ env = { A = "b" }
 name = "p"
 source = { exec = ["true"], match = "(" }
 ok = ["nope"]
-tile = { label = "P" }
+tile = { label = "P", open = "../bin/x" }
 states = [{ name = "s", when = { age_over = "soon", exit = "zero" } }]
 "#,
         );
@@ -626,6 +633,7 @@ states = [{ name = "s", when = { age_over = "soon", exit = "zero" } }]
             "a tile needs watch",
             "age_over",
             "exit: a number",
+            "open: ../bin/x is not a .desktop entry name",
         ] {
             assert!(all.contains(needle), "missing {needle:?} in:\n{all}");
         }

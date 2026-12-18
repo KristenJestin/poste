@@ -47,5 +47,6 @@ removes its tiles when they are gone; `poste tool` owns the files whose name sta
 | `launcher` | `extension` | opens the launcher in that extension |
 | `command` | `command` | runs `bash -c <command>`, detached |
 | `url` | `url` | opens the address |
+| `app` | `desktop` | starts the application of that `.desktop` entry (`gtk-launch`, no shell); the name is letters, digits, `.`, `_`, `-` (not first) |
 
 A file that is not a JSON object is ignored, the others still show.

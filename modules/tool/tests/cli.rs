@@ -767,3 +767,27 @@ fn a_tool_hidden_by_one_of_the_same_name() {
     );
     assert!(String::from_utf8_lossy(&o.stdout).contains("data"));
 }
+
+#[test]
+fn a_tile_that_opens_an_application() {
+    let fx = fx();
+    fx.tool(
+        "app",
+        r#"
+[[probe]]
+name = "p"
+source = { exec = ["true"] }
+watch = "30s"
+tile = { label = "App", open = "example-app.desktop-name" }
+states = [{ name = "ok", when = { exit = 0 } }]
+"#,
+    );
+    assert_eq!(fx.run(&["check"]).0, 0, "{}", fx.run(&["check"]).1);
+    assert_eq!(fx.run(&["watch"]).0, 0);
+    let tile: Value =
+        serde_json::from_str(&fx.read(".local/state/poste/tiles/tool.app.p.json")).unwrap();
+    assert_eq!(
+        tile["action"],
+        json!({"type": "app", "desktop": "example-app.desktop-name"})
+    );
+}

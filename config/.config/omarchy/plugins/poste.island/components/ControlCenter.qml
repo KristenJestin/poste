@@ -411,7 +411,8 @@ Item {
 
     // ---------------------------------------------------------------- tiles
     // One flow, three per row: connections first (a click opens their module inside the
-    // island), then the settings (Sound opens its module, the other two switch in place).
+    // island), the tiles of programs, then the settings (Sound opens its module, the other
+    // two switch in place).
     Flow {
       width: parent.width
       spacing: 8
@@ -436,6 +437,20 @@ Item {
         detail: cc.host.tsConnected ? "Connected" : "Off"; lit: cc.host.tsConnected
         onActivated: cc.moduleRequested("tailscale")
       }
+      // Tiles put by programs (StateTiles.qml, docs/tiles-format.md), with the connections: the
+      // probes of the tools are mostly links (a tunnel, a service).
+      Repeater {
+        model: cc.host.stateTiles ? cc.host.stateTiles.tiles : []
+        delegate: Tile {
+          required property var modelData
+          readonly property bool stale: cc.host.stateTiles.stale(modelData)
+          glyph: String(modelData.glyph || "󰋽")
+          label: String(modelData.label)
+          detail: stale ? "Stale" : String(modelData.detail || "")
+          lit: !stale && modelData.lit === true
+          onActivated: cc.host.stateTiles.activate(modelData, cc.screenName)
+        }
+      }
 
       Tile {
         glyph: cc.soundMuted ? "󰝟" : "󰕾"; label: "Sound"; detail: cc.soundDetail; lit: !!cc.sink && !!cc.sink.audio && !cc.soundMuted
@@ -456,19 +471,6 @@ Item {
         glyph: cc.host.dndGlyph; label: "Silence"
         detail: cc.host.dnd ? "On" : "Off"; lit: cc.host.dnd
         onActivated: cc.host.toggleDnd()
-      }
-      // Tiles put by programs (StateTiles.qml, docs/tiles-format.md): the probes of the tools…
-      Repeater {
-        model: cc.host.stateTiles ? cc.host.stateTiles.tiles : []
-        delegate: Tile {
-          required property var modelData
-          readonly property bool stale: cc.host.stateTiles.stale(modelData)
-          glyph: String(modelData.glyph || "󰋽")
-          label: String(modelData.label)
-          detail: stale ? "Stale" : String(modelData.detail || "")
-          lit: !stale && modelData.lit === true
-          onActivated: cc.host.stateTiles.activate(modelData, cc.screenName)
-        }
       }
     }
 

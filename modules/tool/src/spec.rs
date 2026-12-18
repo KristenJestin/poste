@@ -498,6 +498,18 @@ pub struct Tile {
     /// Second line (`{state}`, `{age}`, fields); `{state} · {age}` by default.
     #[serde(default)]
     pub detail: Option<String>,
+    /// A `.desktop` entry a click starts, instead of the launcher's "Tools".
+    #[serde(default)]
+    pub open: Option<String>,
+}
+
+/// A `.desktop` entry name: what `gtk-launch` is given, never a path or an option.
+pub fn valid_desktop(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('-')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
 /// Names that are subcommands of `poste tool`, so no tool may take them.

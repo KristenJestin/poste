@@ -702,7 +702,10 @@ pub fn watch(env: &Env, tools: &[Tool], force: bool) -> Vec<String> {
                     "level": reading.level,
                     "updated": t_now,
                     "staleAfter": (every * 3).max(90),
-                    "action": { "type": "launcher", "extension": "tool" },
+                    "action": match tile.open.as_deref().filter(|d| spec::valid_desktop(d)) {
+                        Some(d) => json!({ "type": "app", "desktop": d }),
+                        None => json!({ "type": "launcher", "extension": "tool" }),
+                    },
                 });
                 let file = tiles_dir(env).join(format!("{id}.json"));
                 if let Err(e) = write_atomic(&file, &doc.to_string()) {
