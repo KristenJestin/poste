@@ -81,7 +81,9 @@ pub fn run(cmd: &mut Command, stdin: Option<&[u8]>, timeout: Duration) -> Result
     if let Some(w) = writer {
         let _ = w.join();
     }
-    let left = timeout.saturating_sub(start.elapsed()).max(Duration::from_secs(1));
+    let left = timeout
+        .saturating_sub(start.elapsed())
+        .max(Duration::from_secs(1));
     let deadline = Instant::now() + left;
     let wait = |rx: std::sync::mpsc::Receiver<Vec<u8>>| {
         rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))
@@ -381,7 +383,12 @@ mod tests {
 
     #[test]
     fn stdin_and_output() {
-        let out = run(&mut Command::new("cat"), Some(b"hello"), Duration::from_secs(5)).unwrap();
+        let out = run(
+            &mut Command::new("cat"),
+            Some(b"hello"),
+            Duration::from_secs(5),
+        )
+        .unwrap();
         assert!(out.ok());
         assert_eq!(out.stdout_text(), "hello");
         let e = run(

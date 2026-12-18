@@ -129,7 +129,15 @@ pub fn sub(runner: &Runner, tool: &Tool, cmd: &Command, given: &[String]) -> Res
     let icon = tool.icon.clone().unwrap_or_else(|| DEFAULT_ICON.into());
     let next = cmd.args.get(given.len()).filter(|a| a.required());
     let Some(arg) = next else {
-        let mut words: Vec<&str> = vec!["poste", "tool", "run", "--launcher", "--yes", &tool.name, &cmd.name];
+        let mut words: Vec<&str> = vec![
+            "poste",
+            "tool",
+            "run",
+            "--launcher",
+            "--yes",
+            &tool.name,
+            &cmd.name,
+        ];
         words.extend(given.iter().map(String::as_str));
         let what = std::iter::once(cmd.name.as_str())
             .chain(given.iter().map(String::as_str))

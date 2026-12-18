@@ -35,9 +35,14 @@ impl Via {
 /// Is this process run by an AI agent's shell? A guard against mistakes, not a security
 /// boundary: an agent can unset a variable. The boundary is the agent's sandbox.
 pub fn agent_shell() -> bool {
-    ["CLAUDECODE", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "POSTE_AGENT"]
-        .iter()
-        .any(|v| std::env::var_os(v).is_some_and(|x| !x.is_empty()))
+    [
+        "CLAUDECODE",
+        "CODEX_SANDBOX",
+        "CODEX_SANDBOX_NETWORK_DISABLED",
+        "POSTE_AGENT",
+    ]
+    .iter()
+    .any(|v| std::env::var_os(v).is_some_and(|x| !x.is_empty()))
 }
 
 #[derive(Debug, Clone, Default)]
@@ -204,7 +209,11 @@ impl<'a> Runner<'a> {
             .with_context(|| format!("choices_from: no command {}", from.command))?;
         let raw = self.steps(tool, cmd, &BTreeMap::new(), &Opts::default())?;
         let list: Vec<String> = match template::pick(&raw.last_json, &from.pick)? {
-            Value::Array(a) => a.iter().map(template::text).filter(|s| !s.is_empty()).collect(),
+            Value::Array(a) => a
+                .iter()
+                .map(template::text)
+                .filter(|s| !s.is_empty())
+                .collect(),
             Value::Null => Vec::new(),
             one => vec![template::text(&one)],
         };
@@ -288,7 +297,9 @@ impl<'a> Runner<'a> {
         }
         let _lock = if cmd.locks() {
             Some(Lock::take(
-                &self.state_dir().join(format!("locks/{}.{}.lock", tool.name, cmd.name)),
+                &self
+                    .state_dir()
+                    .join(format!("locks/{}.{}.lock", tool.name, cmd.name)),
             )?)
         } else {
             None
@@ -391,14 +402,12 @@ impl<'a> Runner<'a> {
                         .transpose()?
                         .unwrap_or(30),
                 );
-                let (out, json) = self
-                    .step(&mut ctx, tool, step, timeout)
-                    .map_err(|e| {
-                        e.context(StepAt {
-                            index: index + 1,
-                            kind: step.kind().unwrap_or("?"),
-                        })
-                    })?;
+                let (out, json) = self.step(&mut ctx, tool, step, timeout).map_err(|e| {
+                    e.context(StepAt {
+                        index: index + 1,
+                        kind: step.kind().unwrap_or("?"),
+                    })
+                })?;
                 for (name, path) in &step.pick {
                     let v = template::pick(&json, path)?;
                     ctx.set(name, v);
@@ -573,8 +582,16 @@ impl<'a> Runner<'a> {
             Ok((_, hidden)) => ("ok", None, hidden.clone()),
             Err(e) => {
                 let msg = format!("{e:#}");
-                let status = if msg == "not confirmed" { "denied" } else { "error" };
-                (status, Some(msg.chars().take(300).collect::<String>()), Vec::new())
+                let status = if msg == "not confirmed" {
+                    "denied"
+                } else {
+                    "error"
+                };
+                (
+                    status,
+                    Some(msg.chars().take(300).collect::<String>()),
+                    Vec::new(),
+                )
             }
         };
         let args: Map<String, Value> = args
@@ -664,8 +681,7 @@ pub fn inside(env: &Env, path: &str, root: &str) -> Result<PathBuf> {
 /// At most the last `max` bytes of a file, from a line start.
 pub fn read_tail(path: &Path, max: u64) -> Result<String> {
     use std::io::{Read, Seek, SeekFrom};
-    let mut f =
-        std::fs::File::open(path).with_context(|| format!("reading {}", path.display()))?;
+    let mut f = std::fs::File::open(path).with_context(|| format!("reading {}", path.display()))?;
     let len = f.metadata()?.len();
     let start = len.saturating_sub(max);
     f.seek(SeekFrom::Start(start))?;
@@ -723,7 +739,10 @@ pub fn http_request(
         headers.push((k.clone(), ctx.expand(v)?));
     }
     let mut body = None;
-    let has_ct = |hs: &[(String, String)]| hs.iter().any(|(k, _)| k.eq_ignore_ascii_case("content-type"));
+    let has_ct = |hs: &[(String, String)]| {
+        hs.iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+    };
     if let Some(j) = &h.json {
         body = Some(json_body(ctx, j)?.to_string());
         if !has_ct(&headers) {
@@ -748,7 +767,10 @@ pub fn http_request(
     } else if let Some(b) = &h.body {
         body = Some(ctx.expand(b)?);
     }
-    if !headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("accept")) {
+    if !headers
+        .iter()
+        .any(|(k, _)| k.eq_ignore_ascii_case("accept"))
+    {
         headers.push(("Accept".into(), "application/json".into()));
     }
     let method = h
@@ -841,7 +863,11 @@ fn short_error(body: &str) -> String {
 /// `https://host:port` of an address.
 pub fn origin_of(url: &str) -> String {
     let (scheme, _) = url.split_once("://").unwrap_or(("", ""));
-    format!("{}://{}", scheme.to_ascii_lowercase(), host_of(url).to_ascii_lowercase())
+    format!(
+        "{}://{}",
+        scheme.to_ascii_lowercase(),
+        host_of(url).to_ascii_lowercase()
+    )
 }
 
 /// A failure whose `public` part may go to an agent; `detail` comes from the service or the
@@ -917,15 +943,22 @@ fn auth_header(
     timeout: Duration,
 ) -> Result<(String, String)> {
     Ok(match auth {
-        Auth::Bearer { token } => ("Authorization".into(), format!("Bearer {}", ctx.expand(token)?)),
+        Auth::Bearer { token } => (
+            "Authorization".into(),
+            format!("Bearer {}", ctx.expand(token)?),
+        ),
         Auth::Basic { user, password } => {
             let raw = format!("{}:{}", ctx.expand(user)?, ctx.expand(password)?);
-            ("Authorization".into(), format!("Basic {}", base64(raw.as_bytes())))
+            (
+                "Authorization".into(),
+                format!("Basic {}", base64(raw.as_bytes())),
+            )
         }
         Auth::Header { name, value } => (name.clone(), ctx.expand(value)?),
         Auth::Oidc { .. } => {
             let token = oidc_token(env, ctx, tool, name, auth, timeout)?;
-            ctx.secrets.insert(format!("{name}-access-token"), token.clone());
+            ctx.secrets
+                .insert(format!("{name}-access-token"), token.clone());
             ("Authorization".into(), format!("Bearer {token}"))
         }
     })
@@ -963,7 +996,8 @@ fn oidc_token(
             if let Ok(v) = serde_json::from_str::<Value>(&cached) {
                 cached_refresh = v.get("refresh").and_then(Value::as_str).map(str::to_string);
                 if let Some(r) = &cached_refresh {
-                    ctx.secrets.insert(format!("{name}-refresh-token"), r.clone());
+                    ctx.secrets
+                        .insert(format!("{name}-refresh-token"), r.clone());
                 }
                 let exp = v.get("expires").and_then(Value::as_u64).unwrap_or(0);
                 if let Some(t) = v.get("token").and_then(Value::as_str) {
@@ -995,11 +1029,19 @@ fn oidc_token(
             form.push(("grant_type".into(), "password".into()));
             form.push((
                 "username".into(),
-                ctx.expand(username.as_deref().context("grant password needs username")?)?,
+                ctx.expand(
+                    username
+                        .as_deref()
+                        .context("grant password needs username")?,
+                )?,
             ));
             form.push((
                 "password".into(),
-                ctx.expand(password.as_deref().context("grant password needs password")?)?,
+                ctx.expand(
+                    password
+                        .as_deref()
+                        .context("grant password needs password")?,
+                )?,
             ));
         }
     }
@@ -1045,10 +1087,15 @@ fn oidc_token(
         .map(str::to_string)
         .or(cached_refresh);
     if let Some(r) = &refresh {
-        ctx.secrets.insert(format!("{name}-refresh-token"), r.clone());
+        ctx.secrets
+            .insert(format!("{name}-refresh-token"), r.clone());
     }
     let cached = json!({ "token": token, "expires": expires, "refresh": refresh }).to_string();
-    let _ = proc::secret_store(&entry, &format!("poste tool {} {name} token", tool.name), &cached);
+    let _ = proc::secret_store(
+        &entry,
+        &format!("poste tool {} {name} token", tool.name),
+        &cached,
+    );
     Ok(token)
 }
 
@@ -1123,7 +1170,10 @@ fn describe(ctx: &mut Ctx, tool: &Tool, step: &Step) -> Result<String> {
         "list" => format!("list {}", ctx.expand(&step.list.as_ref().unwrap().dir)?),
         "open" => format!("open {}", ctx.expand(step.open.as_ref().unwrap())?),
         "copy" => format!("copy {}", ctx.expand(step.copy.as_ref().unwrap())?),
-        "notify" => format!("notify {}", ctx.expand(&step.notify.as_ref().unwrap().title)?),
+        "notify" => format!(
+            "notify {}",
+            ctx.expand(&step.notify.as_ref().unwrap().title)?
+        ),
         other => other.to_string(),
     })
 }
@@ -1165,11 +1215,12 @@ mod tests {
     use super::*;
 
     fn cmd(args: Vec<Arg>) -> Command {
-        toml::from_str::<Command>("name = \"c\"").map(|mut c| {
-            c.args = args;
-            c
-        })
-        .unwrap()
+        toml::from_str::<Command>("name = \"c\"")
+            .map(|mut c| {
+                c.args = args;
+                c
+            })
+            .unwrap()
     }
 
     fn arg(name: &str) -> Arg {
@@ -1226,7 +1277,8 @@ mod tests {
         std::fs::create_dir_all(d.path().join("logs/sub")).unwrap();
         std::fs::write(d.path().join("logs/sub/a.log"), "x").unwrap();
         std::fs::write(d.path().join("secret.txt"), "x").unwrap();
-        std::os::unix::fs::symlink(d.path().join("secret.txt"), d.path().join("logs/link")).unwrap();
+        std::os::unix::fs::symlink(d.path().join("secret.txt"), d.path().join("logs/link"))
+            .unwrap();
         assert!(inside(&env, "sub/a.log", "~/logs").is_ok());
         assert!(inside(&env, "~/logs/sub/a.log", "~/logs").is_ok());
         assert!(inside(&env, "../secret.txt", "~/logs").is_err());
@@ -1239,7 +1291,10 @@ mod tests {
         assert_eq!(base64(b"user:pass"), "dXNlcjpwYXNz");
         assert_eq!(base64(b"a"), "YQ==");
         assert_eq!(base64(b"ab"), "YWI=");
-        assert_eq!(host_of("https://u:p@example.com:8443/a?b"), "example.com:8443");
+        assert_eq!(
+            host_of("https://u:p@example.com:8443/a?b"),
+            "example.com:8443"
+        );
     }
 
     #[test]

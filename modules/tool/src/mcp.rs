@@ -23,7 +23,11 @@ fn schema(runner: &Runner, tool: &Tool, cmd: &Command) -> Value {
         let mut p = Map::new();
         p.insert(
             "type".into(),
-            json!(if a.kind == ArgKind::Int { "integer" } else { "string" }),
+            json!(if a.kind == ArgKind::Int {
+                "integer"
+            } else {
+                "string"
+            }),
         );
         if !a.description.is_empty() {
             p.insert("description".into(), json!(a.description));
@@ -106,7 +110,12 @@ pub fn agent_text(cmd: &Command, done: run::Done) -> String {
         let picked: Map<String, Value> = cmd
             .output
             .iter()
-            .map(|k| (k.clone(), done.values.get(k).cloned().unwrap_or(Value::Null)))
+            .map(|k| {
+                (
+                    k.clone(),
+                    done.values.get(k).cloned().unwrap_or(Value::Null),
+                )
+            })
             .collect();
         Value::Object(picked).to_string()
     };
@@ -206,7 +215,10 @@ pub fn serve(runner: &Runner) -> i32 {
             })),
         };
         if let Some(r) = reply {
-            if writeln!(stdout, "{r}").and_then(|_| stdout.flush()).is_err() {
+            if writeln!(stdout, "{r}")
+                .and_then(|_| stdout.flush())
+                .is_err()
+            {
                 break;
             }
         }

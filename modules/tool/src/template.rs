@@ -25,10 +25,7 @@ pub struct Ctx<'a> {
 pub const MASK: &str = "•••";
 
 impl<'a> Ctx<'a> {
-    pub fn new(
-        secret_names: &'a BTreeMap<String, String>,
-        lookup: Option<&'a Lookup<'a>>,
-    ) -> Self {
+    pub fn new(secret_names: &'a BTreeMap<String, String>, lookup: Option<&'a Lookup<'a>>) -> Self {
         Self {
             values: BTreeMap::new(),
             secret_names,
@@ -88,7 +85,7 @@ impl<'a> Ctx<'a> {
                 bail!("unclosed {{ in {template:?}");
             };
             let name = &after[..end];
-            if !valid_name(name) {
+            if !valid_ref(name) {
                 bail!("invalid name {{{name}}} in {template:?}");
             }
             out.push_str(&self.value(name)?);
@@ -115,6 +112,11 @@ pub fn mask_with<'s>(s: &str, secrets: impl Iterator<Item = &'s String>) -> Stri
     out
 }
 
+/// A name in a template: a name, or `<source>.<field>` (a probe with several sources).
+pub fn valid_ref(name: &str) -> bool {
+    !name.is_empty() && name.split('.').all(valid_name)
+}
+
 pub fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name
@@ -139,7 +141,7 @@ pub fn names(template: &str) -> Result<Vec<String>> {
             bail!("unclosed {{ in {template:?}");
         };
         let name = &after[..end];
-        if !valid_name(name) {
+        if !valid_ref(name) {
             bail!("invalid name {{{name}}} in {template:?}");
         }
         found.push(name.to_string());

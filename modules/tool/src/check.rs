@@ -44,19 +44,34 @@ pub fn check(tool: &Tool, all: &[Tool]) -> Vec<String> {
                 scope,
             } => {
                 if *grant == spec::Grant::RefreshToken && refresh_token.is_none() {
-                    e(format!("auth {name}: grant refresh_token needs refresh_token"));
+                    e(format!(
+                        "auth {name}: grant refresh_token needs refresh_token"
+                    ));
                 }
                 if *grant == spec::Grant::Password && (username.is_none() || password.is_none()) {
-                    e(format!("auth {name}: grant password needs username and password"));
+                    e(format!(
+                        "auth {name}: grant password needs username and password"
+                    ));
                 }
                 [Some(token_url), Some(client_id)]
                     .into_iter()
-                    .chain([client_secret.as_ref(), refresh_token.as_ref(), username.as_ref(), password.as_ref(), scope.as_ref()])
+                    .chain([
+                        client_secret.as_ref(),
+                        refresh_token.as_ref(),
+                        username.as_ref(),
+                        password.as_ref(),
+                        scope.as_ref(),
+                    ])
                     .flatten()
                     .collect()
             }
         };
-        let known: BTreeSet<String> = tool.vars.keys().chain(tool.secrets.keys()).cloned().collect();
+        let known: BTreeSet<String> = tool
+            .vars
+            .keys()
+            .chain(tool.secrets.keys())
+            .cloned()
+            .collect();
         for t in templates {
             refs(&format!("auth {name}"), t, &known, &mut e);
         }
@@ -74,7 +89,12 @@ pub fn check(tool: &Tool, all: &[Tool]) -> Vec<String> {
         if cmd.step.is_empty() {
             e(format!("{at}: no step"));
         }
-        let mut known: BTreeSet<String> = tool.vars.keys().chain(tool.secrets.keys()).cloned().collect();
+        let mut known: BTreeSet<String> = tool
+            .vars
+            .keys()
+            .chain(tool.secrets.keys())
+            .cloned()
+            .collect();
         let mut arg_names = BTreeSet::new();
         let mut loose = BTreeSet::new();
         let mut optional_seen = false;
@@ -118,7 +138,10 @@ pub fn check(tool: &Tool, all: &[Tool]) -> Vec<String> {
                 }
             }
             if !a.choices.is_empty() && a.choices_from.is_some() {
-                e(format!("{at}: <{}>: choices or choices_from, not both", a.name));
+                e(format!(
+                    "{at}: <{}>: choices or choices_from, not both",
+                    a.name
+                ));
             }
             if let Some(d) = &a.default {
                 let choices = a.choices.clone();
@@ -184,42 +207,87 @@ pub fn check(tool: &Tool, all: &[Tool]) -> Vec<String> {
         if !seen.insert(p.name.clone()) {
             e(format!("{at}: declared twice"));
         }
-        if let Err(x) = p.source.kind() {
-            e(format!("{at}: {x}"));
+        match (&p.source, p.sources.is_empty()) {
+            (Some(_), false) => e(format!("{at}: source or sources, not both")),
+            (None, true) => e(format!(
+                "{at}: a source is needed (source, or named sources)"
+            )),
+            _ => {}
         }
-        if let Some(re) = &p.source.matches {
-            match regex::Regex::new(re) {
-                Err(_) => e(format!("{at}: invalid match")),
-                Ok(re) => {
-                    if let Some(t) = &p.time {
-                        if p.source.pick.is_empty() && !re.capture_names().flatten().any(|n| n == t) {
-                            e(format!("{at}: time = {t:?} is not a group of match"));
+        if p.source.is_some() && p.age.is_some() {
+            e(format!(
+                "{at}: age names one of sources: a single source gives its age already"
+            ));
+        }
+        if let Some(a) = &p.age {
+            if p.source.is_none() && !p.sources.contains_key(a) {
+                e(format!("{at}: age: no source {a}"));
+            }
+        }
+        if !p.sources.is_empty() && p.time.is_some() {
+            e(format!("{at}: with sources, time goes in each source"));
+        }
+        let known: BTreeSet<String> = tool
+            .vars
+            .keys()
+            .chain(tool.secrets.keys())
+            .cloned()
+            .collect();
+        for (sname, src, time) in p.all_sources() {
+            let at = if sname.is_empty() {
+                at.clone()
+            } else {
+                if !template::valid_name(sname) {
+                    e(format!("{at}: invalid source name {sname:?}"));
+                }
+                format!("{at}, source {sname}")
+            };
+            if let Err(x) = src.kind() {
+                e(format!("{at}: {x}"));
+            }
+            if let Some(re) = &src.matches {
+                match regex::Regex::new(re) {
+                    Err(_) => e(format!("{at}: invalid match")),
+                    Ok(re) => {
+                        if let Some(t) = time {
+                            if src.pick.is_empty() && !re.capture_names().flatten().any(|n| n == t)
+                            {
+                                e(format!("{at}: time = {t:?} is not a group of match"));
+                            }
                         }
                     }
                 }
             }
-        }
-        for (name, path) in &p.source.pick {
-            if let Err(x) = template::check_path(path) {
-                e(format!("{at}: pick {name}: {x}"));
+            for (name, path) in &src.pick {
+                if let Err(x) = template::check_path(path) {
+                    e(format!("{at}: pick {name}: {x}"));
+                }
             }
-        }
-        let known: BTreeSet<String> = tool.vars.keys().chain(tool.secrets.keys()).cloned().collect();
-        let src = &p.source;
-        for t in [&src.log, &src.file, &src.journal].into_iter().flatten() {
-            refs(&at, t, &known, &mut e);
-        }
-        for t in src.exec.iter().flatten() {
-            refs(&at, t, &known, &mut e);
-        }
-        if let Some(h) = &src.http {
-            check_http(tool, h, &at, &known, &mut e);
+            for t in [&src.log, &src.file, &src.journal].into_iter().flatten() {
+                refs(&at, t, &known, &mut e);
+            }
+            for t in src.exec.iter().flatten() {
+                refs(&at, t, &known, &mut e);
+            }
+            if let Some(h) = &src.http {
+                check_http(tool, h, &at, &known, &mut e);
+            }
         }
         if p.states.is_empty() {
             e(format!("{at}: no states"));
         }
-        let names: BTreeSet<&String> = p.states.iter().map(|s| &s.name).chain([&p.default]).collect();
-        for s in p.ok.iter().chain(p.warn.iter()).chain(p.notify_on.iter()).chain(p.labels.keys()) {
+        let names: BTreeSet<&String> = p
+            .states
+            .iter()
+            .map(|s| &s.name)
+            .chain([&p.default])
+            .collect();
+        for s in
+            p.ok.iter()
+                .chain(p.warn.iter())
+                .chain(p.notify_on.iter())
+                .chain(p.labels.keys())
+        {
             if !names.contains(s) {
                 e(format!("{at}: state {s} is not declared"));
             }
@@ -233,8 +301,18 @@ pub fn check(tool: &Tool, all: &[Tool]) -> Vec<String> {
         }
         for r in &p.states {
             for (k, c) in &r.when {
-                let bad = match (k.as_str(), c) {
-                    ("age_over" | "age_under", Cond::Str(d)) => spec::duration(d).err().map(|x| x.to_string()),
+                let Some((_, key)) = p.split_key(k) else {
+                    e(format!(
+                        "{at}: state {}: {k}: name its source (<source>.{k}), one of {}",
+                        r.name,
+                        p.sources.keys().cloned().collect::<Vec<_>>().join(", ")
+                    ));
+                    continue;
+                };
+                let bad = match (key, c) {
+                    ("age_over" | "age_under", Cond::Str(d)) => {
+                        spec::duration(d).err().map(|x| x.to_string())
+                    }
                     ("age_over" | "age_under", _) => Some("a duration (\"10m\")".into()),
                     ("missing", Cond::Bool(_)) => None,
                     ("missing", _) => Some("true or false".into()),
@@ -260,7 +338,9 @@ pub fn check(tool: &Tool, all: &[Tool]) -> Vec<String> {
             }
             None => {
                 if p.tile.is_some() {
-                    e(format!("{at}: a tile needs watch (how often it is updated)"));
+                    e(format!(
+                        "{at}: a tile needs watch (how often it is updated)"
+                    ));
                 }
                 if !p.notify_on.is_empty() {
                     e(format!("{at}: notify_on needs watch"));
@@ -309,7 +389,9 @@ fn check_http(
     if let Some(b) = &h.body {
         refs(at, b, known, e);
     }
-    let bodies = usize::from(h.json.is_some()) + usize::from(!h.form.is_empty()) + usize::from(h.body.is_some());
+    let bodies = usize::from(h.json.is_some())
+        + usize::from(!h.form.is_empty())
+        + usize::from(h.body.is_some());
     if bodies > 1 {
         e(format!("{at}: one body: json, form or body"));
     }
@@ -375,7 +457,9 @@ fn check_step(
                 refs(at, a, known, e);
                 let names = template::names(a).unwrap_or_default();
                 if i == 0 && !names.is_empty() {
-                    e(format!("{at}: the program of exec cannot come from a value"));
+                    e(format!(
+                        "{at}: the program of exec cannot come from a value"
+                    ));
                 }
                 for n in names {
                     if tool.secrets.contains_key(&n) {
@@ -391,7 +475,9 @@ fn check_step(
             refs(at, &s.host, known, e);
             for n in template::names(&s.host).unwrap_or_default() {
                 if loose.contains(&n) {
-                    e(format!("{at}: ssh host from <{n}>, an argument without choices or pattern"));
+                    e(format!(
+                        "{at}: ssh host from <{n}>, an argument without choices or pattern"
+                    ));
                 }
             }
             if s.command.is_empty() {
@@ -543,6 +629,8 @@ states = [{ name = "s", when = { age_over = "soon", exit = "zero" } }]
     #[test]
     fn reserved_names() {
         let t = Tool::parse("", Path::new("/x/check")).unwrap();
-        assert!(check(&t, &[]).iter().any(|e| e.contains("choose another name")));
+        assert!(check(&t, &[])
+            .iter()
+            .any(|e| e.contains("choose another name")));
     }
 }

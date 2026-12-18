@@ -242,7 +242,9 @@ impl Step {
         let set: Vec<&str> = kinds.iter().filter(|k| k.1).map(|k| k.0).collect();
         match set.as_slice() {
             [one] => Ok(one),
-            [] => bail!("a step needs one action (http, exec, ssh, read, list, open, copy, notify)"),
+            [] => {
+                bail!("a step needs one action (http, exec, ssh, read, list, open, copy, notify)")
+            }
             more => bail!("a step has one action, not {}", more.join(" and ")),
         }
     }
@@ -324,10 +326,20 @@ pub struct Probe {
     pub name: String,
     #[serde(default)]
     pub description: String,
-    pub source: Source,
-    /// Field holding the event's time (otherwise the file's modification time for `log`/`file`).
+    /// One source: its facts are named as they are (`event`, `age_over`).
+    #[serde(default)]
+    pub source: Option<Source>,
+    /// Several named sources: their facts are named `<source>.<fact>` (`client.state`,
+    /// `link.age_under`), so a state can cross two lines of a log written at different times.
+    #[serde(default)]
+    pub sources: BTreeMap<String, Source>,
+    /// Field holding the event's time, for `source` (each of `sources` has its own `time`);
+    /// otherwise the file's modification time for `log`/`file`.
     #[serde(default)]
     pub time: Option<String>,
+    /// With `sources`: the source whose age is the probe's (`{age}`, `age` of a reading).
+    #[serde(default)]
+    pub age: Option<String>,
     /// First rule that matches gives the state.
     pub states: Vec<StateRule>,
     #[serde(default = "unknown")]
@@ -356,6 +368,28 @@ fn unknown() -> String {
 }
 
 impl Probe {
+    /// The sources with their name (empty for a single `source`) and the field of their time.
+    pub fn all_sources(&self) -> Vec<(&str, &Source, Option<&String>)> {
+        match &self.source {
+            Some(s) => vec![("", s, s.time.as_ref().or(self.time.as_ref()))],
+            None => self
+                .sources
+                .iter()
+                .map(|(n, s)| (n.as_str(), s, s.time.as_ref()))
+                .collect(),
+        }
+    }
+
+    /// The source a condition or a value is about: `client.state` -> (`client`, `state`) with
+    /// named sources, (``, `state`) with one source.
+    pub fn split_key<'k>(&self, key: &'k str) -> Option<(&'k str, &'k str)> {
+        if self.source.is_some() {
+            return Some(("", key));
+        }
+        let (s, k) = key.split_once('.')?;
+        self.sources.contains_key(s).then_some((s, k))
+    }
+
     pub fn label<'a>(&'a self, state: &'a str) -> &'a str {
         self.labels.get(state).map(String::as_str).unwrap_or(state)
     }
@@ -364,7 +398,11 @@ impl Probe {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Source {
-    /// A log file (`*` in the file name: the newest file that matches): its last line matching `match`.
+    /// Field holding the event's time (with `sources`).
+    #[serde(default)]
+    pub time: Option<String>,
+    /// A log file: its last line matching `match`. With `*` in the file name, the newest file
+    /// that matches, then the older ones (rotated logs) while no line matches.
     #[serde(default)]
     pub log: Option<String>,
     /// A whole file (up to 1 MiB): the last match of `match` in it.

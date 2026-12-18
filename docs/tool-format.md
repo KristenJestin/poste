@@ -194,8 +194,10 @@ all hold. It only reads.
 | Key | Meaning |
 | --- | --- |
 | `name`, `description` | |
-| `source` | below |
+| `source` | one source (below) |
+| `sources` | several named sources instead (`{ client = { … }, link = { … } }`), each with its own `time` |
 | `time` | the field holding the event's time; otherwise the file's modification time (`log`, `file`) or the journal line's time |
+| `age` | with `sources`: the source whose age is the probe's (`{age}`, the tile, `probe_state`) |
 | `states` | `[{ name, when }]`, the first that matches wins; no `when`: always |
 | `default` | when no rule matches (`unknown`) |
 | `ok`, `warn` | states that satisfy `requires`; states shown as a warning (the others are errors) |
@@ -208,7 +210,7 @@ Sources (one kind each):
 
 | Source | Facts |
 | --- | --- |
-| `log` | a file (`*` in the file name: the newest that matches): its last line matching `match`, whose named groups become fields. No match: `missing` |
+| `log` | a file: its last line matching `match`, whose named groups become fields. With `*` in the file name, the newest file that matches, then the older ones (a rotated log, up to 5, compressed ones left out) until a line matches. No match: `missing` |
 | `file` | a whole file (its last 1 MiB): the last match of `match` |
 | `journal` | a unit's journal (`user = true` for a user unit), like `log` |
 | `exec` | a program: `exit`, and its output like `log`, or `pick` on its JSON |
@@ -222,6 +224,25 @@ Conditions (`when`), all of which must hold:
 | `missing` | `true`: nothing was found; `false`: something was |
 | `exit`, `status` | the exit code / HTTP status is this number |
 | any field | a string: equal; a list: one of them; `{ matches, over, under }`: a regular expression, numeric bounds |
+
+With `sources`, every condition names its source: `client.state`, `link.age_under`,
+`link.missing`. A state can then cross two lines written at different times: a client that says
+"connected" only when it changes, and a check that proves the link every few seconds:
+
+```toml
+[[probe]]
+name = "tunnel"
+sources = { client = { log = "{logs}/client.log*", match = 'state=(?P<state>\w+)' }, link = { log = "{logs}/link.log", match = '^(?P<time>\S+ \S+) pong', time = "time" } }
+age = "client"
+ok = ["up"]
+states = [
+  { name = "off",  when = { "client.state" = "disconnected" } },
+  { name = "dead", when = { "client.state" = "connected", "link.age_over" = "1m" } },
+  { name = "up",   when = { "client.state" = "connected", "link.age_under" = "1m" } },
+]
+```
+
+In a tile's `detail`, the fields of a source are `{client.state}`, and its age `{link.age}`.
 
 This is a decision table, not a language: no variables, no loops, no actions.
 

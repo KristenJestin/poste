@@ -165,7 +165,11 @@ fn main(argv: &[String]) -> Result<i32> {
                             code = 1;
                         }
                         if notify {
-                            let title = p.tile.as_ref().map(|x| x.label.clone()).unwrap_or_else(|| format!("{} {}", t.name, p.name));
+                            let title = p
+                                .tile
+                                .as_ref()
+                                .map(|x| x.label.clone())
+                                .unwrap_or_else(|| format!("{} {}", t.name, p.name));
                             proc::notify(&title, &probe::detail(p, &r));
                         }
                         if json_out {
@@ -217,11 +221,18 @@ fn main(argv: &[String]) -> Result<i32> {
                     continue;
                 }
                 eprintln!("{} {secret} (keyring entry {entry}):", tool.name);
-                proc::secret_store_interactive(entry, &format!("poste tool {} {secret}", tool.name))?;
+                proc::secret_store_interactive(
+                    entry,
+                    &format!("poste tool {} {secret}", tool.name),
+                )?;
                 done += 1;
             }
             if done == 0 {
-                bail!("{}: no secret{}", tool.name, only.map(|o| format!(" {o}")).unwrap_or_default());
+                bail!(
+                    "{}: no secret{}",
+                    tool.name,
+                    only.map(|o| format!(" {o}")).unwrap_or_default()
+                );
             }
             // Tokens obtained with the old secrets are dropped.
             for (auth, kind) in &tool.auth {
@@ -233,7 +244,10 @@ fn main(argv: &[String]) -> Result<i32> {
         }
         "launcher" => {
             let (env, tools, _) = load()?;
-            let runner = Runner { env: &env, tools: &tools };
+            let runner = Runner {
+                env: &env,
+                tools: &tools,
+            };
             let entries = match args.len() {
                 1 => launcher::root(&runner),
                 2 => launcher::message("poste tool launcher <tool> <command> [args]"),
@@ -250,7 +264,10 @@ fn main(argv: &[String]) -> Result<i32> {
         }
         "mcp" => {
             let (env, tools, _) = load()?;
-            let runner = Runner { env: &env, tools: &tools };
+            let runner = Runner {
+                env: &env,
+                tools: &tools,
+            };
             Ok(mcp::serve(&runner))
         }
         "run" => {
@@ -269,8 +286,12 @@ fn find_tool<'a>(tools: &'a [Tool], name: &str) -> Result<&'a Tool> {
 }
 
 fn find_command<'a>(tool: &'a Tool, name: &str) -> Result<&'a Command> {
-    tool.command(name)
-        .with_context(|| format!("{}: no command {name} (poste tool {})", tool.name, tool.name))
+    tool.command(name).with_context(|| {
+        format!(
+            "{}: no command {name} (poste tool {})",
+            tool.name, tool.name
+        )
+    })
 }
 
 fn tool_json(t: &Tool) -> Value {
@@ -353,7 +374,15 @@ fn ask(runner: &Runner, tool: &Tool, cmd: &Command, given: &mut Vec<String>) -> 
         } else {
             choices.join(", ")
         };
-        eprint!("{}{}: ", a.name, if hint.is_empty() { String::new() } else { format!(" ({hint})") });
+        eprint!(
+            "{}{}: ",
+            a.name,
+            if hint.is_empty() {
+                String::new()
+            } else {
+                format!(" ({hint})")
+            }
+        );
         std::io::stderr().flush()?;
         let mut line = String::new();
         if std::io::stdin().read_line(&mut line)? == 0 {
@@ -373,9 +402,17 @@ fn command(mut args: Vec<String>) -> Result<i32> {
     let dry_run = take_flag(&mut args, "--dry-run");
     let yes = take_flag(&mut args, "--yes");
     let (env, tools, broken) = load()?;
-    let runner = Runner { env: &env, tools: &tools };
+    let runner = Runner {
+        env: &env,
+        tools: &tools,
+    };
     let name = args.first().context("poste tool <tool> <command>")?;
-    if let Some(b) = broken.iter().find(|b| b.file.parent().and_then(|d| d.file_name()).is_some_and(|d| d == name.as_str())) {
+    if let Some(b) = broken.iter().find(|b| {
+        b.file
+            .parent()
+            .and_then(|d| d.file_name())
+            .is_some_and(|d| d == name.as_str())
+    }) {
         bail!("{name} is not usable: {}", b.error);
     }
     let tool = find_tool(&tools, name)?;
@@ -405,7 +442,14 @@ fn command(mut args: Vec<String>) -> Result<i32> {
             let title = format!("{} {}", tool.name, cmd.name);
             match cmd.display {
                 spec::Display::Notify => {
-                    proc::notify(&title, if done.text.is_empty() { "Done" } else { &done.text });
+                    proc::notify(
+                        &title,
+                        if done.text.is_empty() {
+                            "Done"
+                        } else {
+                            &done.text
+                        },
+                    );
                 }
                 spec::Display::Copy => {
                     proc::copy(&done.text)?;
@@ -416,7 +460,10 @@ fn command(mut args: Vec<String>) -> Result<i32> {
             0
         }
         (Via::Launcher, Err(e)) => {
-            proc::notify(&format!("{} {}: failed", tool.name, cmd.name), &format!("{e:#}"));
+            proc::notify(
+                &format!("{} {}: failed", tool.name, cmd.name),
+                &format!("{e:#}"),
+            );
             1
         }
         (Via::Agent, Ok(done)) => {

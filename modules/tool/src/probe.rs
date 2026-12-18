@@ -34,28 +34,49 @@ pub struct Reading {
     pub ok: bool,
     /// `ok`, `warn` or `error`.
     pub level: &'static str,
-    /// Seconds since the event.
+    /// Seconds since the event (of the source named by `age` with several sources).
     pub age: Option<u64>,
-    pub facts: Facts,
+    /// The facts of each source (`""` for a single `source`).
+    pub facts: BTreeMap<String, Facts>,
 }
 
 fn now() -> i64 {
     poste_core::time::now_secs() as i64
 }
 
-/// Reads a probe now.
+/// Reads a probe now: each of its sources.
 pub fn read(env: &Env, tool: &Tool, p: &Probe) -> Result<Reading> {
-    let facts = gather(env, tool, p).with_context(|| format!("probe {}.{}", tool.name, p.name))?;
+    let mut facts = BTreeMap::new();
+    for (name, src, time) in p.all_sources() {
+        let f = gather(env, tool, src, time).with_context(|| {
+            let at = if name.is_empty() {
+                String::new()
+            } else {
+                format!(" (source {name})")
+            };
+            format!("probe {}.{}{at}", tool.name, p.name)
+        })?;
+        facts.insert(name.to_string(), f);
+    }
     Ok(classify(p, facts, now()))
 }
 
-/// The state of a probe given its facts.
-pub fn classify(p: &Probe, facts: Facts, now: i64) -> Reading {
-    let age = facts.time.map(|t| (now - t).max(0) as u64);
+/// The state of a probe given the facts of its sources (`""` for a single `source`).
+pub fn classify(p: &Probe, facts: BTreeMap<String, Facts>, now: i64) -> Reading {
+    let age_of = |f: &Facts| f.time.map(|t| (now - t).max(0) as u64);
+    // With several sources, a condition names its source (`link.age_under`).
+    let cond = |k: &str, c: &Cond| match p.split_key(k) {
+        Some((s, key)) => facts.get(s).is_some_and(|f| holds(key, c, f, age_of(f))),
+        None => false,
+    };
+    let age = match &p.source {
+        Some(_) => facts.get("").and_then(age_of),
+        None => p.age.as_ref().and_then(|n| facts.get(n)).and_then(age_of),
+    };
     let state = p
         .states
         .iter()
-        .find(|r| r.when.iter().all(|(k, c)| holds(k, c, &facts, age)))
+        .find(|r| r.when.iter().all(|(k, c)| cond(k, c)))
         .map(|r| r.name.clone())
         .unwrap_or_else(|| p.default.clone());
     let ok = p.ok.contains(&state);
@@ -125,8 +146,7 @@ fn holds(key: &str, c: &Cond, f: &Facts, age: Option<u64>) -> bool {
     }
 }
 
-fn gather(env: &Env, tool: &Tool, p: &Probe) -> Result<Facts> {
-    let src = &p.source;
+fn gather(env: &Env, tool: &Tool, src: &spec::Source, time: Option<&String>) -> Result<Facts> {
     let lookup = |entry: &str| -> Result<String> {
         proc::secret_lookup(entry)?
             .with_context(|| format!("secret {entry} missing: poste tool login {}", tool.name))
@@ -145,19 +165,32 @@ fn gather(env: &Env, tool: &Tool, p: &Probe) -> Result<Facts> {
     match src.kind()? {
         "log" | "file" => {
             let path = env.expand(&ctx.expand(src.log.as_ref().or(src.file.as_ref()).unwrap())?);
-            let Some(path) = newest(&path) else {
+            let files = candidates(&path);
+            let Some(first) = files.first() else {
                 facts.missing = true;
                 return Ok(facts);
             };
-            let text = run::read_tail(&path, 1 << 20)?;
-            let mtime = std::fs::metadata(&path)
-                .and_then(|m| m.modified())
-                .ok()
-                .and_then(|m| m.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_secs() as i64);
+            let mtime_of = |p: &Path| {
+                std::fs::metadata(p)
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|m| m.duration_since(UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs() as i64)
+            };
+            let mut mtime = mtime_of(first);
             let found = if src.log.is_some() {
-                last_line(&text, re.as_ref())
+                // A rotated log: the last matching line may be in an older file.
+                let mut hit = None;
+                for f in files.iter().take(MAX_ROTATED) {
+                    if let Some(fields) = last_line(&run::read_tail(f, 1 << 20)?, re.as_ref()) {
+                        mtime = mtime_of(f);
+                        hit = Some(fields);
+                        break;
+                    }
+                }
+                hit
             } else {
+                let text = run::read_tail(first, 1 << 20)?;
                 Some(match &re {
                     Some(re) => match re.captures_iter(&text).last() {
                         Some(c) => captures(re, &c),
@@ -181,7 +214,16 @@ fn gather(env: &Env, tool: &Tool, p: &Probe) -> Result<Facts> {
             if src.user {
                 c.arg("--user");
             }
-            c.args(["-u", &unit, "-n", "500", "-o", "short-unix", "--no-pager", "-q"]);
+            c.args([
+                "-u",
+                &unit,
+                "-n",
+                "500",
+                "-o",
+                "short-unix",
+                "--no-pager",
+                "-q",
+            ]);
             let out = proc::run(&mut c, None, Duration::from_secs(10))?;
             let text = out.stdout_text();
             // Each line starts with its time: `1700000000.123456 host process[pid]: message`.
@@ -254,7 +296,7 @@ fn gather(env: &Env, tool: &Tool, p: &Probe) -> Result<Facts> {
         }
         other => bail!("unknown source {other}"),
     }
-    if let Some(field) = &p.time {
+    if let Some(field) = time {
         facts.time = facts.fields.get(field).and_then(|t| parse_time(t));
     }
     Ok(facts)
@@ -294,27 +336,46 @@ fn last_line(text: &str, re: Option<&regex::Regex>) -> Option<BTreeMap<String, S
     None
 }
 
-/// The path, or with a `*` in its file name, the newest file that matches.
-fn newest(path: &Path) -> Option<PathBuf> {
-    let name = path.file_name()?.to_string_lossy().into_owned();
+/// How many files of a rotated log are read, newest first, to find a matching line.
+const MAX_ROTATED: usize = 5;
+
+/// The path, or with a `*` in its file name, the files that match, newest first (compressed
+/// ones left out: they cannot be read as text).
+fn candidates(path: &Path) -> Vec<PathBuf> {
+    let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+        return Vec::new();
+    };
     if !name.contains('*') {
-        return path.is_file().then(|| path.to_path_buf());
+        return if path.is_file() {
+            vec![path.to_path_buf()]
+        } else {
+            Vec::new()
+        };
     }
-    let (pre, post) = name.split_once('*')?;
-    let dir = path.parent()?;
-    std::fs::read_dir(dir)
-        .ok()?
+    let (Some((pre, post)), Some(dir)) = (name.split_once('*'), path.parent()) else {
+        return Vec::new();
+    };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut found: Vec<(Option<std::time::SystemTime>, PathBuf)> = rd
         .flatten()
         .filter(|e| {
             let n = e.file_name().to_string_lossy().into_owned();
-            n.len() >= pre.len() + post.len() && n.starts_with(pre) && n.ends_with(post)
+            n.len() >= pre.len() + post.len()
+                && n.starts_with(pre)
+                && n.ends_with(post)
+                && ![".gz", ".xz", ".zst", ".bz2"]
+                    .iter()
+                    .any(|z| n.ends_with(z))
         })
         .filter_map(|e| {
             let m = e.metadata().ok()?;
             m.is_file().then(|| (m.modified().ok(), e.path()))
         })
-        .max_by_key(|(m, _)| *m)
-        .map(|(_, p)| p)
+        .collect();
+    found.sort_by_key(|f| std::cmp::Reverse(f.0));
+    found.into_iter().map(|(_, p)| p).collect()
 }
 
 /// A time in a log: seconds or milliseconds since 1970, RFC 3339 (`Z` or an offset), or a local
@@ -365,7 +426,9 @@ pub fn parse_time(s: &str) -> Option<i64> {
         Some(sign * (oh * 3600 + om * 60))
     };
     match offset {
-        Some(off) => Some(poste_core::time::days_from_civil(y, mo, d) * 86_400 + h * 3600 + mi * 60 + se - off),
+        Some(off) => Some(
+            poste_core::time::days_from_civil(y, mo, d) * 86_400 + h * 3600 + mi * 60 + se - off,
+        ),
         None => local(y, mo, d, h, mi, se),
     }
 }
@@ -405,8 +468,20 @@ pub fn detail(p: &Probe, r: &Reading) -> String {
         .unwrap_or_else(|| "{state} · {age}".into());
     let empty = BTreeMap::new();
     let mut ctx = Ctx::new(&empty, None);
-    for (k, v) in &r.facts.fields {
-        ctx.set_str(k, v);
+    // One source: its fields as they are; several: `<source>.<field>` and `<source>.age`.
+    for (source, f) in &r.facts {
+        let prefix = if source.is_empty() {
+            String::new()
+        } else {
+            format!("{source}.")
+        };
+        for (k, v) in &f.fields {
+            ctx.set_str(&format!("{prefix}{k}"), v);
+        }
+        if !source.is_empty() {
+            let age = f.time.map(|t| age_text((now() - t).max(0) as u64));
+            ctx.set_str(&format!("{source}.age"), &age.unwrap_or_default());
+        }
     }
     ctx.set_str("state", &r.label);
     ctx.set_str("age", &r.age.map(age_text).unwrap_or_default());
@@ -497,7 +572,7 @@ pub fn watch(env: &Env, tools: &[Tool], force: bool) -> Vec<String> {
                 Ok(r) => r,
                 Err(e) => {
                     errors.push(format!("{e:#}"));
-                    let mut r = classify(p, Facts::default(), t_now);
+                    let mut r = classify(p, BTreeMap::new(), t_now);
                     r.state = "error".into();
                     r.label = "Error".into();
                     r.ok = false;
@@ -563,7 +638,10 @@ pub fn watch(env: &Env, tools: &[Tool], force: bool) -> Vec<String> {
     if let Ok(rd) = std::fs::read_dir(tiles_dir(env)) {
         for e in rd.flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
-            if let Some(id) = name.strip_prefix("tool.").and_then(|n| n.strip_suffix(".json")) {
+            if let Some(id) = name
+                .strip_prefix("tool.")
+                .and_then(|n| n.strip_suffix(".json"))
+            {
                 if !tiles.contains(&format!("tool.{id}")) {
                     let _ = std::fs::remove_file(e.path());
                 }
@@ -586,7 +664,10 @@ mod tests {
         assert_eq!(parse_time("1700000000"), Some(1_700_000_000));
         assert_eq!(parse_time("1700000000123"), Some(1_700_000_000));
         assert_eq!(parse_time("2023-11-14T22:13:20Z"), Some(1_700_000_000));
-        assert_eq!(parse_time("2023-11-14T23:13:20.5+01:00"), Some(1_700_000_000));
+        assert_eq!(
+            parse_time("2023-11-14T23:13:20.5+01:00"),
+            Some(1_700_000_000)
+        );
         assert_eq!(parse_time("2023-11-14 21:13:20-0100"), Some(1_700_000_000));
         assert!(parse_time("2023-11-14 22:13:20").is_some());
         assert_eq!(parse_time("yesterday"), None);
@@ -616,31 +697,39 @@ states = [
             time: Some(1000 - age),
             ..Facts::default()
         };
-        let r = classify(&p, at("connected", 5), 1000);
-        assert_eq!((r.state.as_str(), r.label.as_str(), r.ok, r.level), ("up", "Connected", true, "ok"));
+        let one = |f: Facts| BTreeMap::from([(String::new(), f)]);
+        let r = classify(&p, one(at("connected", 5)), 1000);
+        assert_eq!(
+            (r.state.as_str(), r.label.as_str(), r.ok, r.level),
+            ("up", "Connected", true, "ok")
+        );
         assert_eq!(r.age, Some(5));
-        assert_eq!(classify(&p, at("resumed", 5), 1000).state, "up");
-        assert_eq!(classify(&p, at("connected", 900), 1000).state, "stale");
-        assert_eq!(classify(&p, at("connected", 900), 1000).level, "warn");
-        assert_eq!(classify(&p, at("disconnected", 900), 1000).state, "down");
-        assert_eq!(classify(&p, at("other", 5), 1000).state, "unknown");
-        assert_eq!(classify(&p, at("other", 5), 1000).level, "error");
+        assert_eq!(classify(&p, one(at("resumed", 5)), 1000).state, "up");
+        assert_eq!(classify(&p, one(at("connected", 900)), 1000).state, "stale");
+        assert_eq!(classify(&p, one(at("connected", 900)), 1000).level, "warn");
+        assert_eq!(
+            classify(&p, one(at("disconnected", 900)), 1000).state,
+            "down"
+        );
+        assert_eq!(classify(&p, one(at("other", 5)), 1000).state, "unknown");
+        assert_eq!(classify(&p, one(at("other", 5)), 1000).level, "error");
         let busy = Facts {
             fields: [("load".to_string(), "3.5".to_string())].into(),
             ..Facts::default()
         };
-        assert_eq!(classify(&p, busy, 1000).state, "busy");
+        assert_eq!(classify(&p, one(busy), 1000).state, "busy");
         let none = Facts {
             missing: true,
             ..Facts::default()
         };
-        assert_eq!(classify(&p, none, 1000).state, "none");
+        assert_eq!(classify(&p, one(none), 1000).state, "none");
     }
 
     #[test]
     fn last_matching_line_of_a_log() {
         let re = regex::Regex::new(r"^(?P<time>\S+) state=(?P<event>\w+)").unwrap();
-        let text = "2023-11-14T22:00:00Z state=up\nnoise\n2023-11-14T22:10:00Z state=down\nmore noise\n";
+        let text =
+            "2023-11-14T22:00:00Z state=up\nnoise\n2023-11-14T22:10:00Z state=down\nmore noise\n";
         let f = last_line(text, Some(&re)).unwrap();
         assert_eq!(f["event"], "down");
         assert_eq!(f["time"], "2023-11-14T22:10:00Z");
@@ -650,11 +739,13 @@ states = [
 
     #[test]
     fn details() {
-        let p = probe(r#"name = "x"
+        let p = probe(
+            r#"name = "x"
 source = { log = "/x" }
 states = []
-tile = { label = "X" }"#);
-        let mut r = classify(&p, Facts::default(), 0);
+tile = { label = "X" }"#,
+        );
+        let mut r = classify(&p, BTreeMap::new(), 0);
         r.label = "Up".into();
         r.age = Some(180);
         assert_eq!(detail(&p, &r), "Up · 3 min");
@@ -665,17 +756,60 @@ tile = { label = "X" }"#);
     }
 
     #[test]
-    fn newest_file_of_a_pattern() {
+    fn files_of_a_pattern_newest_first() {
         let d = tempfile::tempdir().unwrap();
         std::fs::write(d.path().join("app-1.log"), "a").unwrap();
         std::thread::sleep(Duration::from_millis(20));
         std::fs::write(d.path().join("app-2.log"), "b").unwrap();
+        std::fs::write(d.path().join("app-0.log.gz"), "c").unwrap();
         std::fs::write(d.path().join("other.txt"), "c").unwrap();
         assert_eq!(
-            newest(&d.path().join("app-*.log")).unwrap(),
-            d.path().join("app-2.log")
+            candidates(&d.path().join("app-*")),
+            [d.path().join("app-2.log"), d.path().join("app-1.log")]
         );
-        assert!(newest(&d.path().join("none-*.log")).is_none());
-        assert!(newest(&d.path().join("missing.log")).is_none());
+        assert!(candidates(&d.path().join("none-*.log")).is_empty());
+        assert!(candidates(&d.path().join("missing.log")).is_empty());
+    }
+
+    #[test]
+    fn two_sources_cross_their_facts() {
+        let p = probe(
+            r#"
+name = "tunnel"
+sources = { client = { log = "/x" }, link = { log = "/y" } }
+age = "client"
+ok = ["up"]
+states = [
+  { name = "off", when = { "client.state" = "disconnected" } },
+  { name = "dead", when = { "client.state" = "connected", "link.age_over" = "1m" } },
+  { name = "up", when = { "client.state" = "connected", "link.age_under" = "1m" } },
+  { name = "stray", when = { event = "x" } },
+]
+"#,
+        );
+        let f = |state: &str, age: i64| Facts {
+            fields: [("state".to_string(), state.to_string())].into(),
+            time: Some(1000 - age),
+            ..Facts::default()
+        };
+        let both = |client: Facts, link: Facts| {
+            BTreeMap::from([("client".to_string(), client), ("link".to_string(), link)])
+        };
+        // Connected for eight hours, the link proves itself every few seconds.
+        let r = classify(&p, both(f("connected", 28_800), f("", 14)), 1000);
+        assert_eq!((r.state.as_str(), r.age), ("up", Some(28_800)));
+        assert_eq!(
+            classify(&p, both(f("connected", 28_800), f("", 300)), 1000).state,
+            "dead"
+        );
+        assert_eq!(
+            classify(&p, both(f("disconnected", 5), f("", 5)), 1000).state,
+            "off"
+        );
+        // An unqualified key matches nothing with several sources.
+        assert_eq!(
+            classify(&p, both(f("other", 5), f("", 5)), 1000).state,
+            "unknown"
+        );
     }
 }

@@ -65,15 +65,24 @@ fn server(seen: Arc<Mutex<Vec<String>>>) -> u16 {
             r.read_exact(&mut body).unwrap();
             let parts: Vec<&str> = first.split_whitespace().collect();
             let (method, path) = (parts[0], parts[1]);
-            seen.lock().unwrap().push(format!("{method} {path} {auth} {}", String::from_utf8_lossy(&body)));
+            seen.lock().unwrap().push(format!(
+                "{method} {path} {auth} {}",
+                String::from_utf8_lossy(&body)
+            ));
             let ok_auth = auth == format!("Bearer {SECRET}");
             let port = me;
             let (code, out) = match path {
                 _ if !ok_auth => (401, json!({"error": "unauthorized"})),
                 "/services" => (200, json!({"items": [{"name": "api"}, {"name": "worker"}]})),
-                "/pages/1" => (200, json!({"items": [1, 2], "next": format!("http://127.0.0.1:{port}/pages/2")})),
+                "/pages/1" => (
+                    200,
+                    json!({"items": [1, 2], "next": format!("http://127.0.0.1:{port}/pages/2")}),
+                ),
                 "/pages/2" => (200, json!({"items": [3], "next": "/pages/3"})),
-                "/pages/3" => (200, json!({"items": [4], "next": "https://127.0.0.1/pages/4"})),
+                "/pages/3" => (
+                    200,
+                    json!({"items": [4], "next": "https://127.0.0.1/pages/4"}),
+                ),
                 "/pages/9" => (200, json!({"items": [9], "next": null})),
                 "/echo" => (200, json!({"token": SECRET, "note": "ok"})),
                 p if p.starts_with("/services/") => {
@@ -141,7 +150,12 @@ impl Fx {
             .env_remove("XDG_STATE_HOME")
             .env_remove("XDG_CACHE_HOME")
             .env_remove("POSTE_TOOL_PATH");
-        for v in ["CLAUDECODE", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "POSTE_AGENT"] {
+        for v in [
+            "CLAUDECODE",
+            "CODEX_SANDBOX",
+            "CODEX_SANDBOX_NETWORK_DISABLED",
+            "POSTE_AGENT",
+        ] {
             c.env_remove(v);
         }
         c.stdin(Stdio::null());
@@ -291,7 +305,11 @@ states = [
 
 fn now_local(offset_secs: i64) -> String {
     let out = Command::new("date")
-        .args(["-d", &format!("@{}", poste_now() - offset_secs), "+%Y-%m-%d %H:%M:%S"])
+        .args([
+            "-d",
+            &format!("@{}", poste_now() - offset_secs),
+            "+%Y-%m-%d %H:%M:%S",
+        ])
         .output()
         .unwrap();
     String::from_utf8_lossy(&out.stdout).trim().to_string()
@@ -329,9 +347,15 @@ fn a_command_runs_with_its_secret_and_shows_what_it_picked() {
     assert_eq!(code, 1);
     assert!(err.contains("not one of api, worker"), "{err}");
     let (_, out, _) = fx.run(&["demo", "status", "worker", "--json"]);
-    assert_eq!(serde_json::from_str::<Value>(&out).unwrap(), json!({"status": "running"}));
+    assert_eq!(
+        serde_json::from_str::<Value>(&out).unwrap(),
+        json!({"status": "running"})
+    );
     let seen = fx.seen.lock().unwrap().join("\n");
-    assert!(seen.contains(&format!("GET /services/api Bearer {SECRET}")), "{seen}");
+    assert!(
+        seen.contains(&format!("GET /services/api Bearer {SECRET}")),
+        "{seen}"
+    );
 }
 
 #[test]
@@ -371,8 +395,16 @@ fn a_confirmed_command_asks_without_a_terminal() {
     write(&fx.home.join("answer"), "deny\n");
     let (code, _, err) = fx.run(&["run", "--launcher", "demo", "restart", "api"]);
     assert_eq!(code, 1);
-    assert!(fx.read("notified").contains("Run demo restart api?"), "{err}");
-    assert!(!fx.seen.lock().unwrap().iter().any(|l| l.starts_with("POST")));
+    assert!(
+        fx.read("notified").contains("Run demo restart api?"),
+        "{err}"
+    );
+    assert!(!fx
+        .seen
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|l| l.starts_with("POST")));
     write(&fx.home.join("answer"), "allow\n");
     let (code, _, err) = fx.run(&["run", "--launcher", "demo", "restart", "worker"]);
     assert_eq!(code, 0, "{err}");
@@ -396,7 +428,10 @@ fn an_agent_gets_only_what_is_open_to_it() {
     assert!(err.contains("not open to agents"), "{err}");
     let (code, out, _) = fx.agent(&["demo", "status", "api"]);
     assert_eq!(code, 0);
-    assert_eq!(serde_json::from_str::<Value>(&out).unwrap(), json!({"status": "running"}));
+    assert_eq!(
+        serde_json::from_str::<Value>(&out).unwrap(),
+        json!({"status": "running"})
+    );
     let (code, _, err) = fx.agent(&["demo", "restart", "api", "--yes"]);
     assert_eq!(code, 1);
     assert!(err.contains("not open to agents"), "{err}");
@@ -448,7 +483,10 @@ fn probes_tiles_and_notifications() {
     assert_eq!(tile["lit"], true);
     assert_eq!(tile["level"], "ok");
     assert_eq!(tile["detail"], "Connected · 2 min");
-    assert_eq!(tile["action"], json!({"type": "launcher", "extension": "tool"}));
+    assert_eq!(
+        tile["action"],
+        json!({"type": "launcher", "extension": "tool"})
+    );
 
     // Not due yet: nothing changes; forced, the new state is notified.
     write(
@@ -458,15 +496,25 @@ fn probes_tiles_and_notifications() {
     fx.run(&["watch"]);
     assert!(!fx.read("notified").contains("Link"));
     fx.run(&["watch", "--all"]);
-    assert!(fx.read("notified").contains("Link | Down"), "{}", fx.read("notified"));
+    assert!(
+        fx.read("notified").contains("Link | Down"),
+        "{}",
+        fx.read("notified")
+    );
     let tile: Value =
         serde_json::from_str(&fx.read(".local/state/poste/tiles/tool.demo.link.json")).unwrap();
-    assert_eq!((tile["lit"].clone(), tile["level"].clone()), (json!(false), json!("error")));
+    assert_eq!(
+        (tile["lit"].clone(), tile["level"].clone()),
+        (json!(false), json!("error"))
+    );
 
     // The probe gone, its tile goes too.
     fx.tool("demo", "description = \"x\"\n");
     fx.run(&["watch"]);
-    assert!(!fx.home.join(".local/state/poste/tiles/tool.demo.link.json").exists());
+    assert!(!fx
+        .home
+        .join(".local/state/poste/tiles/tool.demo.link.json")
+        .exists());
 }
 
 #[test]
@@ -475,7 +523,14 @@ fn launcher_entries() {
     demo(&fx);
     let (_, out, _) = fx.run(&["launcher"]);
     let v: Value = serde_json::from_str(&out).unwrap();
-    let by_id = |id: &str| v.as_array().unwrap().iter().find(|e| e["id"] == id).cloned().unwrap();
+    let by_id = |id: &str| {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == id)
+            .cloned()
+            .unwrap()
+    };
     assert_eq!(
         by_id("demo.services")["action"],
         json!({"type": "command", "command": "poste tool run --launcher demo services"})
@@ -485,7 +540,10 @@ fn launcher_entries() {
         json!({"type": "submenu", "command": "poste tool launcher demo status"})
     );
     assert_eq!(by_id("demo.peek")["action"]["type"], "terminal");
-    assert_eq!(by_id("demo.login")["action"]["command"], "poste tool login demo");
+    assert_eq!(
+        by_id("demo.login")["action"]["command"],
+        "poste tool login demo"
+    );
     assert_eq!(by_id("demo.probe.link")["subtitle"], "Not read yet");
 
     let (_, out, _) = fx.run(&["launcher", "demo", "restart"]);
@@ -534,9 +592,14 @@ fn mcp_server() {
         }
         serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap()
     };
-    let r = ask(json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}));
+    let r = ask(
+        json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}),
+    );
     assert_eq!(r["result"]["serverInfo"]["name"], "poste-tool");
-    assert_eq!(ask(json!({"jsonrpc": "2.0", "method": "notifications/initialized"})), Value::Null);
+    assert_eq!(
+        ask(json!({"jsonrpc": "2.0", "method": "notifications/initialized"})),
+        Value::Null
+    );
     let r = ask(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}));
     let names: Vec<&str> = r["result"]["tools"]
         .as_array()
@@ -549,13 +612,20 @@ fn mcp_server() {
         r["result"]["tools"][0]["inputSchema"]["properties"]["service"]["enum"],
         json!(["api", "worker"])
     );
-    let r = ask(json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "demo_status", "arguments": {"service": "api"}}}));
+    let r = ask(
+        json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "demo_status", "arguments": {"service": "api"}}}),
+    );
     assert_eq!(r["result"]["isError"], false);
     assert_eq!(r["result"]["content"][0]["text"], r#"{"status":"running"}"#);
-    let r = ask(json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "demo_echo", "arguments": {}}}));
+    let r = ask(
+        json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "demo_echo", "arguments": {}}}),
+    );
     assert_eq!(r["result"]["isError"], true);
-    let r = ask(json!({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "probe_state", "arguments": {"probe": "demo.link"}}}));
-    let state: Value = serde_json::from_str(r["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    let r = ask(
+        json!({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "probe_state", "arguments": {"probe": "demo.link"}}}),
+    );
+    let state: Value =
+        serde_json::from_str(r["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(state["state"], "none");
     let r = ask(json!({"jsonrpc": "2.0", "id": 6, "method": "nope"}));
     assert_eq!(r["error"]["code"], -32601);
@@ -569,10 +639,16 @@ fn pages_stay_on_their_origin() {
     demo(&fx);
     let (code, _, err) = fx.run(&["demo", "pages"]);
     assert_eq!(code, 1);
-    assert!(err.contains("pagination: the next page is not on http://127.0.0.1"), "{err}");
+    assert!(
+        err.contains("pagination: the next page is not on http://127.0.0.1"),
+        "{err}"
+    );
     let (code, out, err) = fx.run(&["demo", "short"]);
     assert_eq!(code, 0, "{err}");
-    assert_eq!(serde_json::from_str::<Value>(&out).unwrap(), json!([1, 2, 3]));
+    assert_eq!(
+        serde_json::from_str::<Value>(&out).unwrap(),
+        json!([1, 2, 3])
+    );
 }
 
 #[test]
@@ -585,7 +661,10 @@ fn an_agent_reads_what_failed_not_what_the_service_said() {
     let (code, _, err) = fx.agent(&["demo", "broken"]);
     assert_eq!(code, 1);
     assert!(err.contains("step 1 (http) failed: GET 127.0.0.1"), "{err}");
-    assert!(err.contains("answered 404") && !err.contains("no such thing"), "{err}");
+    assert!(
+        err.contains("answered 404") && !err.contains("no such thing"),
+        "{err}"
+    );
     let (code, _, err) = fx.agent(&["demo", "status", "api", "--dry-run"]);
     assert_eq!(code, 1);
     assert!(err.contains("not for an agent"), "{err}");
@@ -610,7 +689,49 @@ fn a_tool_breaking_a_rule_is_not_run() {
     );
     let (code, _, err) = fx.run(&["loose", "rm", "a"]);
     assert_eq!(code, 1);
-    assert!(err.contains("loose is not usable") && err.contains("remote shell"), "{err}");
+    assert!(
+        err.contains("loose is not usable") && err.contains("remote shell"),
+        "{err}"
+    );
     let (_, out, _) = fx.run(&["launcher"]);
     assert_eq!(out.trim(), "[]");
+}
+
+#[test]
+fn two_sources_and_a_rotated_log() {
+    let fx = fx();
+    fx.tool(
+        "net",
+        r#"
+[vars]
+logs = "~/logs"
+
+[[probe]]
+name = "tunnel"
+sources = { client = { log = "{logs}/client.log*", match = 'state=(?P<state>\w+)' }, link = { log = "{logs}/link.log", match = 'pong' } }
+age = "client"
+ok = ["up"]
+labels = { up = "Connected", dead = "Connected but dead", off = "Off" }
+states = [
+  { name = "off", when = { "client.state" = "disconnected" } },
+  { name = "dead", when = { "client.state" = "connected", "link.age_over" = "1m" } },
+  { name = "up", when = { "client.state" = "connected", "link.missing" = false } },
+]
+"#,
+    );
+    assert_eq!(fx.run(&["check"]).0, 0, "{}", fx.run(&["check"]).1);
+    // The state line is in the rotated file; the current one has none.
+    write(&fx.home.join("logs/client.log.1"), "state=connected\n");
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    write(&fx.home.join("logs/client.log"), "noise only\n");
+    write(&fx.home.join("logs/link.log"), "pong\n");
+    let (_, out, err) = fx.run(&["probe", "--json", "tunnel"]);
+    let v: Value = serde_json::from_str(&out).unwrap_or_else(|_| panic!("{out}{err}"));
+    assert_eq!(v[0]["state"], "up", "{out}");
+    fx.tool("bad", "[[probe]]\nname = \"p\"\nsources = { a = { log = \"/x\" } }\nstates = [{ name = \"s\", when = { missing = true } }]\n");
+    let (_, out, _) = fx.run(&["check"]);
+    assert!(
+        out.contains("name its source (<source>.missing), one of a"),
+        "{out}"
+    );
 }
