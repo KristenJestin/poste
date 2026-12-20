@@ -1,8 +1,11 @@
 # Tiles format
 
 The island's control center shows, in the grid of its connections (network, Bluetooth, VPN,
-Tailscale, four per row) and after them, tiles that programs put there, without knowing them. A
-click whose action leaves the island (`app`, `command`, `url`) closes the control center first. A program writes one JSON file per tile; the island
+Tailscale) and after them, tiles that programs put there, without knowing them. The grid has three
+columns; a machine with more tiles widens it in `~/.config/poste-island/control-center.json`
+(`{ "connections": { "columns": 4 } }`, 2 to 6, read live), a file its data repository links
+there. A click whose action leaves the island (`app`, `command`, `url`) closes the control center
+first. A program writes one JSON file per tile; the island
 watches the folder and redraws. This document is the contract. The reference implementation is
 `components/StateTiles.qml` of the island, and `poste tool watch` writes the tiles of the probes
 (docs/tool-format.md).

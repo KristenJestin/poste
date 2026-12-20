@@ -21,9 +21,25 @@ Item {
   implicitHeight: column.implicitHeight
 
   readonly property var locale: Qt.locale("en_GB")
-  // Tiles sit on a grid of 3 columns, whatever is shown.
   // The width of a tile in a grid of `columns` (8 between tiles).
   function tileWidth(columns) { return Math.floor((width - 8 * (columns - 1)) / columns) }
+
+  // Settings of this machine, in ~/.config/poste-island/control-center.json (put there by its
+  // data repository, absent elsewhere): { "connections": { "columns": 4 } } widens the grid of
+  // the connections for a machine with more of them. 3 columns by default, 2 to 6 accepted.
+  property var settings: ({})
+  readonly property int connectionColumns: {
+    var c = settings.connections && Number(settings.connections.columns)
+    return c >= 2 && c <= 6 ? Math.floor(c) : 3
+  }
+  FileView {
+    path: Quickshell.env("HOME") + "/.config/poste-island/control-center.json"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: { try { cc.settings = JSON.parse(text()) || {} } catch (e) { cc.settings = {} } }
+    onLoadFailed: cc.settings = {}
+  }
   property int monthOffset: 0
   // The calendar: today and its week; a click on the date unfolds the month.
   property bool monthOpen: false
@@ -412,12 +428,12 @@ Item {
     Rectangle { width: parent.width; height: 1; color: cc.host.withAlpha(cc.host.colorText, 0.08) }
 
     // ---------------------------------------------------------------- tiles
-    // Two grids: the connections, four per row (a click opens their module inside the island),
-    // with the tiles of programs after them; then the settings, three per row (Sound opens its
-    // module, the other two switch in place).
+    // Two grids: the connections, three per row unless the machine says otherwise (a click opens
+    // their module inside the island), with the tiles of programs after them; then the settings,
+    // three per row (Sound opens its module, the other two switch in place).
     Flow {
       id: connections
-      readonly property int columns: 4
+      readonly property int columns: cc.connectionColumns
       width: parent.width
       spacing: 8
       Tile {
