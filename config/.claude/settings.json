@@ -10,6 +10,9 @@
   "includeCoAuthoredBy": false,
   "includeGitInstructions": false,
   "permissions": {
+    "allow": [
+      "mcp__pencil"
+    ],
     "defaultMode": "auto"
   },
   "statusLine": {
@@ -18,14 +21,32 @@
     "padding": 0,
     "refreshInterval": 5
   },
+  "enabledPlugins": {
+    "cloudflare@cloudflare": true
+  },
+  "extraKnownMarketplaces": {
+    "cloudflare": {
+      "source": {
+        "source": "github",
+        "repo": "cloudflare/skills"
+      }
+    }
+  },
   "language": "French",
   "feedbackSurveyRate": 0,
   "effortLevel": "high",
+  "modelSettings": {
+    "claude-opus-5-5": {
+      "effortLevel": "medium"
+    }
+  },
+  "autoCompactWindow": 400000,
   "awaySummaryEnabled": false,
   "showClearContextOnPlanAccept": true,
   "autoMemoryEnabled": false,
   "skipWorkflowUsageWarning": true,
   "theme": "dark",
+  "switchModelsOnFlag": false,
   "skipAutoPermissionPrompt": true,
   "autoMode": {
     "environment": [
@@ -40,6 +61,5 @@
       "**Trusted repo**: The git repository the agent started in (/home/kris) - no remotes configured, so scope is local-only; this is effectively a home-directory checkout with no tracked files",
       "**Routine under /home/kris**: local system inspection and package management (journalctl, coredumpctl, pacman, systemctl) appear routine for this user"
     ]
-  },
-  "autoCompactWindow": 400000
+  }
 }
