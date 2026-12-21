@@ -448,7 +448,16 @@ Item {
   // Read from the list of mounted widgets rather than held by hand: when the
   // middle screen changes (screen unplugged, Navette screens), the new screen's widget can
   // load before the old one is destroyed; the binding follows in every order.
-  readonly property var vpnService: findVpnService(nativeWidgetOn(vpnId, primaryScreenName))
+  // The children of a widget (`data`) are not watched by a binding: the lookups below run again
+  // when the list of widgets changes and, while a service is still missing, every 5 s for 5 min.
+  property int serviceLookups: 0
+  Timer {
+    interval: 5000
+    repeat: true
+    running: (!root.vpnService || !root.tsService) && root.serviceLookups < 60
+    onTriggered: root.serviceLookups++
+  }
+  readonly property var vpnService: serviceLookups >= 0 ? findVpnService(nativeWidgetOn(vpnId, primaryScreenName)) : null
   function findVpnService(item) {
     var kids = item && item.data ? item.data : []
     for (var i = 0; i < kids.length; i++) {
@@ -462,7 +471,7 @@ Item {
 
   // Tailscale (Omarchy's own widget): same idea, its Service child holds the
   // CLI state. The tile shows once tailscale is installed.
-  readonly property var tsService: findTsService(nativeWidgetOn(tsId, primaryScreenName))
+  readonly property var tsService: serviceLookups >= 0 ? findTsService(nativeWidgetOn(tsId, primaryScreenName)) : null
   function findTsService(item) {
     var kids = item && item.data ? item.data : []
     for (var i = 0; i < kids.length; i++) {
@@ -473,6 +482,16 @@ Item {
   }
   readonly property bool tsAvailable: !!tsService && tsService.installed === true
   readonly property bool tsConnected: !!tsService && tsService.active === true
+
+  // For the `connections` IPC: where a widget is mounted, and what its service says.
+  function serviceState(id, service, on) {
+    return {
+      mounted: nativeWidgets.filter(function(w) { return w.id === id }).map(function(w) { return w.screen }),
+      service: !!service,
+      installed: !!service && service.installed === true,
+      on: on
+    }
+  }
 
   function toggleNativePanel(id, screenName) {
     var item = nativeWidgetOn(id, screenName)
@@ -1238,6 +1257,16 @@ Item {
     function menu(): string { root.toggleMenuOn(root.focusedScreen); return "ok" }
     function notifications(): string { root.toggleNotificationsOn(root.focusedScreen); return "ok" }
     function unread(): string { return String(root.unreadCount) }
+    // What the VPN and Tailscale tiles rest on, to tell why one is missing (read only).
+    function connections(): string {
+      return JSON.stringify({
+        primaryScreen: root.primaryScreenName,
+        screens: Quickshell.screens.map(function(s) { return String(s.name) + "@" + s.x }),
+        lookups: root.serviceLookups,
+        vpn: root.serviceState(root.vpnId, root.vpnService, root.vpnConnected),
+        tailscale: root.serviceState(root.tsId, root.tsService, root.tsConnected)
+      })
+    }
     function close(): string { root.closeAll(); return "ok" }
   }
 
