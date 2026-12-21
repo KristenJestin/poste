@@ -16,13 +16,17 @@ Item {
 
   property var tiles: []
   property string signature: ""
+  // The `updated` of each tile, by id, apart from `tiles`: a writer that only says it is still
+  // there (each run of `poste tool watch`) moves this map, not the tiles, so they are not rebuilt.
+  property var updatedById: ({})
   // Seconds since 1970, moved every 30 s so that a tile can turn stale on its own.
   property real now: Date.now() / 1000
   Timer { interval: 30000; running: true; repeat: true; onTriggered: st.now = Date.now() / 1000 }
 
   function stale(t) {
     var after = Number(t.staleAfter) || 300
-    return !t.updated || st.now - Number(t.updated) > after
+    var updated = st.updatedById[t.id]
+    return !updated || st.now - Number(updated) > after
   }
 
   // Whether a click opens something outside the island (the launcher stays inside).
@@ -55,7 +59,10 @@ Item {
       } catch (e) { }
     }
     list.sort(function(a, b) { return String(a.id) < String(b.id) ? -1 : 1 })
-    var sig = JSON.stringify(list)
+    var updated = {}
+    for (var j = 0; j < list.length; j++) updated[list[j].id] = list[j].updated
+    if (JSON.stringify(updated) !== JSON.stringify(updatedById)) updatedById = updated
+    var sig = JSON.stringify(list, function(k, v) { return k === "updated" ? undefined : v })
     if (sig === signature) return
     signature = sig
     tiles = list
