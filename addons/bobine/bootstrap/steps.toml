@@ -11,6 +11,7 @@ id = "bobine"
 title = "Bobine (film and series player) in ~/.local/bin"
 github = "KristenJestin/bobine"
 prerelease = true
+prerelease_tag = "v*-beta.*"
 asset = "bobine-{version}-linux-x86_64.tar.gz"
 script = "bobine-{version}-linux-x86_64/install.sh"
 version = ["@HOME@/.local/bin/bobine", "--version"]

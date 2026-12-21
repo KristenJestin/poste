@@ -121,10 +121,19 @@ pub(crate) fn succeeds(cmd: &[String]) -> bool {
 
 // ------------------------------------------------------------------ versions
 
-/// Version of a tag or of a `--version` line: last word, without a leading `v`.
+/// Version of a tag or of a `--version` line, without a leading `v`: the first word that starts
+/// with a digit (`bobine 0.3.0-beta.6 (beta, 3f2a9c1d7b44)` -> `0.3.0-beta.6`), else the last word.
 pub fn norm(s: &str) -> String {
-    let w = s.split_whitespace().last().unwrap_or("");
-    w.strip_prefix('v').unwrap_or(w).to_string()
+    fn bare(w: &str) -> &str {
+        w.strip_prefix('v').unwrap_or(w)
+    }
+    let w = s
+        .split_whitespace()
+        .map(bare)
+        .find(|w| w.starts_with(|c: char| c.is_ascii_digit()))
+        .or_else(|| s.split_whitespace().last().map(bare))
+        .unwrap_or("");
+    w.to_string()
 }
 
 /// `pacman -Q` version without its package release (`0.1.2-1` -> `0.1.2`).
@@ -983,6 +992,8 @@ mod tests {
         assert_eq!(norm("v0.1.2"), "0.1.2");
         assert_eq!(norm("melodie 0.1.1-beta.9"), "0.1.1-beta.9");
         assert_eq!(norm("strata v1.0.0-local.8561a63"), "1.0.0-local.8561a63");
+        assert_eq!(norm("bobine 0.3.0-beta.6 (beta, 3f2a9c1d7b44)"), "0.3.0-beta.6");
+        assert_eq!(norm("tool v2.1.0 (stable, abc123)"), "2.1.0");
         assert_eq!(strip_pkgrel("0.1.2-1"), "0.1.2");
         assert_eq!(strip_pkgrel("1.0.0-local.abc"), "1.0.0-local.abc");
         assert_eq!(strip_pkgrel("4.0.4-12"), "4.0.4");
