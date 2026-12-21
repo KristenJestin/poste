@@ -45,6 +45,7 @@ Item {
     subDefs = ({})
     refreshExtensions(false)
     if (!hiddenScan.running) hiddenScan.running = true
+    if (!steamIconScan.running) steamIconScan.running = true
     windowsProc.running = true
     selected = 0
     field.text = ""
@@ -115,6 +116,33 @@ Item {
         launcher.rebuild()
       }
     }
+  }
+  // Steam writes its game entries with the generic "steam" icon; the game's own icon is in
+  // its library cache: <appid>/<sha1 of the icon>.jpg (32x32). appid -> file path.
+  property var steamIcons: ({})
+  Process {
+    id: steamIconScan
+    // ~/.steam/steam is usually a link to the other one: only the first that exists is walked.
+    command: ["bash", "-c", "for d in \"$HOME/.local/share/Steam/appcache/librarycache\" \"$HOME/.steam/steam/appcache/librarycache\"; do [ -d \"$d\" ] && exec find -L \"$d\" -mindepth 2 -maxdepth 2 -regextype posix-extended -regex '.*/[0-9]+/[0-9a-f]{40}\\.jpg' 2>/dev/null; done"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var map = {}, lines = String(text || "").split("\n")
+        for (var i = 0; i < lines.length; i++) {
+          var m = /\/([0-9]+)\/[0-9a-f]{40}\.jpg$/.exec(lines[i])
+          if (m) map[m[1]] = lines[i]
+        }
+        // Rebuilt only when an icon changed: most opens find the same ones.
+        if (JSON.stringify(map) === JSON.stringify(launcher.steamIcons)) return
+        launcher.steamIcons = map
+        launcher.rebuild()
+      }
+    }
+  }
+  function appIconOf(app) {
+    var m = /steam:\/\/rungameid\/([0-9]+)/.exec(String(app.execString || ""))
+    if (m && steamIcons[m[1]]) return "file://" + encodeURI(steamIcons[m[1]])
+    return app.icon ? Quickshell.iconPath(app.icon, true) : ""
   }
   // Desktop ids hidden by a shown extension ("hiddenApps"; "prefix*" for a family of ids):
   // entries a program installs and that the extension replaces.
@@ -287,6 +315,9 @@ Item {
   //               search engines. 'yt' + space (or Enter / → on the
   //               YouTube row) enters the engine, then Enter opens the results
   //               page. Ctrl+B on 'Search the web' offers them too.
+  //               open (optional): { match, url ("…%s…") }: when the input matches
+  //               the regex 'match', the first row opens 'url' directly (GitHub:
+  //               'owner/repo' opens the repository).
   // A source script prints [{ id, name, subtitle, icon, keywords, path?, action: {...},
   // actions: [{ label, icon, action }] }]. Results are cached `ttl` seconds.
   readonly property string configPath: Quickshell.env("HOME") + "/.config/poste-island/launcher/launcher.json"
@@ -441,12 +472,20 @@ Item {
       var kws = [].concat(e.keyword).map(function(k) { return String(k).toLowerCase() })
       if (kws.indexOf(kw.toLowerCase()) === -1) continue
       return { id: "engine:" + kws[0], name: String(e.name), icon: e.icon, url: String(e.url),
-               keyword: kws.join(" "), keywords: e.keywords || [],
+               keyword: kws.join(" "), keywords: e.keywords || [], open: e.open,
                subtitle: String(e.url).replace(/^https?:\/\//, "").split("/")[0] + " · " + kws.join(" or ") + " + space" }
     }
     return null
   }
   function engineUrlFor(engine, text) { return engine.url.replace("%s", encodeURIComponent(String(text).trim())) }
+  // The engine's direct address for the input ('open'), "" when it does not match.
+  function engineOpenFor(engine, text) {
+    var o = engine.open
+    text = String(text).trim()
+    if (!o || !o.match || String(o.url || "").indexOf("%s") === -1) return ""
+    try { if (!new RegExp(o.match).test(text)) return "" } catch (e) { return "" }
+    return String(o.url).replace("%s", function() { return encodeURI(text) })
+  }
 
   // extCache[id] = { items: [...], at: ms, loading: bool, started: ms }
   property var extCache: ({})
@@ -683,12 +722,12 @@ Item {
   function itemKey(entry, extId) {
     return extId ? "ext:" + extId + ":" + String(entry.id || entry.name) : "item:" + String(entry.name)
   }
-  function itemRow(entry, pathLabel, extId) {
+  function itemRow(entry, pathLabel, extId, badge) {
     // The rows of a sub-list are not pinned and do not count in the usage.
     var key = String(extId).indexOf("sub:") === 0 ? "" : itemKey(entry, extId)
     return { kind: "item", title: String(entry.name || ""), subtitle: pathLabel || String(entry.subtitle || ""),
       icon: iconSourceOf(entry.icon), glyph: glyphOf(entry.icon, "󰀻"), chevron: false, key: key, pinned: isPinned(key),
-      ref: JSON.stringify({ item: entry, ext: extId || "" }) }
+      ref: JSON.stringify(badge ? { item: entry, ext: extId || "", badge: badge } : { item: entry, ext: extId || "" }) }
   }
   function extensionRow(ext) {
     var c = extCache[ext.id]
@@ -792,7 +831,7 @@ Item {
     var name = app ? String(app.name) : (w.cls || "Window")
     return { kind: "window", title: "Switch to " + name,
       subtitle: (w.title && w.title !== name ? w.title + "  ·  " : "") + windowWhere(w),
-      icon: app && app.icon ? Quickshell.iconPath(app.icon, true) : Quickshell.iconPath(w.cls, true),
+      icon: app ? (appIconOf(app) || Quickshell.iconPath(w.cls, true)) : Quickshell.iconPath(w.cls, true),
       glyph: "󰖯", chevron: false, key: "", pinned: false,
       ref: JSON.stringify({ address: w.address, app: app ? String(app.id) : "" }) }
   }
@@ -813,7 +852,7 @@ Item {
   function appRow(app) {
     var key = "app:" + app.id
     return { kind: "app", title: String(app.name), subtitle: String(app.genericName || app.comment || ""),
-      icon: app.icon ? Quickshell.iconPath(app.icon, true) : "", glyph: "󰀻", chevron: false, key: key, pinned: isPinned(key), ref: String(app.id) }
+      icon: appIconOf(app), glyph: "󰀻", chevron: false, key: key, pinned: isPinned(key), ref: String(app.id) }
   }
   // An address: a domain name, localhost or an IPv4, with optional port and path.
   // Without protocol: https, except localhost and IPs (a local service is rarely on https).
@@ -830,6 +869,10 @@ Item {
     var rows = []
     if (tab === "apps" && currentExt.indexOf("engine:") === 0) {
       var eng = engineById(currentExt)
+      var direct = eng && q ? engineOpenFor(eng, query) : ""
+      if (direct)
+        rows.push({ kind: "url", title: "Open " + query.trim(), subtitle: direct.replace(/^https?:\/\//, ""),
+          icon: iconSourceOf(eng.icon), glyph: glyphOf(eng.icon, "󰖟"), chevron: false, key: "", pinned: false, ref: direct })
       if (eng && q)
         rows.push({ kind: "web", title: "Search " + eng.name + " for “" + query.trim() + "”",
           subtitle: engineUrlFor(eng, query).replace(/^https?:\/\//, "").split("/")[0],
@@ -925,9 +968,11 @@ Item {
         for (var ci = 0; ci < cached.length; ci++) {
           var ns = q ? matchScore(cached[ci], q) : 0
           if (ns < 0) continue
-          var irow = itemRow(cached[ci], extensions[ey].name + " › " + String(cached[ci].subtitle || cached[ci].name), extensions[ey].id)
-          // Out of its extension, an entry with a verb says what Enter does ('Record Unity'),
-          // so it is not mistaken for the app of the same name ('Stop recording' stays as is).
+          var irow = itemRow(cached[ci], extensions[ey].name + " › " + String(cached[ci].subtitle || cached[ci].name), extensions[ey].id,
+                             String(extensions[ey].badge || ""))
+          // Out of its extension, an entry with a verb says what Enter does ('Record Unity',
+          // 'Stop recording' as is) and wears its extension's badge unless it has its own, so it
+          // is not mistaken for the app of the same name.
           var verb = String(cached[ci].verb || "")
           if (verb && irow.title.toLowerCase().indexOf(verb.toLowerCase() + " ") !== 0) irow.title = verb + " " + irow.title
           cands.push({ row: irow, s: ns })
@@ -1182,6 +1227,8 @@ Item {
     if (row.kind === "app") {
       if (actionId === "open") launchApp(row.ref)
       else if (actionId === "copy-name") copyText(row.title)
+      // Shown in the default file manager (FileManager1, Strata here): Nautilus
+      // is gone since Omarchy 4.6.
       else if (actionId === "reveal") Quickshell.execDetached(["sh", "-c",
         "for d in \"$HOME/.local/share/applications\" /usr/local/share/applications /usr/share/applications \"$HOME/.local/share/flatpak/exports/share/applications\" /var/lib/flatpak/exports/share/applications; do " +
         "f=\"$d/$1.desktop\"; [ -e \"$f\" ] && exec gdbus call --session --dest org.freedesktop.FileManager1 " +
@@ -1199,8 +1246,6 @@ Item {
         clipFile.setText(JSON.stringify(clipHistory, null, 2) + "\n")
         keepOpen = true
       }
-      // Shown in the default file manager (FileManager1, Strata here): Nautilus
-      // is gone since Omarchy 4.6.
     } else if (row.kind === "calc") {
       copyText(row.ref)
     } else if (row.kind === "window") {
@@ -1504,10 +1549,12 @@ Item {
       required property bool chevron
       required property bool pinned
       required property string ref
-      // Pill on the logo: 'switch' for an open window, or the one
-      // an extension element asks for ('badge', e.g. preset).
-      readonly property string badge: kind === "window" ? "󰁔" : kind === "item" ? (function() {
-        try { return String(JSON.parse(ref).item.badge || "") } catch (e) { return "" }
+      // Pill on the logo: what Enter does when it is not launching the app. 'switch' for an
+      // open window, 'list' for an extension (opens a sub-list), the extension's badge for its
+      // entries in the main list ('record'), or the one an entry asks for ('badge', e.g. preset).
+      readonly property string badge: kind === "window" ? "󰁔" : kind === "extension" ? "󰉹" : kind === "item" ? (function() {
+        // The entry's own badge wins, even empty (no pill), over its extension's.
+        try { var r = JSON.parse(ref); return String(r.item.badge !== undefined ? r.item.badge : (r.badge || "")) } catch (e) { return "" }
       })() : ""
       // System command waiting for confirmation (second Enter).
       readonly property bool confirming: kind === "system" && launcher.confirmPending !== "" && launcher.confirmPending === ref

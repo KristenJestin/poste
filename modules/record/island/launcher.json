@@ -22,7 +22,8 @@
         "type": "script",
         "command": "poste record items"
       },
-      "highlight": true
+      "highlight": true,
+      "badge": "󰑋"
     }
   ]
 }

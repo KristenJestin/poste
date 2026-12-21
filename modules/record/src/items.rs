@@ -164,10 +164,11 @@ pub fn desktop_icons(env: &Env) -> HashMap<String, String> {
     icons
 }
 
-/// The two entries shown during a recording: Stop and Pause / Resume.
+/// The two entries shown during a recording: Stop and Pause / Resume. Their badge is empty:
+/// the extension's 'record' badge would say the opposite of what Enter does.
 pub fn items_recording(label: &str, file: &str, paused: bool) -> Vec<Item> {
     let quoted = dirname(file).replace('\'', "'\\''");
-    vec![
+    let mut out = vec![
         item(
             "stop".into(),
             "Stop recording".into(),
@@ -199,7 +200,11 @@ pub fn items_recording(label: &str, file: &str, paused: bool) -> Vec<Item> {
             vec![],
             None,
         ),
-    ]
+    ];
+    for it in &mut out {
+        it.badge = Some(String::new());
+    }
+    out
 }
 
 /// The entries at rest: presets, windows, screens, region.

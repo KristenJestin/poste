@@ -90,6 +90,10 @@
       "keyword": "gh",
       "name": "GitHub",
       "url": "https://github.com/search?q=%s&type=repositories",
+      "open": {
+        "match": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$",
+        "url": "https://github.com/%s"
+      },
       "icon": "~/.config/poste-island/launcher/icons/github.png",
       "keywords": [
         "github",

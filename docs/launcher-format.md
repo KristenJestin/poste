@@ -40,6 +40,9 @@ The reference implementation is `components/Launcher.qml` of the island.
 - `rootItems: false`: the results only show inside the extension, not in the main list.
 - `requires` (optional): a command that must be in the `PATH` (or `plugin:<id>`, an installed
   Omarchy plugin), one value or a list; otherwise the extension is hidden.
+- `badge` (optional): a glyph pinned on the icon of the extension's entries in the main list,
+  to say what Enter does (Record: `󰑋`). An entry's own `badge` wins, an empty one meaning no pill
+  (Record's Stop and Pause). An extension row itself always wears the sub-list badge.
 - `hiddenApps` (optional): desktop ids (without `.desktop`) the launcher no longer lists as apps
   while the extension is shown, `prefix*` for a family of ids. For entries a program installs and
   that the extension replaces (`"hiddenApps": ["unityhub-unity-editor*"]`).

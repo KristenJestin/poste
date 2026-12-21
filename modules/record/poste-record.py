@@ -455,6 +455,8 @@ def items():
         out.append(item("pause", "Resume recording" if p["paused"] else "Pause recording", p["label"],
                         "󰐊" if p["paused"] else "󰏤", cmd_of("toggle"), verb="Resume" if p["paused"] else "Pause",
                         keywords=["pause", "resume"]))
+        for it in out:
+            it["badge"] = ""  # not the extension's 'record' badge: Enter stops or pauses
         print(json.dumps(out))
         return
     _, presets = load_config()
