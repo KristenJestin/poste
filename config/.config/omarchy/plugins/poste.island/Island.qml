@@ -365,9 +365,12 @@ Item {
     var list = Quickshell.screens.slice().sort(function(a, b) { return a.x - b.x })
     return list.length ? String(list[Math.floor((list.length - 1) / 2)].name) : ""
   }
+  // The VPN and Tailscale panels (and their tiles) only where the machine placed them in its bar
+  // (shell.json, generated per machine): installed somewhere is not wanted there.
   function nativePanelIdsFor(screenName) {
     return nativePanelIds.filter(function(id) {
-      return singleScreenPanelIds.indexOf(id) < 0 || String(screenName) === primaryScreenName
+      return singleScreenPanelIds.indexOf(id) < 0
+        || (String(screenName) === primaryScreenName && barEntrySettings(id).id === id)
     })
   }
   readonly property color foreground: Color.bar.text
