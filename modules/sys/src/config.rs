@@ -564,7 +564,23 @@ pub fn mode_fixes(layout: &Layout, env: &Env) -> Vec<ModeFix> {
         if is_local(rel, &layout.local_paths) {
             continue;
         }
-        let in_repo = match layout.entries.iter().find(|e| e.rel == *rel) {
+        let entry = layout.entries.iter().find(|e| e.rel == *rel);
+        // A generated file is an ordinary file of `~`, not a link: its own permissions count.
+        if let Some(e) = entry.filter(|e| matches!(e.kind, Kind::Generated(_))) {
+            if let Ok(md) = std::fs::symlink_metadata(&e.dest) {
+                let from = md.mode() & 0o777;
+                if md.is_file() && from != *want {
+                    out.push(ModeFix {
+                        rel: rel.clone(),
+                        path: e.dest.clone(),
+                        from,
+                        to: *want,
+                    });
+                }
+            }
+            continue;
+        }
+        let in_repo = match entry {
             Some(e) => e.src.clone(),
             None => layout.root.join(rel),
         };
@@ -1077,13 +1093,18 @@ pub fn apply(
 }
 
 /// Writes an ordinary file atomically (a possible link is replaced, not followed).
-fn write_text(dest: &Path, text: &str) -> Result<()> {
+/// `mode`: the permissions of `config/.poste/modes`, given before the rename so the content is
+/// never readable more widely.
+fn write_text(dest: &Path, text: &str, mode: Option<u32>) -> Result<()> {
     let parent = dest
         .parent()
         .context("destination without a parent folder")?;
     std::fs::create_dir_all(parent)?;
     let tmp = parent.join(format!(".poste-tmp-{}-gen", std::process::id()));
     std::fs::write(&tmp, text)?;
+    if let Some(mode) = mode {
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(mode))?;
+    }
     std::fs::rename(&tmp, dest).with_context(|| format!("writing {}", dest.display()))
 }
 
@@ -1099,7 +1120,7 @@ fn apply_generated(layout: &Layout, env: &Env, e: &Entry, op: &Op, stamp: &str) 
         let new_repo = generated_take_home_text(layout, e)?;
         let sets = layout.overrides.get(&e.rel).cloned().unwrap_or_default();
         text = crate::overrides::generate(&new_repo, &sets)?;
-        write_text(&e.src, &new_repo)?;
+        write_text(&e.src, &new_repo, None)?;
         println!(
             "  taken back into the repository (overridden values put back): config/{}",
             e.rel
@@ -1109,7 +1130,7 @@ fn apply_generated(layout: &Layout, env: &Env, e: &Entry, op: &Op, stamp: &str) 
         let bak = backup(env, &e.dest, stamp)?;
         println!("  backup: {}", env.display(&bak));
     }
-    write_text(&e.dest, &text)?;
+    write_text(&e.dest, &text, layout.modes.get(&e.rel).copied())?;
     Ok(text)
 }
 

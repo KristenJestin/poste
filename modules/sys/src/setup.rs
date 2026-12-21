@@ -875,6 +875,35 @@ mod tests {
     }
 
     #[test]
+    fn a_generated_file_gets_its_restricted_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let (_d, repo, env) = fixture();
+        let dest = with_override(&repo, &env);
+        fs::create_dir_all(repo.join("config/.poste")).unwrap();
+        fs::write(repo.join("config/.poste/modes"), ".config/a/s.json 0600\n").unwrap();
+        let o = Opts {
+            take_repo: vec![".config/a/clash".into()],
+            ..opts(true, false)
+        };
+        let _ = run(&env, &repo, &o).unwrap();
+        let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&dest), 0o600, "written with its mode");
+        // Widened by hand: the generated file itself is restricted again, not the repository's.
+        fs::set_permissions(&dest, fs::Permissions::from_mode(0o644)).unwrap();
+        let _ = run(&env, &repo, &opts(true, false)).unwrap();
+        assert_eq!(mode(&dest), 0o600);
+        // Regenerated (the repository changed): still restricted.
+        fs::write(
+            repo.join("config/.config/a/s.json"),
+            SJ.replace("\"x\": 1", "\"x\": 2"),
+        )
+        .unwrap();
+        let _ = run(&env, &repo, &opts(true, false)).unwrap();
+        assert!(fs::read_to_string(&dest).unwrap().contains("\"x\": 2"));
+        assert_eq!(mode(&dest), 0o600);
+    }
+
+    #[test]
     fn override_take_home_restores_repository_values_or_refuses() {
         let (_d, repo, env) = fixture();
         let dest = with_override(&repo, &env);
