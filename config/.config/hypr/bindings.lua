@@ -63,6 +63,24 @@ o.bind("PRINT", "Screenshot", os.getenv("HOME") .. "/.config/omarchy/plugins/pos
 -- SUPER+E: Strata on the active terminal's folder (Nautilus stays installed). Explicit
 -- path: an old Omarchy `strata` package may still be in /usr/bin, first in the PATH.
 o.bind("SUPER + E", "File manager (cwd)", { launch = '"$HOME/.local/bin/strata" "$(omarchy-cmd-terminal-cwd)"' })
+
+-- SUPER+RETURN over Strata: Strata's own "open a terminal here" (CTRL+ALT+T), on the folder it
+-- shows; Omarchy's terminal everywhere else. Strata does not keep its working directory on
+-- that folder, so Omarchy's lookup of the active window's directory cannot find it.
+local omarchy_terminal = o.launch_terminal()
+local function terminal_here()
+  local window = hl.get_active_window()
+  if window and window.class == "io.github.lgse.Strata" then
+    hl.dispatch(hl.dsp.send_key_state({ mods = "CTRL ALT", key = "T", state = "down" }))
+    hl.timer(function()
+      hl.dispatch(hl.dsp.send_key_state({ mods = "CTRL ALT", key = "T", state = "up" }))
+    end, { timeout = 50, type = "oneshot" })
+  else
+    omarchy_terminal()
+  end
+end
+o.bind_commands[terminal_here] = "omarchy-launch-terminal"
+o.rebind("SUPER + RETURN", "Terminal", terminal_here)
 -- SUPER+SHIFT+M: Omamail mail (was: Spotify, uninstalled).
 hl.unbind("SUPER + SHIFT + M")
 o.bind("SUPER + SHIFT + M", "Mail (Omamail)", "omarchy-shell shell toggle omamail '{}'")
