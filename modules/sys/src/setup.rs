@@ -626,11 +626,11 @@ mod tests {
         let conf = fs::read_to_string(home.join(".config/x.conf")).unwrap();
         assert!(conf.starts_with("mine = 1\n") && conf.contains("k:p = "));
         let before = fs::read_to_string(env.manifest_file()).unwrap();
-        run(&env, &repo, &opts(true, false)).unwrap();
+        let _ = run(&env, &repo, &opts(true, false)).unwrap();
         assert_eq!(fs::read_to_string(env.manifest_file()).unwrap(), before);
         // The module disappears from the repository: its files and its line go, the rest is intact.
         fs::remove_dir_all(&m).unwrap();
-        run(&env, &repo, &opts(true, false)).unwrap();
+        let _ = run(&env, &repo, &opts(true, false)).unwrap();
         assert!(!env.modules_dir().join("rec").exists());
         assert_eq!(
             fs::read_to_string(home.join(".config/x.conf")).unwrap(),
@@ -688,7 +688,7 @@ mod tests {
     #[test]
     fn local_file_already_linked_stays_as_is() {
         let (_d, repo, env) = fixture();
-        run(
+        let _ = run(
             &env,
             &repo,
             &Opts {
@@ -702,7 +702,7 @@ mod tests {
         fs::write(env.config_file(), "local = [\".config/a\"]\n").unwrap();
         // A whole folder as local: nothing is created or removed any more.
         let before = fs::read_to_string(env.manifest_file()).unwrap();
-        run(&env, &repo, &opts(true, false)).unwrap();
+        let _ = run(&env, &repo, &opts(true, false)).unwrap();
         assert!(env.home.join(".config/a/clash").is_symlink());
         assert_eq!(fs::read_to_string(env.manifest_file()).unwrap(), before);
     }
@@ -719,7 +719,7 @@ mod tests {
             take_repo: vec![".config/a/clash".into()],
             ..opts(true, false)
         };
-        run(&env, &repo, &o).unwrap();
+        let _ = run(&env, &repo, &o).unwrap();
         let base = env.modules_dir().join("rec");
         assert!(base.join("poste-rec").is_file() && base.join("hypr/rec.lua").is_file());
         assert!(base.join("systemd/poste-rec.service").is_file());
@@ -734,13 +734,13 @@ mod tests {
         // Disabled: the preview alone removes nothing.
         fs::create_dir_all(env.config_file().parent().unwrap()).unwrap();
         fs::write(env.config_file(), "disabled = [\"rec\"]\n").unwrap();
-        run(&env, &repo, &opts(true, true)).unwrap();
+        let _ = run(&env, &repo, &opts(true, true)).unwrap();
         assert!(base.join("poste-rec").is_file());
         assert!(home
             .join(".config/systemd/user/poste-rec.service")
             .is_symlink());
         // For real: files, hypr/, island/, unit and line go; the rest is intact.
-        run(&env, &repo, &opts(true, false)).unwrap();
+        let _ = run(&env, &repo, &opts(true, false)).unwrap();
         assert!(!base.exists());
         assert!(fs::read_to_string(&log)
             .unwrap()
@@ -757,7 +757,7 @@ mod tests {
 
         // Enabled again: everything comes back.
         fs::write(env.config_file(), "disabled = []\n").unwrap();
-        run(&env, &repo, &opts(true, false)).unwrap();
+        let _ = run(&env, &repo, &opts(true, false)).unwrap();
         assert!(base.join("island/launcher.json").is_file());
         assert!(home
             .join(".config/systemd/user/poste-rec.service")
@@ -786,7 +786,7 @@ mod tests {
             take_repo: vec![".config/a/clash".into()],
             ..opts(true, false)
         };
-        run(&env, &repo, &o).unwrap();
+        let _ = run(&env, &repo, &o).unwrap();
         assert!(env.bin_dir().join("tool-prog-xyz").is_file(), "step ran");
         let base = env.modules_dir().join("tool");
         assert!(
@@ -829,7 +829,7 @@ mod tests {
             .any(|e| e.module == "config" && e.path.ends_with("a/s.json")));
         // Stable.
         let before = fs::read_to_string(env.manifest_file()).unwrap();
-        run(&env, &repo, &opts(true, false)).unwrap();
+        let _ = run(&env, &repo, &opts(true, false)).unwrap();
         assert_eq!(fs::read_to_string(env.manifest_file()).unwrap(), before);
 
         // The repository changes: regenerated without conflict, override kept.
@@ -882,7 +882,7 @@ mod tests {
             take_repo: vec![".config/a/clash".into()],
             ..opts(true, false)
         };
-        run(&env, &repo, &o).unwrap();
+        let _ = run(&env, &repo, &o).unwrap();
         let t = fs::read_to_string(&dest).unwrap();
         // Setting made by hand in ~: taken back into the repository, without the overridden value.
         fs::write(&dest, t.replace("\"x\": 1", "\"x\": 7")).unwrap();
@@ -939,7 +939,7 @@ mod tests {
         )
         .unwrap();
         let cur = fs::read_to_string(&dest).unwrap();
-        run(&env, &repo, &opts(true, true)).unwrap();
+        let _ = run(&env, &repo, &opts(true, true)).unwrap();
         assert_eq!(fs::read_to_string(&dest).unwrap(), cur);
     }
 }
