@@ -182,6 +182,7 @@ Item {
     property string detail: ""
     property bool lit: false
     property bool tailscaleMark: false   // Tailscale's own mark instead of a glyph
+    property string icon: ""             // an SVG file instead of the glyph (its shape only)
     property int columns: 3              // tiles per row of its grid
     signal activated()
     width: cc.tileWidth(columns)
@@ -202,12 +203,20 @@ Item {
         width: 22; height: 22
         Glyph {
           anchors.centerIn: parent
-          visible: !tile.tailscaleMark
+          visible: !tile.tailscaleMark && !tileIcon.ready
           width: implicitWidth; height: 22
           glyph: tile.glyph
           color: tile.lit ? cc.host.colorText : cc.host.withAlpha(cc.host.colorText, 0.55)
           fontFamily: cc.host.fontFamily
           pixelSize: 19
+        }
+        TintedSvg {
+          id: tileIcon
+          anchors.centerIn: parent
+          visible: ready
+          path: tile.icon
+          size: 18
+          color: tile.lit ? cc.host.colorText : cc.host.withAlpha(cc.host.colorText, 0.55)
         }
         TsPanel.TailscaleIcon {
           anchors.centerIn: parent
@@ -471,6 +480,7 @@ Item {
           required property var modelData
           readonly property bool stale: cc.host.stateTiles.stale(modelData)
           glyph: String(modelData.glyph || "󰋽")
+          icon: String(modelData.icon || "")
           label: String(modelData.label)
           detail: stale ? "Stale" : String(modelData.detail || "")
           lit: !stale && modelData.lit === true

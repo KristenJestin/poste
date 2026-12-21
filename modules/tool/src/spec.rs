@@ -501,6 +501,39 @@ pub struct Tile {
     /// A `.desktop` entry a click starts, instead of the launcher's "Tools".
     #[serde(default)]
     pub open: Option<String>,
+    /// An SVG of the tool's folder shown instead of the glyph (its shape, in the tile's color).
+    #[serde(default)]
+    pub icon: Option<String>,
+}
+
+/// The file of a tile's `icon`: a relative path to an SVG under the tool's folder (links and `..`
+/// resolved), at most 256 KiB.
+pub fn tile_icon(dir: &Path, icon: &str) -> Result<PathBuf> {
+    if icon.is_empty() || Path::new(icon).is_absolute() {
+        bail!("{icon}: a path relative to the tool's folder");
+    }
+    if !icon.to_ascii_lowercase().ends_with(".svg") {
+        bail!("{icon}: not an .svg file");
+    }
+    let root = dir
+        .canonicalize()
+        .with_context(|| format!("{}", dir.display()))?;
+    let file = root
+        .join(icon)
+        .canonicalize()
+        .with_context(|| format!("{icon}: no such file"))?;
+    if !file.starts_with(&root) {
+        bail!("{icon}: outside the tool's folder");
+    }
+    let meta = std::fs::metadata(&file)?;
+    if !meta.is_file() || meta.len() > 256 << 10 {
+        bail!("{icon}: not a file of at most 256 KiB");
+    }
+    let text = std::fs::read_to_string(&file).with_context(|| format!("{icon}: not text"))?;
+    if !text.contains("<svg") {
+        bail!("{icon}: not an SVG");
+    }
+    Ok(file)
 }
 
 /// A `.desktop` entry name: what `gtk-launch` is given, never a path or an option.

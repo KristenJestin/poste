@@ -305,6 +305,11 @@ pub fn check(tool: &Tool, all: &[Tool]) -> Vec<String> {
                 ));
             }
         }
+        if let Some(i) = p.tile.as_ref().and_then(|t| t.icon.as_ref()) {
+            if let Err(x) = spec::tile_icon(&tool.dir, i) {
+                e(format!("{at}: tile: icon: {x:#}"));
+            }
+        }
         if let Some(lit) = p.tile.as_ref().and_then(|t| t.lit.as_ref()) {
             for s in lit {
                 if !names.contains(s) {

@@ -37,6 +37,7 @@ removes its tiles when they are gone; `poste tool` owns the files whose name sta
 | `id` | unique; tiles are sorted by it. Without `id` or `label`, the file is ignored |
 | `label` | first line |
 | `glyph` | a glyph of the icon font |
+| `icon` | absolute path of an SVG shown instead of the glyph, in the tile's text color (its own colors dropped: draw filled paths); the glyph shows when it cannot be read |
 | `detail` | second line, muted |
 | `lit` | lit like an active tile |
 | `level` | `ok`, `warn` or `error` (for programs that read the tiles; the island shows `lit`) |

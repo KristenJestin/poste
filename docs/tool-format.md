@@ -205,7 +205,7 @@ all hold. It only reads.
 | `labels` | how a state reads (`up = "Connected"`) |
 | `watch` | the timer runs it this often (`30s`) and writes its state and tile |
 | `notify_on` | a notification when the state changes to one of these (needs `watch`) |
-| `tile` | `{ label, glyph, lit?, detail?, open? }`: an island tile (needs `watch`). `lit`: states where it is lit (`ok` by default); `detail`: `{state} · {age}` by default, fields allowed; `open`: a click starts the application of this `.desktop` entry (`open = "example-app"`: letters, digits, `.`, `_`, `-`, not first) instead of opening the launcher's "Tools" |
+| `tile` | `{ label, glyph, icon?, lit?, detail?, open? }`: an island tile (needs `watch`). `icon`: an SVG of the tool's folder (`icon = "mark.svg"`, a relative path that stays under it, at most 256 KiB), shown instead of the glyph in the tile's color: only its shape counts, so filled paths (no mask nor filter); the glyph stays the fallback. `lit`: states where it is lit (`ok` by default); `detail`: `{state} · {age}` by default, fields allowed; `open`: a click starts the application of this `.desktop` entry (`open = "example-app"`: letters, digits, `.`, `_`, `-`, not first) instead of opening the launcher's "Tools" |
 
 Sources (one kind each):
 

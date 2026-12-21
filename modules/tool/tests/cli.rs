@@ -855,3 +855,47 @@ fn a_broken_file_does_not_hide_a_good_tool_of_its_name() {
     );
     assert!(String::from_utf8_lossy(&o.stdout).contains("extra"));
 }
+
+#[test]
+fn a_tile_with_an_svg_icon() {
+    let fx = fx();
+    let dir = fx.data.join("tools/mark");
+    write(
+        &dir.join("mark.svg"),
+        "<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0h1v1z\"/></svg>",
+    );
+    write(&dir.join("not.svg"), "plain text");
+    write(&fx.data.join("tools/outside.svg"), "<svg/>");
+    let probe = |icon: &str| {
+        format!(
+            r#"
+[[probe]]
+name = "p"
+source = {{ exec = ["true"] }}
+watch = "30s"
+tile = {{ label = "Mark", glyph = "x", icon = "{icon}" }}
+states = [{{ name = "ok", when = {{ exit = 0 }} }}]
+"#
+        )
+    };
+    for (bad, why) in [
+        ("../outside.svg", "outside the tool's folder"),
+        ("not.svg", "not an SVG"),
+        ("gone.svg", "no such file"),
+    ] {
+        fx.tool("mark", &probe(bad));
+        let (code, out, _) = fx.run(&["check"]);
+        assert_eq!(code, 1, "{bad}: {out}");
+        assert!(out.contains(why), "{bad}: {out}");
+    }
+    fx.tool("mark", &probe("mark.svg"));
+    assert_eq!(fx.run(&["check"]).0, 0, "{}", fx.run(&["check"]).1);
+    assert_eq!(fx.run(&["watch"]).0, 0);
+    let tile: Value =
+        serde_json::from_str(&fx.read(".local/state/poste/tiles/tool.mark.p.json")).unwrap();
+    let icon = tile["icon"].as_str().unwrap();
+    assert!(
+        icon.starts_with('/') && icon.ends_with("tools/mark/mark.svg"),
+        "{icon}"
+    );
+}

@@ -700,6 +700,9 @@ pub fn watch(env: &Env, tools: &[Tool], force: bool) -> Vec<String> {
                     "detail": detail(p, &reading),
                     "lit": lit,
                     "level": reading.level,
+                    "icon": tile.icon.as_deref()
+                        .and_then(|i| spec::tile_icon(&tool.dir, i).ok())
+                        .map(|f| f.to_string_lossy().into_owned()),
                     "updated": t_now,
                     "staleAfter": (every * 3).max(90),
                     "action": match tile.open.as_deref().filter(|d| spec::valid_desktop(d)) {
