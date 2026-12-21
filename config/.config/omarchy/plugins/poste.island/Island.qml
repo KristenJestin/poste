@@ -397,6 +397,29 @@ Item {
   function run(command) { if (command) Util.execDetached(command) }
 
   property var nativeWidgets: []
+  // A native panel's component, compiled by the island from its plugin folder rather than taken
+  // from Omarchy's registry: Omarchy only compiles the widgets placed in its bar, and the registry
+  // handed to the island can go away when Omarchy reloads its plugins (around a screen lock), which
+  // left the panel's tile gone until the island restarted. Built once per id.
+  property var panelComponents: ({})
+  function panelComponentOf(id) {
+    if (id in panelComponents) return panelComponents[id]
+    var base = id.indexOf("omarchy.") === 0
+      ? (omarchyPath || "/usr/share/omarchy") + "/shell/plugins/panels/" + id.slice(8)
+      : Quickshell.env("HOME") + "/.config/omarchy/plugins/" + id
+    var url = "file://" + base + "/Panel.qml"
+    var comp = Qt.createComponent(url)
+    if (comp.status !== Component.Ready) {
+      // A plugin that is not installed here is no error.
+      var error = comp.errorString()
+      if (error.indexOf("No such file") < 0) console.warn("poste.island: panel " + id + ": " + error)
+      comp = null
+    }
+    panelComponents[id] = comp
+    return comp
+  }
+  // A panel mounted again looks for its service again, even after the lookups ran out.
+  onNativeWidgetsChanged: serviceLookups = 0
   // A widget reloaded in the same place (plugin registry read again) replaces the old one.
   function registerNativeWidget(id, screenName, item) {
     nativeWidgets = nativeWidgets.filter(function(w) {
@@ -1304,7 +1327,9 @@ Item {
                 anchors.centerIn: parent
                 readonly property var entry: root.barWidgetRegistry && root.barWidgetRegistry.widgets
                   ? root.barWidgetRegistry.widgets[modelData] : null
-                sourceComponent: entry ? entry.component : null
+                // Listed by the registry (enabled plugin), or no registry left to ask: always the
+                // island's own component, so a late compile by Omarchy never swaps the panel.
+                sourceComponent: entry || !root.barWidgetRegistry ? root.panelComponentOf(modelData) : null
                 onLoaded: {
                   if ("bar" in item) item.bar = root
                   if ("moduleName" in item) item.moduleName = modelData
