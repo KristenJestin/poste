@@ -589,6 +589,8 @@ pub fn tool_dirs(env: &Env, cfg: &Config) -> Vec<PathBuf> {
 #[derive(Debug)]
 pub struct Broken {
     pub file: PathBuf,
+    /// The tool's name when the file could be read (its folder's otherwise).
+    pub name: String,
     pub error: String,
     /// A valid tool hidden by an earlier one of the same name: the earlier one stays usable.
     pub shadowed: bool,
@@ -621,12 +623,18 @@ pub fn discover(env: &Env, cfg: &Config) -> (Vec<Tool>, Vec<Broken>) {
                             t.name,
                             env.display(&o.dir.join("tool.toml"))
                         ),
+                        name: t.name.clone(),
                         file,
                         shadowed: true,
                     }),
                     None => tools.push(t),
                 },
                 Err(e) => broken.push(Broken {
+                    name: file
+                        .parent()
+                        .and_then(|d| d.file_name())
+                        .map(|d| d.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
                     file,
                     error: format!("{e:#}"),
                     shadowed: false,

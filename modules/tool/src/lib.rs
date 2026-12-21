@@ -66,6 +66,7 @@ fn load() -> Result<(Env, Vec<Tool>, Vec<spec::Broken>)> {
         } else {
             broken.push(spec::Broken {
                 file: t.dir.join("tool.toml"),
+                name: t.name.clone(),
                 error: format!("{} (poste tool check)", errs.join("; ")),
                 shadowed: false,
             });
@@ -369,6 +370,9 @@ fn ask(runner: &Runner, tool: &Tool, cmd: &Command, given: &mut Vec<String>) -> 
         if !a.required() {
             break;
         }
+        if a.choices_from.is_some() {
+            runner.requires_met(cmd)?;
+        }
         let choices = runner.choices(tool, a)?;
         let hint = if choices.is_empty() {
             a.description.clone()
@@ -408,14 +412,11 @@ fn command(mut args: Vec<String>) -> Result<i32> {
         tools: &tools,
     };
     let name = args.first().context("poste tool <tool> <command>")?;
-    if let Some(b) = broken.iter().find(|b| {
-        !b.shadowed
-            && b.file
-                .parent()
-                .and_then(|d| d.file_name())
-                .is_some_and(|d| d == name.as_str())
-    }) {
-        bail!("{name} is not usable: {}", b.error);
+    // A usable tool of that name wins; otherwise a broken one says why there is none.
+    if !tools.iter().any(|t| &t.name == name) {
+        if let Some(b) = broken.iter().find(|b| !b.shadowed && &b.name == name) {
+            bail!("{name} is not usable: {}", b.error);
+        }
     }
     let tool = find_tool(&tools, name)?;
     let Some(cname) = args.get(1) else {

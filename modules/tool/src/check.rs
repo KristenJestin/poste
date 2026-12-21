@@ -126,6 +126,12 @@ pub fn check(tool: &Tool, all: &[Tool]) -> Vec<String> {
                         "{at}: <{}>: choices_from needs a command without arguments",
                         a.name
                     )),
+                    // The list is filled without asking: a command that must be confirmed would
+                    // run unconfirmed.
+                    Some(c) if c.confirm => e(format!(
+                        "{at}: <{}>: choices_from needs a command without confirm",
+                        a.name
+                    )),
                     _ => {}
                 }
                 if let Err(x) = template::check_path(&from.pick) {

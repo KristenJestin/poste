@@ -791,3 +791,67 @@ states = [{ name = "ok", when = { exit = 0 } }]
         json!({"type": "app", "desktop": "example-app.desktop-name"})
     );
 }
+
+#[test]
+fn an_optional_argument_left_out_is_empty() {
+    let fx = fx();
+    fx.tool(
+        "opt",
+        r#"
+[[command]]
+name = "say"
+args = [{ name = "word", optional = true }]
+step = [{ exec = ["echo", "[{word}]"] }]
+show = "{out}"
+"#,
+    );
+    let (code, out, err) = fx.run(&["opt", "say"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("[]"), "{out}");
+}
+
+#[test]
+fn a_list_from_a_command_keeps_its_gates() {
+    let fx = fx();
+    fx.tool(
+        "gates",
+        r#"
+[[command]]
+name = "names"
+confirm = true
+step = [{ exec = ["echo", "[]"] }]
+
+[[command]]
+name = "pick"
+agent = true
+args = [{ name = "n", choices_from = { command = "names", pick = "x" } }]
+step = [{ exec = ["true"] }]
+"#,
+    );
+    let (code, out, _) = fx.run(&["check"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("choices_from needs a command without confirm"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_broken_file_does_not_hide_a_good_tool_of_its_name() {
+    let fx = fx();
+    fx.tool("demo", "description = [\n");
+    let extra = fx.home.join("extra");
+    write(&extra.join("demo/tool.toml"), "description = \"extra\"\n");
+    let o = fx
+        .cmd(&["demo"])
+        .env("POSTE_TOOL_PATH", &extra)
+        .output()
+        .unwrap();
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(String::from_utf8_lossy(&o.stdout).contains("extra"));
+}

@@ -140,10 +140,10 @@ everything that leaves poste: output, notifications, errors, the journal, a dry 
 | --- | --- |
 | `name`, `description` | |
 | `choices` | the allowed values |
-| `choices_from` | `{ command, pick, ttl }`: the values come from another command of the tool (without arguments), at `pick` in its result, kept `ttl` (`5m`) |
+| `choices_from` | `{ command, pick, ttl }`: the values come from another command of the tool (without arguments), at `pick` in its result, kept `ttl` (`5m`). That command runs to fill the list, after the probes it and the asking command require, under its lock: it cannot be a `confirm` one |
 | `pattern` | a regular expression the whole value must match |
 | `type` | `string` (default), `int`, `duration` (`30s`, `5m`, `1h30m`, `2d`) |
-| `default`, `optional` | an argument with neither is required; a required one cannot follow an optional one |
+| `default`, `optional` | an argument with neither is required; a required one cannot follow an optional one. An optional one left out, without a default, is empty in the steps |
 | `allow_dash` | accept a value starting with `-` (refused by default: it would read as an option) |
 
 A value never holds a line break.

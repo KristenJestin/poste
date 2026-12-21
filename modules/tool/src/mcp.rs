@@ -16,6 +16,24 @@ fn tool_name(t: &Tool, c: &Command) -> String {
     format!("{}_{}", t.name, c.name)
 }
 
+/// The commands open to agents, by MCP name. Names may hold `_`, so two commands can meet on one
+/// name (`db_admin` `list`, `db` `admin_list`): such a name is left out rather than run the wrong one.
+fn agent_commands(tools: &[Tool]) -> Vec<(String, &Tool, &Command)> {
+    let all: Vec<(String, &Tool, &Command)> = tools
+        .iter()
+        .flat_map(|t| {
+            t.command
+                .iter()
+                .filter(|c| c.agent)
+                .map(move |c| (tool_name(t, c), t, c))
+        })
+        .collect();
+    all.iter()
+        .filter(|(n, _, _)| all.iter().filter(|(m, _, _)| m == n).count() == 1)
+        .cloned()
+        .collect()
+}
+
 fn schema(runner: &Runner, tool: &Tool, cmd: &Command) -> Value {
     let mut props = Map::new();
     let mut required = Vec::new();
@@ -55,21 +73,21 @@ fn schema(runner: &Runner, tool: &Tool, cmd: &Command) -> Value {
 fn list(runner: &Runner) -> Value {
     let mut tools = Vec::new();
     let mut probes = Vec::new();
-    for t in runner.tools {
-        for c in t.command.iter().filter(|c| c.agent) {
-            let mut desc = c.description.clone();
-            if !t.description.is_empty() {
-                desc = format!("{desc} ({}: {})", t.name, t.description);
-            }
-            if c.confirm {
-                desc.push_str(" Asks the user to allow it.");
-            }
-            tools.push(json!({
-                "name": tool_name(t, c),
-                "description": desc.trim(),
-                "inputSchema": schema(runner, t, c),
-            }));
+    for (name, t, c) in agent_commands(runner.tools) {
+        let mut desc = c.description.clone();
+        if !t.description.is_empty() {
+            desc = format!("{desc} ({}: {})", t.name, t.description);
         }
+        if c.confirm {
+            desc.push_str(" Asks the user to allow it.");
+        }
+        tools.push(json!({
+            "name": name,
+            "description": desc.trim(),
+            "inputSchema": schema(runner, t, c),
+        }));
+    }
+    for t in runner.tools {
         for p in &t.probe {
             probes.push(format!("{}.{}", t.name, p.name));
         }
@@ -138,12 +156,10 @@ fn call(runner: &Runner, params: &Value) -> Value {
             Err(e) => text_result(format!("{e:#}"), true),
         };
     }
-    let found = runner.tools.iter().find_map(|t| {
-        t.command
-            .iter()
-            .find(|c| c.agent && tool_name(t, c) == name)
-            .map(|c| (t, c))
-    });
+    let found = agent_commands(runner.tools)
+        .into_iter()
+        .find(|(n, _, _)| n == name)
+        .map(|(_, t, c)| (t, c));
     let Some((tool, cmd)) = found else {
         return text_result(format!("no tool {name}"), true);
     };

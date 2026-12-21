@@ -153,6 +153,19 @@ impl<'a> Runner<'a> {
         self.env.state_dir().join("tool")
     }
 
+    /// The probes a command requires, read now: the first one that is not ok stops it. Checked
+    /// before anything reaches the service, a list of `choices_from` included.
+    pub fn requires_met(&self, cmd: &Command) -> Result<()> {
+        for r in &cmd.requires {
+            let (pt, p) = spec::find_probe(self.tools, r)?;
+            let reading = probe::read(self.env, pt, p)?;
+            if !reading.ok {
+                bail!("requires {r}: {}", reading.label);
+            }
+        }
+        Ok(())
+    }
+
     /// The last list of an argument's `choices_from`, whatever its age, without asking the service
     /// (for a listing that must not wait: the MCP server's `tools/list`).
     pub fn cached_choices(&self, tool: &Tool, a: &Arg) -> Vec<String> {
@@ -162,16 +175,23 @@ impl<'a> Runner<'a> {
         let Some(from) = &a.choices_from else {
             return Vec::new();
         };
-        std::fs::read_to_string(self.choices_cache(tool, &from.command))
+        std::fs::read_to_string(self.choices_cache(tool, from))
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok())
             .unwrap_or_default()
     }
 
-    fn choices_cache(&self, tool: &Tool, command: &str) -> PathBuf {
-        self.env
-            .cache_dir()
-            .join(format!("tool/choices/{}.{command}.json", tool.name))
+    /// Where a list is kept: per command and per `pick`, two arguments may read the same command.
+    fn choices_cache(&self, tool: &Tool, from: &spec::ChoicesFrom) -> PathBuf {
+        let pick: String = from
+            .pick
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect();
+        self.env.cache_dir().join(format!(
+            "tool/choices/{}.{}.{pick}.json",
+            tool.name, from.command
+        ))
     }
 
     /// The list of an argument's `choices_from` (cached `ttl`).
@@ -188,7 +208,7 @@ impl<'a> Runner<'a> {
             .map(spec::duration)
             .transpose()?
             .unwrap_or(300);
-        let cache = self.choices_cache(tool, &from.command);
+        let cache = self.choices_cache(tool, from);
         if let Ok(meta) = std::fs::metadata(&cache) {
             let fresh = meta
                 .modified()
@@ -207,6 +227,17 @@ impl<'a> Runner<'a> {
         let cmd = tool
             .command(&from.command)
             .with_context(|| format!("choices_from: no command {}", from.command))?;
+        // The listing command keeps its own gates (check refuses one that must be confirmed).
+        self.requires_met(cmd)?;
+        let _lock = if cmd.locks() {
+            Some(Lock::take(
+                &self
+                    .state_dir()
+                    .join(format!("locks/{}.{}.lock", tool.name, cmd.name)),
+            )?)
+        } else {
+            None
+        };
         let raw = self.steps(tool, cmd, &BTreeMap::new(), &Opts::default())?;
         let list: Vec<String> = match template::pick(&raw.last_json, &from.pick)? {
             Value::Array(a) => a
@@ -279,13 +310,7 @@ impl<'a> Runner<'a> {
             return Ok((self.plan(tool, cmd, args)?, Vec::new()));
         }
         // Probes first: a list from the service (choices_from) needs what they check.
-        for r in &cmd.requires {
-            let (pt, p) = spec::find_probe(self.tools, r)?;
-            let reading = probe::read(self.env, pt, p)?;
-            if !reading.ok {
-                bail!("requires {r}: {}", reading.label);
-            }
-        }
+        self.requires_met(cmd)?;
         for a in &cmd.args {
             if let Some(v) = args.get(&a.name) {
                 let choices = self.choices(tool, a)?;
@@ -343,12 +368,17 @@ impl<'a> Runner<'a> {
     fn base_ctx<'c>(
         &self,
         tool: &'c Tool,
+        cmd: &Command,
         args: &BTreeMap<String, String>,
         lookup: Option<&'c template::Lookup<'c>>,
     ) -> Ctx<'c> {
         let mut ctx = Ctx::new(&tool.secrets, lookup);
         for (k, v) in &tool.vars {
             ctx.set_str(k, v);
+        }
+        // An optional argument left out, without a default, is empty in the steps.
+        for a in &cmd.args {
+            ctx.set_str(&a.name, "");
         }
         for (k, v) in args {
             ctx.set_str(k, v);
@@ -358,7 +388,7 @@ impl<'a> Runner<'a> {
 
     /// What a dry run prints: each step with its values, secrets as •••.
     fn plan(&self, tool: &Tool, cmd: &Command, args: &BTreeMap<String, String>) -> Result<Done> {
-        let mut ctx = self.base_ctx(tool, args, None);
+        let mut ctx = self.base_ctx(tool, cmd, args, None);
         let mut lines = Vec::new();
         for (i, step) in cmd.step.iter().enumerate() {
             let line = describe(&mut ctx, tool, step)?;
@@ -389,7 +419,7 @@ impl<'a> Runner<'a> {
                 )
             })
         };
-        let mut ctx = self.base_ctx(tool, args, Some(&lookup));
+        let mut ctx = self.base_ctx(tool, cmd, args, Some(&lookup));
         let mut picked: Vec<String> = Vec::new();
         let mut last_json = Value::Null;
         let mut last_out = String::new();

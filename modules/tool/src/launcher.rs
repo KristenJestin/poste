@@ -152,6 +152,7 @@ pub fn sub(runner: &Runner, tool: &Tool, cmd: &Command, given: &[String]) -> Res
             "action": { "type": "command", "command": line(&words) },
         })]);
     };
+    runner.requires_met(cmd)?;
     let choices = runner
         .choices(tool, arg)
         .with_context(|| format!("choices of <{}>", arg.name))?;
