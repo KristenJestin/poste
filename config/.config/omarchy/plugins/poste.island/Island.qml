@@ -229,6 +229,7 @@ Item {
   readonly property string focusedScreen: Hyprland.focusedMonitor ? String(Hyprland.focusedMonitor.name) : ""
 
   Component.onCompleted: {
+    lookUpServices()
     lockKnown = true
     blurProc.running = true
     refreshWorkspaces()
@@ -422,7 +423,7 @@ Item {
     return comp
   }
   // A panel mounted again looks for its service again, even after the lookups ran out.
-  onNativeWidgetsChanged: serviceLookups = 0
+  onNativeWidgetsChanged: { serviceLookups = 0; lookUpServices() }
   // A widget reloaded in the same place (plugin registry read again) replaces the old one.
   function registerNativeWidget(id, screenName, item) {
     nativeWidgets = nativeWidgets.filter(function(w) {
@@ -474,16 +475,22 @@ Item {
   // Read from the list of mounted widgets rather than held by hand: when the
   // middle screen changes (screen unplugged, Navette screens), the new screen's widget can
   // load before the old one is destroyed; the binding follows in every order.
-  // The children of a widget (`data`) are not watched by a binding: the lookups below run again
-  // when the list of widgets changes and, while a service is still missing, every 5 s for 5 min.
+  // The children of a widget (`data`) cannot be watched (no binding may read them): the lookups
+  // run when the list of widgets or the middle screen changes and, while a service is still
+  // missing, every 5 s for 5 min.
   property int serviceLookups: 0
   Timer {
     interval: 5000
     repeat: true
     running: (!root.vpnService || !root.tsService) && root.serviceLookups < 60
-    onTriggered: root.serviceLookups++
+    onTriggered: { root.serviceLookups++; root.lookUpServices() }
   }
-  readonly property var vpnService: serviceLookups >= 0 ? findVpnService(nativeWidgetOn(vpnId, primaryScreenName)) : null
+  function lookUpServices() {
+    vpnService = findVpnService(nativeWidgetOn(vpnId, primaryScreenName))
+    tsService = findTsService(nativeWidgetOn(tsId, primaryScreenName))
+  }
+  onPrimaryScreenNameChanged: lookUpServices()
+  property var vpnService: null
   function findVpnService(item) {
     var kids = item && item.data ? item.data : []
     for (var i = 0; i < kids.length; i++) {
@@ -497,7 +504,7 @@ Item {
 
   // Tailscale (Omarchy's own widget): same idea, its Service child holds the
   // CLI state. The tile shows once tailscale is installed.
-  readonly property var tsService: serviceLookups >= 0 ? findTsService(nativeWidgetOn(tsId, primaryScreenName)) : null
+  property var tsService: null
   function findTsService(item) {
     var kids = item && item.data ? item.data : []
     for (var i = 0; i < kids.length; i++) {
