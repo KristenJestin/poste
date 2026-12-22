@@ -59,6 +59,8 @@ end
 hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
 hl.gesture({ fingers = 4, direction = "left", action = function() hl.dispatch(hl.dsp.window.move({ workspace = "r+1" })) end })
 hl.gesture({ fingers = 4, direction = "right", action = function() hl.dispatch(hl.dsp.window.move({ workspace = "r-1" })) end })
+-- 3 fingers up: nothing (was: the AI console, qconsole).
+hl.gesture({ fingers = 3, direction = "up", action = "unset" })
 -- 3 fingers down: the Omarchy menu in the island, as SUPER+ALT+SPACE (was: the native menu).
 hl.gesture({ fingers = 3, direction = "down", action = "unset" })
 hl.gesture({ fingers = 3, direction = "down", action = function() hl.dispatch(hl.dsp.exec_cmd("omarchy-shell poste.island menu")) end })
