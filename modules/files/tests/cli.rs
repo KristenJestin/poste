@@ -238,3 +238,40 @@ fn search_on_an_old_index_restarts_the_walk() {
         ids(&s.search("shopping")) == [id(&new)]
     });
 }
+
+#[test]
+fn whole_path_found_outside_the_roots() {
+    let s = Sandbox::new();
+    let out = s.home.parent().unwrap().join("elsewhere/my shot.png");
+    fs::create_dir_all(out.parent().unwrap()).unwrap();
+    fs::write(&out, "x").unwrap();
+    let first = |q: &str| {
+        let o = s.cmd(&["search", q]);
+        assert!(o.status.success());
+        let text = String::from_utf8(o.stdout).unwrap();
+        text.lines().next().unwrap().to_string()
+    };
+    let out = out.to_str().unwrap();
+    assert_eq!(first(out), out);
+    // A folder, with or without its slash.
+    let dir = out.strip_suffix("my shot.png").unwrap();
+    assert_eq!(first(dir), dir);
+    // Under an exclusion, from the home folder.
+    let hidden = "Projects/site/build/player-build.js";
+    assert_eq!(
+        first(&format!("~/{hidden}")),
+        s.home.join(hidden).to_str().unwrap()
+    );
+    // Already in the index: once only.
+    let known = s.home.join("notes/pancake-recipe.md");
+    let o = s.cmd(&["search", known.to_str().unwrap()]);
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert_eq!(
+        text.lines()
+            .filter(|l| *l == known.to_str().unwrap())
+            .count(),
+        1
+    );
+    // Not there: nothing made up.
+    assert_eq!(first(&format!("{out}.missing")), "No results");
+}

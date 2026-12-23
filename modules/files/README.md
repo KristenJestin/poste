@@ -25,6 +25,8 @@ No daemon: nothing runs while you are not searching.
   gives almost nothing, one typo is allowed on the names (`invocie` finds `invoice`). Case is always ignored
   (`Huk19` finds `HUk19e.jpg`); the same case still adds to the score. Each keystroke is a
   `poste files search --json` process that reads the index again.
+- **A whole path** (`/tmp/shot.png`, `~/.config/app/settings.toml`), typed or pasted, comes first
+  when it exists, even outside the roots or under an exclusion.
 - **Recent files**, shown before anything is typed: the ones opened from the launcher (Enter goes
   through `poste files open`, which remembers them in `~/.local/state/poste/files-recent`), merged
   with the desktop's own list, `~/.local/share/recently-used.xbel` (freedesktop, filled by GTK
@@ -109,7 +111,7 @@ never followed. Changes count from the next walk (SUPER+D, or `poste files refre
 `~/.config/poste/files.toml` (optional):
 
 ```toml
-roots = ["~", "/srv/data", "~/.local/share/notes"]   # indexed folders (default: ["~"])
+roots = ["~", "/tmp", "~/.local/share/notes"]   # indexed folders (default: ["~"])
 limit = 30                      # results given to the launcher
 ```
 

@@ -153,7 +153,12 @@ fn run(env: &Env, cmd: Cmd) -> Result<()> {
                 Some(l) => l.clamp(1, 200),
                 None => Config::load(env)?.limit,
             };
-            let hits = store::load(env)?.search(&query, limit);
+            let mut hits = store::load(env)?.search(&query, limit);
+            if let Some(exact) = index::existing_path(env, &query) {
+                hits.retain(|h| h.path != exact.path);
+                hits.insert(0, exact);
+                hits.truncate(limit);
+            }
             // Results first, housekeeping after.
             print_hits(env, &hits, json);
             if let Err(e) = store::refresh_if_stale(env) {

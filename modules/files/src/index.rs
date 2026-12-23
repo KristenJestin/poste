@@ -19,6 +19,22 @@ pub struct Hit {
     pub is_dir: bool,
 }
 
+/// The query when it is the whole path (absolute, or from `~/`) of something that exists: found
+/// even outside the roots or under an exclusion, since it was asked for by name.
+pub fn existing_path(env: &poste_core::Env, query: &str) -> Option<Hit> {
+    let query = query.trim();
+    if !query.starts_with('/') && !query.starts_with("~/") {
+        return None;
+    }
+    // Collected again: no slash at the end, as in the index.
+    let path: PathBuf = env.expand(query).components().collect();
+    let is_dir = path.metadata().ok()?.is_dir();
+    Some(Hit {
+        path: path.to_str()?.to_string(),
+        is_dir,
+    })
+}
+
 /// Header of the index: number of entries, walk duration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Meta {
