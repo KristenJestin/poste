@@ -24,8 +24,8 @@ function isImageTag(tag) {
   return !!name && name[1].toLowerCase() === "img"
 }
 
-// The body renders as StyledText so notifications can use the markup the
-// body-markup capability advertises (see Service.qml). StyledText honours
+// The body is drawn as StyledText by poste.island/components/NotificationMarkup.js, which lets
+// no image through either: this is the first of the two guards. StyledText honours
 // <img src>, and a remote src makes the shell issue an unauthenticated GET
 // with no user action, so image tags go before the renderer sees them.
 //
@@ -75,18 +75,6 @@ function stripImageTags(text) {
   }
 
   return out
-}
-
-// What the card renders, and the last thing to touch the string before Qt parses
-// it. The newline rewrite belongs here rather than in the card because it inserts
-// `<br/>` into text stripImageTags chose to KEEP, and a kept tag may hold a `<` of
-// its own: `<x`, newline, `<img src="http://…">` is one tag named `x` to both the
-// stripper and Qt, until the rewrite splits it into `<x<br/>` and a live image tag
-// the input never contained. Measured against Qt 6.11.2: the rewritten form
-// fetches, the original does not. So strip again after, and what Qt parses is what
-// was checked last.
-function styledBody(body, app, appIcon) {
-  return stripImageTags(sanitizeBody(body, app, appIcon).replace(/\r\n|\r|\n/g, "<br/>"))
 }
 
 function sanitizeBody(body, app, appIcon) {
@@ -455,7 +443,6 @@ if (typeof module !== "undefined") {
   module.exports = {
     isChromiumDerived: isChromiumDerived,
     sanitizeBody: sanitizeBody,
-    styledBody: styledBody,
     summaryStartsWithGlyph: summaryStartsWithGlyph,
     shouldBypassDnd: shouldBypassDnd,
     isEphemeralApp: isEphemeralApp,

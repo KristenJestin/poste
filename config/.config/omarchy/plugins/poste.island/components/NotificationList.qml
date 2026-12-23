@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Effects
 import Quickshell
 import "AgentBrand.js" as AgentBrand
+import "NotificationMarkup.js" as NotificationMarkup
 
 // Recent notifications, opened from the unread dot: newest first, relative
 // time, app tile; hover shows a cross to drop one, "Tout effacer" drops all,
@@ -269,8 +270,8 @@ Item {
         Text {
           width: parent.width
           visible: text !== ""
-          text: String(row.modelData.body || "")
-          textFormat: Text.PlainText
+          text: NotificationMarkup.styled(row.modelData.body)
+          textFormat: Text.StyledText
           wrapMode: Text.Wrap
           maximumLineCount: 2
           elide: Text.ElideRight

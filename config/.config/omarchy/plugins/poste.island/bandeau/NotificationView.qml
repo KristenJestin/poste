@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 import "../components"
+import "../components/NotificationMarkup.js" as NotificationMarkup
 
 // The banner's notifications, at the top left of the screen, in the manner of the Ding
 // notification library: each card comes in from above as a 44 px circle holding only its
@@ -84,7 +85,7 @@ Item {
     var look = source.present(row) || {}
     return {
       title: String(look.title || "Notification"),
-      body: String(look.body || ""),
+      body: NotificationMarkup.styled(look.body),
       icon: String(look.icon || ""),
       crop: !!look.crop,
       glyph: String(look.glyph || ""),
@@ -281,10 +282,11 @@ Item {
       // ---------------------------------------------------- natural size
       TextMetrics { id: titleMetrics; font: titleText.font; text: card.title }
       TextMetrics { id: countMetrics; font: countText.font; text: countText.text }
-      TextMetrics { id: bodyMetrics; font: bodyText.font; text: card.body }
+      // A Text, not a TextMetrics: the body is markup.
+      Text { id: bodyMetrics; visible: false; font: bodyText.font; text: card.body; textFormat: Text.StyledText }
       readonly property real textWidth: Math.ceil(Math.min(view.maxTextWidth, Math.max(
         titleMetrics.advanceWidth + (count > 1 ? countMetrics.advanceWidth + 6 : 0),
-        body === "" ? 0 : bodyMetrics.advanceWidth))) + 1
+        body === "" ? 0 : bodyMetrics.implicitWidth))) + 1
       // On hover, the pill widens for its close button.
       readonly property real naturalWidth: 46 + textWidth + 16 + (cardHover.hovered && !leaving ? 30 : 0)
       readonly property real naturalHeight: Math.max(view.circle, Math.ceil(texts.implicitHeight) + 24)
@@ -545,7 +547,7 @@ Item {
             width: parent.width
             visible: text !== ""
             text: card.body
-            textFormat: Text.PlainText
+            textFormat: Text.StyledText
             wrapMode: Text.Wrap
             maximumLineCount: 3
             elide: Text.ElideRight

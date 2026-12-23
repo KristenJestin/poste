@@ -1116,8 +1116,10 @@ Item {
     keepOnReload: false
     imageSupported: true
     actionsSupported: true
+    // Drawn by the banner and the list (poste.island/components/NotificationMarkup.js), where a
+    // link is only its text.
     bodyMarkupSupported: true
-    bodyHyperlinksSupported: true
+    bodyHyperlinksSupported: false
     persistenceSupported: true
 
     onNotification: function(notification) {

@@ -185,7 +185,7 @@ pub fn notify_ask(title: &str, body: &str, timeout: Duration) -> bool {
             &format!("--expire-time={}", timeout.as_millis()),
             "--",
             title,
-            body,
+            &poste_core::notify::escape(body),
         ]),
         None,
         timeout + Duration::from_secs(5),
