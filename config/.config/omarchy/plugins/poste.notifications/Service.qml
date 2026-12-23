@@ -159,6 +159,7 @@ Item {
       if (service.liveRefs[snapshot.originalId] === notification)
         delete service.liveRefs[snapshot.originalId]
       service.forgetRetained(notification)
+      Qt.callLater(service.dropDeadRequests)
       if (reason === NotificationCloseReason.CloseRequested) service.markReadBySender(snapshot)
     })
     watchForUpdates(notification, snapshot.originalId, track)
@@ -251,7 +252,8 @@ Item {
   // about after the popup exists.
   readonly property var updateSignals: [
     "summaryChanged", "bodyChanged", "appNameChanged", "appIconChanged",
-    "imageChanged", "urgencyChanged", "expireTimeoutChanged", "hintsChanged"
+    "imageChanged", "urgencyChanged", "expireTimeoutChanged", "hintsChanged",
+    "actionsChanged", "hasInlineReplyChanged", "inlineReplyPlaceholderChanged"
   ]
 
   // A client that updates a notification through replaces_id does not produce
@@ -291,6 +293,9 @@ Item {
       if (!row || row.originalId !== originalId || row.timestamp !== timestamp) continue
       if (!NotificationLogic.popupRowChanged(row, updated)) return true
       for (var r = 0; r < roles.length; r++) popupModel.setProperty(i, roles[r], updated[roles[r]])
+      // An update asks again: its time starts now, and the list reads it again.
+      askedAt[popupKey(row)] = Date.now()
+      offersRev++
       // The file name is the timestamp and id this popup was persisted under,
       // so the rewrite lands on the same file: a restart restores the version
       // last shown, and so does the copy that ends up in history.
@@ -346,6 +351,7 @@ Item {
     removePopup(index, "expire")
   }
 
+  // "over": the sender of a request stopped waiting, nothing is kept to answer.
   function removePopup(index, reason) {
     if (index < 0 || index >= popupModel.count) return
     var entry = popupModel.get(index)
@@ -363,6 +369,7 @@ Item {
       shown = {}
       var roles = NotificationLogic.popupRoles()
       for (var r = 0; r < roles.length; r++) shown[roles[r]] = entry[roles[r]]
+      shown.asked = askedAt[popupKey(entry)] || entry.timestamp
     }
     // The popup is leaving the screen - for any reason - so its file must not
     // survive to the next shell restart. It becomes the newest history entry
@@ -372,6 +379,7 @@ Item {
       archivePopupFileFor(entry)
       if (restored) delete restoredPopups[NotificationLogic.popupFileName(entry)]
     }
+    if (entry) delete askedAt[popupKey(entry)]
     popupModel.remove(index)
     // A toast that expires or is closed, rather than clicked, keeps its
     // notification open at the server while it sits in the Notification
@@ -381,7 +389,7 @@ Item {
     if (ref) {
       try {
         if (ref.tracked) {
-          if (reason === "expire" && typeof ref.expire === "function") ref.expire()
+          if ((reason === "expire" || reason === "over") && typeof ref.expire === "function") ref.expire()
           else ref.dismiss()
         }
       } catch (e) {
@@ -401,11 +409,14 @@ Item {
   // Notification Center lists them under), so a click there runs the very
   // action the toast would have run. Chat apps (Discord, Slack) only open the
   // right conversation through that action, and forget it once told the
-  // notification closed. Only those with a "default" action are kept, the
-  // newest retainLimit entries; they die with the shell, after which a click
+  // notification closed. So are those that can still be answered from the list
+  // (buttons, a written answer), as long as their sender waits: a request, or
+  // one with a time of its own. The others with buttons expire as before,
+  // since a script may be waiting for that. The newest retainLimit entries; they die with the shell, after which a click
   // falls back to focusing the app.
   readonly property int retainLimit: 20
-  // [{ stem, ref, shown }], oldest first. `shown` is what the toast last drew.
+  // [{ stem, ref, shown, stale }], oldest first. `shown` is what the toast last drew. `stale`: its
+  // sender asked something else since, so this entry answers nothing any more.
   // A notification its sender updated comes back under a new stem, and both
   // entries then point at the same ref: either one runs its action.
   property var retained: []
@@ -423,7 +434,9 @@ Item {
 
   function retainNotification(stem, ref, shown) {
     try {
-      if (!ref.tracked || !defaultActionOf(ref)) return false
+      var offers = NotificationLogic.parseOffers(NotificationLogic.offersOf(ref))
+      var waits = !!offers && (offers.stays || Number(shown.expireTimeout) > 0)
+      if (!ref.tracked || !(defaultActionOf(ref) || waits)) return false
     } catch (e) {
       return false
     }
@@ -465,7 +478,7 @@ Item {
   // Let go of one entry; the notification closes with its last entry.
   function dropRetained(item, expired) {
     retained = retained.filter(function(other) { return other !== item })
-    if (!latestRetained(item.ref)) closeRetained(item.ref, expired)
+    if (!item.stale && !latestRetained(item.ref)) closeRetained(item.ref, expired)
   }
 
   // The sender updated a retained notification in place (replaces_id): for
@@ -482,6 +495,9 @@ Item {
     }
     if (!NotificationLogic.popupRowChanged(item.shown, snapshot)) return
     track.timestamp = snapshot.timestamp
+    retained = retained.map(function(old) {
+      return old.ref === notification ? { stem: old.stem, ref: old.ref, shown: old.shown, stale: true } : old
+    })
     showNotification(notification, snapshot)
   }
 
@@ -499,7 +515,8 @@ Item {
       return true
     }
     var item = retainedByStem(stem)
-    if (!item) return false
+    // Without a "default" action a click answers nothing: the buttons stay.
+    if (!item || !defaultActionOf(item.ref)) return false
     var invoked = invokeDefaultAction(item.ref)
     closeRetained(item.ref, false)
     return invoked
@@ -513,6 +530,117 @@ Item {
 
   function releaseAllStored() {
     while (retained.length > 0) closeRetained(retained[0].ref, false)
+  }
+
+  // ---------------------------------------------------- answers
+  //
+  // A button or a written answer, from the card (index in popupModel) or from
+  // the list (stem). True when the sender got it. The notification then
+  // closes, unless its sender said it stays after an action ("resident").
+  function answer(ref, id, text) {
+    try {
+      if (!ref || !ref.tracked) return false
+      if (id === "") {
+        if (!ref.hasInlineReply || String(text).trim() === "") return false
+        ref.sendInlineReply(String(text))
+        return true
+      }
+      var actions = ref.actions || []
+      for (var i = 0; i < actions.length; i++) {
+        if (!actions[i] || actions[i].identifier !== id) continue
+        actions[i].invoke()
+        return true
+      }
+    } catch (e) {
+      console.warn("notifications: answer failed:", e)
+    }
+    return false
+  }
+  function isResident(ref) {
+    try { return !!ref.resident } catch (e) { return false }
+  }
+  function rowOf(originalId, timestamp) {
+    for (var i = 0; i < popupModel.count; i++) {
+      var row = popupModel.get(i)
+      if (row.originalId === originalId && row.timestamp === timestamp) return i
+    }
+    return -1
+  }
+  // `id` "" sends `text` as the written answer.
+  function answerPopup(index, id, text) {
+    if (index < 0 || index >= popupModel.count) return false
+    var row = popupModel.get(index)
+    if (isRestoredRow(row)) return false
+    var entry = { originalId: row.originalId, timestamp: row.timestamp }
+    var ref = liveRefs[entry.originalId]
+    var resident = isResident(ref)
+    if (!answer(ref, id, text)) return false
+    markSeenUpTo(entry.timestamp)
+    // Found again: answering closed it at the server, which may have moved the rows.
+    if (!resident) dismissPopup(rowOf(entry.originalId, entry.timestamp))
+    return true
+  }
+  function answerStored(stem, id, text) {
+    stem = String(stem || "")
+    for (var i = 0; i < popupModel.count; i++)
+      if (NotificationLogic.imageStem(popupModel.get(i)) === stem) return answerPopup(i, id, text)
+    var item = retainedByStem(stem)
+    if (!item || item.stale || !item.shown.offers) return false
+    var resident = isResident(item.ref)
+    if (!answer(item.ref, id, text)) return false
+    if (!resident) closeRetained(item.ref, false)
+    return true
+  }
+  // What an entry of the list can still answer, with the text it answers (the list's own may be
+  // older): { buttons, reply, placeholder, stays, summary, body } or null. Reads `retained`,
+  // `offersRev` and the count of popupModel, so a binding on it follows them.
+  property int offersRev: 0
+  function storedOffers(stem) {
+    var rev = offersRev
+    stem = String(stem || "")
+    for (var i = 0; i < popupModel.count; i++) {
+      var row = popupModel.get(i)
+      if (row && NotificationLogic.imageStem(row) === stem) return offersWithText(row)
+    }
+    var item = retainedByStem(stem)
+    return item && !item.stale ? offersWithText(item.shown) : null
+  }
+  function offersWithText(row) {
+    var offers = NotificationLogic.parseOffers(row.offers)
+    if (!offers) return null
+    offers.summary = String(row.summary || "")
+    offers.body = NotificationLogic.sanitizeBody(row.body, row.app, row.appIcon)
+    return offers
+  }
+
+  // A request stays until it is answered; when its sender gave a time, it
+  // leaves at that time, from the screen or from the list, and it leaves when
+  // its sender takes it back: a button nobody listens to any more must not be
+  // offered. The one being answered in writing waits for the end of the writing.
+  // popupKey -> when it was last asked, for those updated since they appeared.
+  property var askedAt: ({})
+  function dropDeadRequests() {
+    var now = Date.now()
+    for (var i = popupModel.count - 1; i >= 0; i--) {
+      var row = popupModel.get(i)
+      if (!row || !row.offers || popupKey(row) === Bandeau.writingKey) continue
+      if (!isRestoredRow(row) && !liveRefs[row.originalId]) removePopup(i, "dismiss")
+      else if (waitsForAnswer(row) && NotificationLogic.askOver(row, askedAt[popupKey(row)] || row.timestamp, now)) removePopup(i, "over")
+    }
+    var over = retained.filter(function(item) { return !item.stale && NotificationLogic.askOver(item.shown, item.shown.asked, now) })
+    if (over.length === 0) return
+    over.forEach(function(item) {
+      // One that a click still opens (a chat) only loses its buttons.
+      if (NotificationLogic.parseOffers(item.shown.offers).opens) item.shown.offers = ""
+      else service.dropRetained(item, true)
+    })
+    offersRev++
+  }
+  Timer {
+    interval: 2000
+    repeat: true
+    running: popupModel.count > 0 || service.retained.length > 0
+    onTriggered: service.dropDeadRequests()
   }
 
   function invokeDefaultAction(ref) {
@@ -548,6 +676,13 @@ Item {
     // Restored rows have no live actions, and looking up liveRefs by their
     // old-generation id could fire an unrelated fresh notification's action.
     var ref = entry && !isRestoredRow(entry) ? liveRefs[entry.originalId] : null
+    // A request without a "default" action: closing it here would answer for
+    // the user, so the click only goes to the app and the card stays.
+    var offers = entry ? NotificationLogic.parseOffers(entry.offers) : null
+    if (offers && offers.stays && !offers.opens) {
+      focusApp(entry)
+      return
+    }
     // A notification already torn down by the server falls through to focus.
     var invoked = invokeDefaultAction(ref)
     // Chat apps (Slack, Discord, Vesktop, etc.) rarely register a "default"
@@ -834,7 +969,7 @@ Item {
     var rows = []
     for (var i = 0; i < popupModel.count; i++) {
       var row = popupModel.get(i)
-      if (!row || row.originalId < 0) continue
+      if (!row || row.originalId < 0 || waitsForAnswer(row)) continue
       rows.push(NotificationLogic.persistablePopup({
         id: row.id,
         originalId: row.originalId,
@@ -850,6 +985,11 @@ Item {
       }, imagesDir).entry)
     }
     return rows
+  }
+
+  function waitsForAnswer(row) {
+    var offers = NotificationLogic.parseOffers(row ? row.offers : "")
+    return !!offers && offers.stays
   }
 
   function replayHistory(raw) {
@@ -869,6 +1009,7 @@ Item {
         image: "",
         glyph: "󰂚",
         execArgv: "",
+        offers: "",
         urgency: NotificationUrgency.Low,
         expireTimeout: 0,
         timestamp: Date.now()
@@ -878,7 +1019,9 @@ Item {
       return
     }
 
-    clearPopups()
+    // The requests stay: a replay must not answer them.
+    for (var c = popupModel.count - 1; c >= 0; c--)
+      if (!waitsForAnswer(popupModel.get(c))) dismissPopup(c)
     // Rows arrive newest-first, and index 0 is the top of the toast stack.
     for (var i = 0; i < rows.length; i++) {
       // Replayed rows are restored rows: their notification died with the
@@ -1120,6 +1263,7 @@ Item {
     // link is only its text.
     bodyMarkupSupported: true
     bodyHyperlinksSupported: false
+    inlineReplySupported: true
     persistenceSupported: true
 
     onNotification: function(notification) {
@@ -1176,7 +1320,12 @@ Item {
   function present(row) {
     var brand = AgentBrand.brand(row.summary, row.app, row.appIcon)
     var image = fileUrl(String(row.image || ""))
+    var offers = NotificationLogic.parseOffers(row.offers) || {}
     return {
+      buttons: offers.buttons || [],
+      reply: !!offers.reply,
+      placeholder: String(offers.placeholder || ""),
+      stays: !!offers.stays,
       title: String(row.summary || row.app || "Notification"),
       body: NotificationLogic.sanitizeBody(row.body, row.app, row.appIcon),
       icon: brand ? "" : (image.length > 0 ? image : themedIcon(row.appIcon)),

@@ -168,6 +168,53 @@ function shouldRenderCompactGlyph(glyph, iconSource, singleLineToast) {
   return String(glyph || "").length > 0 && String(iconSource || "").length === 0 && !!singleLineToast
 }
 
+// What the sender lets the user answer: its action buttons ("default" is the click on the card,
+// "inline-reply" the written answer), at most six, and whether it takes a written answer.
+// `stays`: a request, which waits for its answer instead of expiring: it has buttons or a written
+// answer, and its sender says it never expires (0) or is critical. "" when there is nothing to
+// answer. A JSON string, so it fits a model role; never written to disk, since only the live
+// object at the server can take the answer.
+var MAX_BUTTONS = 6
+function offersOf(notification) {
+  var n = notification || {}
+  var buttons = []
+  var opens = false
+  var reply = false
+  try {
+    var actions = n.actions || []
+    for (var i = 0; i < actions.length; i++) {
+      var id = String(actions[i].identifier || "")
+      var text = String(actions[i].text || "").replace(/\s+/g, " ").trim()
+      if (id === "default") opens = true
+      else if (id !== "" && id !== "inline-reply" && text !== "" && buttons.length < MAX_BUTTONS)
+        buttons.push({ id: id, text: text })
+    }
+    reply = !!n.hasInlineReply
+  } catch (e) {
+    // Object torn down by the server.
+    return ""
+  }
+  if (buttons.length === 0 && !reply) return ""
+  return JSON.stringify({
+    buttons: buttons,
+    reply: reply,
+    placeholder: reply ? String(n.inlineReplyPlaceholder || "") : "",
+    opens: opens,
+    stays: Number(n.expireTimeout) === 0 || Number(n.urgency) === 2
+  })
+}
+
+function parseOffers(value) {
+  try { return value ? JSON.parse(value) : null } catch (e) { return null }
+}
+
+// Its sender stopped waiting for an answer: it gave a time, over since `asked` (when it last
+// sent or updated the notification).
+function askOver(row, asked, now) {
+  var timeout = Number((row || {}).expireTimeout || 0)
+  return !!parseOffers((row || {}).offers) && timeout > 0 && Number(now) - Number(asked || 0) >= timeout
+}
+
 function snapshotOf(notification, timestamp) {
   var n = notification || {}
   var id = n.id || 0
@@ -183,6 +230,7 @@ function snapshotOf(notification, timestamp) {
     image: n.image || "",
     glyph: glyphFromHints(n.hints),
     execArgv: execArgvFromHints(n.hints),
+    offers: offersOf(n),
     // Kris's patch: a received file (Taildrop) arrives as 'critical' but
     // is not an alert: shown 15 s, then history (unread dot).
     urgency: isFileReceived(n) ? 1 : n.urgency,
@@ -214,7 +262,7 @@ function isEphemeralNotification(n) {
 
 // Everything the popup card draws, and therefore everything an in-place
 // update has to write through to the row and its file.
-var POPUP_ROLES = ["app", "appIcon", "summary", "body", "image", "glyph", "execArgv", "urgency", "expireTimeout"]
+var POPUP_ROLES = ["app", "appIcon", "summary", "body", "image", "glyph", "execArgv", "offers", "urgency", "expireTimeout"]
 
 function popupRoles() {
   return POPUP_ROLES
@@ -257,6 +305,8 @@ function historyEntry(value, normalUrgency) {
     image: e.image || "",
     glyph: e.glyph || "",
     execArgv: e.execArgv || "",
+    // Read back from disk, or replayed: nobody is left to answer.
+    offers: "",
     urgency: typeof e.urgency === "number" ? e.urgency : normalUrgency,
     expireTimeout: 0,
     timestamp: e.timestamp || 0
@@ -451,6 +501,9 @@ if (typeof module !== "undefined") {
     execArgvFromHints: execArgvFromHints,
     parseExecArgv: parseExecArgv,
     shouldRenderCompactGlyph: shouldRenderCompactGlyph,
+    offersOf: offersOf,
+    parseOffers: parseOffers,
+    askOver: askOver,
     snapshotOf: snapshotOf,
     popupRoles: popupRoles,
     popupRowChanged: popupRowChanged,

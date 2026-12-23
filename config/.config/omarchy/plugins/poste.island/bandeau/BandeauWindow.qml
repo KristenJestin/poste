@@ -1,10 +1,12 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Hyprland
 
 // The banner's window on a screen: the whole screen, fixed size (a piece that arrives or
 // leaves only changes the content, the compositor never resizes the surface), above
-// everything, without keyboard. The mouse goes through everywhere except on the notification cards.
+// everything, without keyboard except while a written answer is open (a click opened it; Escape,
+// sending or a click elsewhere gives it back). The mouse goes through everywhere except on the notification cards.
 //
 // At the top, the stack, just under the bottom edge of the island as it is drawn: it follows its
 // spring frame by frame, so it goes down under a view that opens and goes up when it
@@ -35,7 +37,22 @@ PanelWindow {
   anchors { top: true; bottom: true; left: true; right: true }
   WlrLayershell.namespace: "poste-bandeau"
   WlrLayershell.layer: WlrLayer.Overlay
-  WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+  // Exclusive first (Hyprland does not give the keyboard to a mapped surface that only turns
+  // OnDemand), then on demand under the grab, as the island does.
+  WlrLayershell.keyboardFocus: !notifs.writing ? WlrKeyboardFocus.None
+    : focusGrab.armed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive
+  HyprlandFocusGrab {
+    id: focusGrab
+    windows: [win]
+    property bool armed: false
+    active: notifs.writing && armed
+    onCleared: notifs.stopWriting()
+  }
+  Timer { interval: 120; running: notifs.writing; onTriggered: focusGrab.armed = true }
+  Connections {
+    target: notifs
+    function onWritingChanged() { if (!notifs.writing) focusGrab.armed = false }
+  }
   mask: Region { item: hitArea }
 
   // Only area that takes the mouse: the column of notification cards. Direct child of the
@@ -60,6 +77,8 @@ PanelWindow {
 
   NotificationView {
     id: notifs
+    // Room for the longest request, its title and its buttons.
+    maxBodyHeight: Math.max(120, win.height - 260)
     bandeau: win.bandeau
     screenName: win.screenName
     align: "left"

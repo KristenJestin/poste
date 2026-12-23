@@ -11,13 +11,16 @@ import "../components/NotificationMarkup.js" as NotificationMarkup
 //
 // Three cards at most on a screen, in a column: the most recent on top, the others slide down
 // to make room for it, first for its circle, then for the card it opens into. Hovering the
-// column pauses every countdown. The oldest wait, hidden and without a countdown, for a place
+// column pauses every countdown. A card shows its sender's buttons and, when it takes one, a
+// written answer. A request (`stays`) does not expire: after bandeau.requestOpenTime it folds back
+// into its circle, and a click unfolds it. The oldest wait, hidden and without a countdown, for a place
 // to free up.
 //
 // The service (see Bandeau.qml) gives the model, the screen of each toast and, by present(row),
 // what the card shows: { title, body, icon (image URL or ""), crop (image to crop),
 // glyph, tile (tile background of a brand or ""), ink (glyph color on that tile),
-// critical }.
+// critical, buttons ([{ id, text }]), reply (takes a written answer), placeholder,
+// stays (a request) }.
 //
 // The view keeps its own list of the displayed cards (`cards`), kept up to date from the
 // service's model: a card that has left stays there for the time of its exit, then the view
@@ -35,6 +38,8 @@ Item {
   // "left" or "right": the cards are aligned on that edge of the view (the pill opens toward the
   // other side); otherwise centered.
   property string align: "center"
+  // A longer body, once unfolded, scrolls.
+  property real maxBodyHeight: 420
 
   // The window stays there as long as a card is displayed or leaving.
   readonly property bool live: cards.count > 0
@@ -58,12 +63,17 @@ Item {
     if (!src || !src.popupModel) return out
     var m = src.popupModel
     var byLook = {}
+    // The card being written in keeps its place, however many come in.
+    var held = writerKeys()
+    var room = bandeau.maxNotifications - (held.length ? 1 : 0)
+    var heldIn = false
     for (var i = 0; i < m.count; i++) {
       var row = m.get(i)
       var key = src.popupKey(row)
       if (!src.popupOnScreen(key, screenName)) continue
       var look = lookOf(row)
-      var same = String(row.app || "") + "\n" + look.title + "\n" + look.body
+      // Two requests are never one card: each has its own answer.
+      var same = String(row.app || "") + "\n" + look.title + "\n" + look.body + (look.stays ? "\n" + key : "")
       var group = byLook[same]
       if (group) {
         group.anchor = key
@@ -72,7 +82,8 @@ Item {
         group.ids.push(String(row.originalId))
         continue
       }
-      if (out.length >= bandeau.maxNotifications) continue
+      if (held.indexOf(key) >= 0) heldIn = true
+      else if (out.length - (heldIn ? 1 : 0) >= room) continue
       group = { anchor: key, anchorIndex: i, newest: key, keys: [key], ids: [String(row.originalId)], look: look }
       byLook[same] = group
       out.push(group)
@@ -92,6 +103,10 @@ Item {
       tile: String(look.tile || ""),
       ink: String(look.ink || ""),
       critical: !!look.critical,
+      buttons: JSON.stringify(look.buttons || []),
+      reply: !!look.reply,
+      placeholder: String(look.placeholder || ""),
+      stays: !!look.stays,
       lifetime: Number(source.durationFor(row.urgency, row.expireTimeout)) || 0
     }
   }
@@ -154,6 +169,7 @@ Item {
     for (var c = 0; c < cards.count; c++)
       if (cards.get(c).uid === uid) { cards.remove(c); break }
     delete sizes[uid]
+    if (writer === uid) writer = 0
     cardsRev++
   }
   // A click: the rows of the card are found again by their key in today's model. Opening
@@ -177,6 +193,43 @@ Item {
       else src.expirePopup(i)
     }
   }
+  // A button or the written answer (`action` "") of the most recent row; its copies close.
+  function answer(entryKey, action, text) {
+    var src = source
+    if (!src || !src.popupModel) return
+    for (var c = 0; c < cards.count; c++) {
+      var card = cards.get(c)
+      if (card.entryKey !== entryKey || card.leaving) continue
+      var keys = card.keys.split("\n")
+      var newest = card.newestKey
+      if (!src.answerPopup(indexOfKey(newest), action, text)) return
+      // A notification its sender keeps after an answer stays; its field closes.
+      if (writer === card.uid) writer = 0
+      for (var k = 0; k < keys.length; k++)
+        if (keys[k] !== newest) src.closePopup(indexOfKey(keys[k]))
+      return
+    }
+  }
+
+  // The card whose written answer is open (its uid): the window gives the keyboard then.
+  property int writer: 0
+  readonly property bool writing: writer !== 0
+  function stopWriting() { writer = 0 }
+  function writerKeys() {
+    for (var c = 0; writer !== 0 && c < cards.count; c++)
+      if (cards.get(c).uid === writer) return cards.get(c).keys.split("\n")
+    return []
+  }
+  onWriterChanged: {
+    var keys = writerKeys()
+    bandeau.writingKey = keys.length ? cards.get(cardOf(writer)).newestKey : ""
+    queueSync()
+  }
+  function cardOf(uid) {
+    for (var c = 0; c < cards.count; c++) if (cards.get(c).uid === uid) return c
+    return -1
+  }
+
   function indexOfKey(key) {
     var m = source.popupModel
     for (var i = 0; i < m.count; i++)
@@ -229,7 +282,7 @@ Item {
   }
 
   HoverHandler { id: columnHover }
-  readonly property bool paused: columnHover.hovered
+  readonly property bool paused: columnHover.hovered || writing
 
   // The place of each card that is not leaving (uid -> { y, w, h }), and the size of the whole.
   readonly property var layout: placeCards(cardsRev, sizesRev)
@@ -275,6 +328,10 @@ Item {
       required property string tile
       required property string ink
       required property bool critical
+      required property string buttons
+      required property bool reply
+      required property string placeholder
+      required property bool stays
       required property double lifetime
 
       readonly property color tint: critical ? view.bandeau.colorUrgent : view.bandeau.colorAccent
@@ -286,13 +343,14 @@ Item {
       Text { id: bodyMetrics; visible: false; font: bodyText.font; text: card.body; textFormat: Text.StyledText }
       readonly property real textWidth: Math.ceil(Math.min(view.maxTextWidth, Math.max(
         titleMetrics.advanceWidth + (count > 1 ? countMetrics.advanceWidth + 6 : 0),
-        body === "" ? 0 : bodyMetrics.implicitWidth))) + 1
+        body === "" ? 0 : bodyMetrics.implicitWidth,
+        actions.active ? actions.naturalWidth : 0))) + 1
       // On hover, the pill widens for its close button.
-      readonly property real naturalWidth: 46 + textWidth + 16 + (cardHover.hovered && !leaving ? 30 : 0)
+      readonly property real naturalWidth: 46 + textWidth + 16 + (cardHover.hovered && unfolded && !leaving ? 30 : 0)
       readonly property real naturalHeight: Math.max(view.circle, Math.ceil(texts.implicitHeight) + 24)
       // What the column makes room for: the circle, then the card once open.
       function reportSize() {
-        view.report(uid, opened ? naturalWidth : view.circle, opened ? naturalHeight : view.circle)
+        view.report(uid, unfolded ? naturalWidth : view.circle, unfolded ? naturalHeight : view.circle)
       }
       onNaturalWidthChanged: reportSize()
       onNaturalHeightChanged: reportSize()
@@ -312,6 +370,25 @@ Item {
       // The place given by the view; a leaving card keeps its last one.
       readonly property var place: view.layout.places[uid]
       property bool opened: false
+      // A request that waited long enough goes back to its circle; a click unfolds it.
+      property bool folded: false
+      readonly property bool unfolded: opened && !folded
+      // On `unfolded` itself: a handler of `opened` would still read its old value.
+      onUnfoldedChanged: {
+        reportSize()
+        reveal.to = unfolded ? 1 : 0
+        restartLife()
+      }
+      // The buttons answer only once the card has been there, still, for a moment: a click meant
+      // for what was under the mouse before must not answer.
+      property bool armed: false
+      // Longer while writing: what was asked just changed under the text.
+      Timer { id: armTimer; interval: view.writer === card.uid ? 1500 : 400; onTriggered: card.armed = true }
+      readonly property bool still: unfolded && !leaving && !columnY.moving
+      onStillChanged: {
+        armed = false
+        armTimer.running = still
+      }
       function follow() {
         if (!place) return
         columnY.to = place.y
@@ -319,12 +396,7 @@ Item {
         shownHeight.to = place.h
       }
       onPlaceChanged: follow()
-      onOpenedChanged: {
-        reportSize()
-        reveal.to = 1
-        descentTimer.start()
-        restartLife()
-      }
+      onOpenedChanged: descentTimer.start()
       Component.onCompleted: {
         reportSize()
         if (place) columnY.snap(place.y)
@@ -342,6 +414,10 @@ Item {
       // New content in place: the text comes back out of the blur, the icon makes its gesture.
       function refresh() {
         if (!opened || leaving) return
+        actions.expanded = false
+        folded = false
+        armed = false
+        if (still) armTimer.restart()
         reveal.push(0.35)
         gesture()
         restartLife()
@@ -350,11 +426,13 @@ Item {
       onBodyChanged: refresh()
       onIconChanged: refresh()
       onCountChanged: refresh()
+      onButtonsChanged: refresh()
       onLifetimeChanged: restartLife()
 
       // ---------------------------------------------------- exit
       property real leave: 0
       onLeavingChanged: if (leaving) {
+        if (view.writer === uid) view.writer = 0
         life.stop()
         exit.start()
       }
@@ -373,14 +451,18 @@ Item {
         target: card
         property: "remaining"
         to: 0
-        duration: Math.max(1, card.lifetime)
+        duration: Math.max(1, card.stays ? view.bandeau.requestOpenTime : card.lifetime)
         paused: running && view.paused
-        onFinished: if (!card.leaving && card.remaining <= 0.001) view.act(card.entryKey, "expire")
+        onFinished: {
+          if (card.leaving || card.remaining > 0.001) return
+          if (card.stays) card.folded = true
+          else view.act(card.entryKey, "expire")
+        }
       }
       function restartLife() {
         life.stop()
         remaining = 1
-        if (opened && !leaving && lifetime > 0) {
+        if (unfolded && !leaving && (stays || lifetime > 0)) {
           life.from = 1
           life.start()
         }
@@ -421,7 +503,10 @@ Item {
         enabled: !card.leaving
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
-        onClicked: function(mouse) { view.act(card.entryKey, mouse.button === Qt.RightButton ? "close" : "invoke") }
+        onClicked: function(mouse) {
+          if (card.folded && mouse.button === Qt.LeftButton) card.folded = false
+          else view.act(card.entryKey, mouse.button === Qt.RightButton ? "close" : "invoke")
+        }
       }
 
       // The content, laid out at its natural size, clipped to the shown size.
@@ -488,6 +573,16 @@ Item {
               visible: false
               Rectangle { anchors.fill: parent; radius: width / 2 }
             }
+            // Folded: something still waits for an answer.
+            Rectangle {
+              z: 1
+              x: parent.width - 8
+              y: -1
+              width: 9; height: 9; radius: 4.5
+              color: view.bandeau.colorAccent
+              opacity: card.folded ? 1 : 0
+              Behavior on opacity { NumberAnimation { duration: 180 } }
+            }
             Glyph {
               anchors.centerIn: parent
               visible: tileItem.branded || !tileItem.hasImage
@@ -524,7 +619,9 @@ Item {
               text: card.title
               textFormat: Text.PlainText
               elide: Text.ElideRight
-              maximumLineCount: 1
+              // A request shows all it asks before it can be answered.
+              wrapMode: card.stays ? Text.Wrap : Text.NoWrap
+              maximumLineCount: card.stays ? (actions.expanded ? 1000 : 3) : 1
               color: view.bandeau.colorText
               font.family: view.bandeau.fontFamily
               font.pixelSize: 14
@@ -542,19 +639,37 @@ Item {
               font.features: { "tnum": 1 }
             }
           }
-          Text {
+          NotificationBody {
             id: bodyText
             width: parent.width
             visible: text !== ""
             text: card.body
-            textFormat: Text.StyledText
-            wrapMode: Text.Wrap
-            maximumLineCount: 3
-            elide: Text.ElideRight
+            lines: card.stays ? 12 : 3
+            expanded: card.stays && actions.expanded
+            maxHeight: view.maxBodyHeight
             color: view.bandeau.colorMuted
             font.family: view.bandeau.fontFamily
             font.pixelSize: 13
             transform: Translate { y: (1 - descent.value) * 12 }
+          }
+          NotificationActions {
+            id: actions
+            width: parent.width
+            topPadding: 7
+            visible: active
+            buttons: card.buttons
+            reply: card.reply
+            placeholder: card.placeholder
+            request: card.stays
+            truncated: card.stays && (titleText.truncated || !bodyText.complete)
+            armed: card.armed
+            writing: view.writer === card.uid
+            colorText: view.bandeau.colorText
+            colorAccent: view.bandeau.colorAccent
+            colorOnAccent: view.bandeau.colorSurface
+            fontFamily: view.bandeau.fontFamily
+            onWriteRequested: function(on) { view.writer = on ? card.uid : 0 }
+            onAnswered: function(action, text) { view.answer(card.entryKey, action, text) }
           }
         }
 
@@ -563,7 +678,7 @@ Item {
       // Close, on hover once the card is open (the pill widens for it; on the circle it would
       // cover the icon and take its click).
       Rectangle {
-        visible: card.opened
+        visible: card.unfolded
         anchors.right: parent.right
         anchors.rightMargin: 9
         y: 9

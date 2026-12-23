@@ -34,7 +34,8 @@ import "file:///usr/share/omarchy/shell/plugins/osd/OsdModel.js" as OsdModel
 //   keeps all its logic (server, do not disturb, history, toast screen); it must
 //   offer popupModel, popupScreensRev, popupKey(row), popupOnScreen(key, screen),
 //   durationFor(urgency, expireTimeout), present(row) (what the card shows, see
-//   NotificationView.qml), closePopup(i), invokePopupDefault(i), expirePopup(i).
+//   NotificationView.qml), closePopup(i), invokePopupDefault(i), expirePopup(i),
+//   answerPopup(i, action, text) (a button; the written answer when `action` is "").
 Singleton {
   id: root
 
@@ -56,6 +57,10 @@ Singleton {
   // piece starts right on the top edge of the windows.
   readonly property int islandGap: 20
   readonly property int maxNotifications: 3
+  // A request (a notification that waits for an answer) shows open this long, then as its icon.
+  readonly property int requestOpenTime: 30000
+  // The notification being answered in writing (its popupKey), "" when none: it does not leave.
+  property string writingKey: ""
   // Several rows: same rounding everywhere.
   readonly property int blockRadius: 20
 
@@ -228,7 +233,8 @@ Singleton {
 
   // ---------------------------------------------------------------- demo
   // omarchy-shell bandeau demo: a rising volume OSD, a music OSD, two
-  // notifications (one of which has a text that grows longer, then comes again: ×2), a dictation (the pill at the bottom, its wave,
+  // notifications (one of which has a text that grows longer, then comes again: ×2), a request with
+  // its buttons and its written answer, a dictation (the pill at the bottom, its wave,
   // then a text that grows past the pill's width), then the volume muted, all invented, on
   // the active screen (the demo follows it). Nothing is sent to the notification server or written to
   // the history.
@@ -263,15 +269,18 @@ Singleton {
     function durationFor(urgency, expireTimeout) { return 6000 }
     function present(row) {
       return { title: row.summary, body: row.body, icon: "", crop: false, glyph: row.glyph,
-        tile: "", ink: "", critical: row.urgency === 2 }
+        tile: "", ink: "", critical: row.urgency === 2,
+        buttons: row.buttons ? JSON.parse(row.buttons) : [], reply: row.buttons !== "", placeholder: "", stays: row.buttons !== "" }
     }
+    function answerPopup(index, action, text) { closePopup(index); return true }
     function closePopup(index) { if (index >= 0 && index < demoModel.count) demoModel.remove(index) }
     function invokePopupDefault(index) { closePopup(index) }
     function expirePopup(index) { closePopup(index) }
   }
-  function demoNotify(id, glyph, summary, body, urgency) {
+  function demoNotify(id, glyph, summary, body, urgency, buttons) {
     demoModel.insert(0, { originalId: id, timestamp: Date.now(), app: "demo", appIcon: "",
-      summary: summary, body: body, image: "", glyph: glyph, urgency: urgency, expireTimeout: 0 })
+      summary: summary, body: body, image: "", glyph: glyph, urgency: urgency, expireTimeout: 0,
+      buttons: buttons ? JSON.stringify(buttons) : "" })
   }
   // A replaced notification (same id): its text changes in place, the card grows.
   function demoBody(id, body) {
@@ -287,6 +296,8 @@ Singleton {
     function() { root.demoNotify(1, "󰄬", "Build finished", "example-api · 42 tests passed", 1) },
     function() {},
     function() { root.demoNotify(2, "󰃰", "Reminder", "Example meeting in ten minutes, demo room", 2) },
+    function() { root.demoNotify(3, "󰌆", "Restart example-api?", "The new version is ready.", 1,
+      [{ id: "yes", text: "Restart" }, { id: "no", text: "Later" }]) },
     function() { root.demoDictation = true },
     function() { root.demoPartial = "I need to" },
     function() { root.demoPartial = "I need to remember to resend" },
