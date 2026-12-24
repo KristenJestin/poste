@@ -200,16 +200,8 @@ Item {
       // An expression this Flottille does not know, or a failure: the face shown before stays.
       if (!ok || text.indexOf("<svg") !== 0) return
       var next = Object.assign({}, root.faces)
-      next[key] = "data:image/svg+xml;utf8," + encodeURIComponent(outlined(text))
+      next[key] = "data:image/svg+xml;utf8," + encodeURIComponent(text)
       root.faces = next
-    })
-  }
-
-  // The face with a thin white line around its head, to stand out on any wallpaper: the head drawn
-  // once more under itself, wider. A drawing without a head by that name stays as it is.
-  function outlined(svg) {
-    return svg.replace(/<path id="head" d="([^"]*)"[^>]*\/>/, function(head, d) {
-      return '<path d="' + d + '" fill="#ffffff" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round"/>' + head
     })
   }
 
