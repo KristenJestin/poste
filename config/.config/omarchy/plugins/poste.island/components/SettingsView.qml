@@ -10,7 +10,8 @@ import "../bandeau"
 // and with `set <id> <value in JSON>` it changes one, a failure being a sentence on stderr. Types:
 // switch, choice ("options": [{ value, label }]), seconds ("min", "max"), level (0..1), list (of
 // texts, "placeholder"), note (a title alone). "slow": a change that takes a while; "disabled".
-// Keys: ↑↓ move, → goes to the rows, Enter or ←→ changes one, Esc goes back.
+// "move" ({ id, up, down }) on a row that has a place among others: `set <that id> -1` or `1` moves it.
+// Keys: ↑↓ move, → goes to the rows, Enter or ←→ changes one, Shift+↑↓ moves it, Esc goes back.
 Item {
   id: settings
   required property var host
@@ -31,14 +32,19 @@ Item {
   readonly property int ownCount: 5
 
   property int current: 0
+  // Every page as last read: { <title>: { rows, saved, problem } }. All are read when the settings
+  // open, so going from one to another shows it whole at once.
+  property var read: ({})
   property var rows: []
+  // What the rows are built on, set only when it changes: a value that changes rebuilds nothing.
+  property var ids: []
   property string saved: ""
   property bool loaded: false
   property string problem: ""
   property string said: ""
   property bool inRows: false
   property int row: 0
-  // Changes on their way: { "<page title> <row id>": true }.
+  // Changes on their way: { "<page title>\t<row id>": "slow" or "quick" }.
   property var pending: ({})
   readonly property bool applying: Object.keys(pending).some(function(k) { return pending[k] === "slow" })
 
@@ -46,30 +52,46 @@ Item {
     if (!active) return
     inRows = false
     show(Math.min(current, pages.length - 1))
+    for (var i = 0; i < pages.length; i++) if (i !== current) load(i)
     Qt.callLater(function() { settings.forceActiveFocus() })
   }
   // A module plugged in or out changes the list under the page shown.
   onPagesChanged: if (current >= pages.length) show(0)
 
   function show(index) {
-    if (index !== current) { rows = []; loaded = false; flick.contentY = 0; row = 0 }
+    if (index !== current) { flick.contentY = 0; row = 0 }
     current = index
-    problem = ""
     said = ""
-    load()
+    ids = []
+    take()
+    load(index)
   }
-  function load() {
-    var page = pages[current]
+  // Shows what was last read of the current page.
+  function take() {
+    var doc = read[pages[current] ? pages[current].title : ""]
+    loaded = !!doc
+    saved = doc ? doc.saved : ""
+    problem = doc ? doc.problem : ""
+    var next = doc ? doc.rows : []
+    if (JSON.stringify(rows) !== JSON.stringify(next)) rows = next
+    var keys = next.map(function(r) { return r.id + " " + r.type })
+    if (ids.join("\n") !== keys.join("\n")) ids = keys
+    if (!usable(row)) row = settings.next(-1, 1)
+  }
+  function load(index) {
+    var page = pages[index]
     if (!active || !page) return
     run(page.command, function(ok, text) {
-      if (!settings.pages[settings.current] || settings.pages[settings.current].title !== page.title) return
       var doc = null
       if (ok) try { doc = JSON.parse(text) } catch (e) {}
-      settings.loaded = true
-      if (!doc || !Array.isArray(doc.rows)) { settings.rows = []; settings.problem = ok ? "This page could not be read" : text; return }
-      settings.saved = String(doc.saved || "")
-      if (JSON.stringify(settings.rows) !== JSON.stringify(doc.rows)) settings.rows = doc.rows
-      if (!settings.usable(settings.row)) settings.row = settings.next(-1, 1)
+      var good = !!doc && Array.isArray(doc.rows)
+      // A change on its way: what was read may be older, the end of the change reads again.
+      if (Object.keys(settings.pending).some(function(k) { return k.indexOf(page.title + "\t") === 0 })) return
+      var next = Object.assign({}, settings.read)
+      next[page.title] = { rows: good ? doc.rows : [], saved: good ? String(doc.saved || "") : "",
+                           problem: good ? "" : ok ? "This page could not be read" : text }
+      settings.read = next
+      if (settings.pages[settings.current] === page) settings.take()
     })
   }
   // Runs a command; `done(ok, text)` gets its output, or the last line of its error.
@@ -94,8 +116,9 @@ Item {
     }
   }
 
-  function key(id) { return (pages[current] ? pages[current].title : "") + " " + id }
-  function set(index, value) {
+  function key(id) { return (pages[current] ? pages[current].title : "") + "\t" + id }
+  // `id`: of what is changed, when it is not the row's value (its place).
+  function set(index, value, id) {
     var page = pages[current], r = rows[index]
     if (!r || r.disabled || !page) return
     var mark = key(r.id)
@@ -103,20 +126,24 @@ Item {
     var next = Object.assign({}, pending)
     next[mark] = r.slow ? "slow" : "quick"
     pending = next
-    problem = ""
+    failure = ""
     // Shown at once; read again after, whatever happened.
-    rows = rows.map(function(o, i) { return i === index ? Object.assign({}, o, { value: value }) : o })
-    run(page.command.concat(["set", String(r.id), JSON.stringify(value)]), function(ok, text) {
+    if (!id) rows = rows.map(function(o, i) { return i === index ? Object.assign({}, o, { value: value }) : o })
+    run(page.command.concat(["set", String(id || r.id), JSON.stringify(value)]), function(ok, text) {
       var rest = Object.assign({}, settings.pending)
       delete rest[mark]
       settings.pending = rest
       Bandeau.reloadSettings()
       if (ok) { settings.said = r.slow ? "Applied" : "Saved"; saidEnd.restart() }
-      else settings.problem = text
+      else { settings.failure = text; failureEnd.restart() }
       // Another change of this page still on its way: the last one reads it.
-      if (Object.keys(rest).length === 0) settings.load()
+      var at = settings.pages.indexOf(page)
+      if (at !== -1) settings.load(at)
     })
   }
+  // What the last change failed on, a while.
+  property string failure: ""
+  Timer { id: failureEnd; interval: 8000; onTriggered: settings.failure = "" }
   Timer { id: saidEnd; interval: 1600; onTriggered: settings.said = "" }
 
   function usable(i) { var r = rows[i]; return !!r && r.type !== "note" && !r.disabled }
@@ -130,6 +157,13 @@ Item {
     if (!it) return
     if (it.y < flick.contentY) flick.contentY = it.y
     else if (it.y + it.height > flick.contentY + flick.height) flick.contentY = it.y + it.height - flick.height
+  }
+  // A row that has a place among others: one up or down.
+  function move(index, step) {
+    var r = rows[index]
+    if (!r || !r.move || !(step < 0 ? r.move.up : r.move.down)) return
+    set(index, step, r.move.id)
+    if (inRows && row === index) row = index + step
   }
   // ←→ on a row: true when it changed something.
   function nudge(step) {
@@ -147,7 +181,11 @@ Item {
   }
   Keys.onPressed: function(event) {
     var enter = event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space
-    if (event.key === Qt.Key_Escape || event.key === Qt.Key_Backspace) { if (inRows) inRows = false; else backRequested() }
+    var r0 = rows[row]
+    if (inRows && (event.modifiers & Qt.ShiftModifier) && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
+      if (r0 && r0.move) move(row, event.key === Qt.Key_Up ? -1 : 1)
+    }
+    else if (event.key === Qt.Key_Escape || event.key === Qt.Key_Backspace) { if (inRows) inRows = false; else backRequested() }
     else if (event.key === Qt.Key_Down) { if (inRows) goRow(next(row, 1)); else if (current < pages.length - 1) show(current + 1) }
     else if (event.key === Qt.Key_Up) { if (inRows) goRow(next(row, -1)); else if (current > 0) show(current - 1) }
     else if (!inRows && (enter || event.key === Qt.Key_Right)) { if (usable(row)) { inRows = true; goRow(row) } }
@@ -248,8 +286,7 @@ Item {
       width: flick.width
       Repeater {
         id: list
-        // By number: a value that changes does not rebuild the rows (a field being typed in stays).
-        model: settings.rows.length
+        model: settings.ids
         delegate: SettingsRow {
           required property int index
           width: column.width
@@ -258,6 +295,7 @@ Item {
           busy: settings.pending[settings.key(row.id)] === "slow"
           isSelected: settings.inRows && settings.row === index
           onChanged: function(value) { settings.set(index, value) }
+          onMoved: function(step) { settings.move(index, step) }
           onReleased: settings.forceActiveFocus()
         }
       }
@@ -281,9 +319,10 @@ Item {
     anchors.right: parent.right
     anchors.rightMargin: 4
     y: 40 + settings.pageHeight + 8
+    readonly property string bad: settings.failure || settings.problem
     elide: Text.ElideMiddle
-    text: settings.problem !== "" ? settings.problem : settings.saved !== "" ? "Saved in " + settings.saved : ""
-    color: settings.problem !== "" ? "#e5484d" : settings.host.colorMuted
+    text: bad !== "" ? bad : settings.saved !== "" ? "Saved in " + settings.saved : ""
+    color: bad !== "" ? "#e5484d" : settings.host.colorMuted
     font.family: settings.host.uiFont
     font.pixelSize: 11
   }

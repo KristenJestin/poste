@@ -9,8 +9,13 @@ Item {
   property bool busy: false
   property bool isSelected: false
   signal changed(var value)
+  signal moved(int step)
   signal released()   // the field gives the keyboard back
   function focusField() { if (body.item && body.item.focusField) body.item.focusField() }
+
+  // Nothing moves while the row is built, only on a change after.
+  property bool ready: false
+  Component.onCompleted: Qt.callLater(function() { line.ready = true })
 
   readonly property string type: String(row.type || "")
   readonly property bool under: type === "list"
@@ -28,7 +33,7 @@ Item {
     id: label
     anchors.left: parent.left
     anchors.leftMargin: 10
-    anchors.right: line.under || line.note ? parent.right : body.left
+    anchors.right: line.under || line.note ? parent.right : arrows.visible ? arrows.left : body.left
     anchors.rightMargin: 14
     y: line.under ? 8 : (parent.height - height) / 2
     spacing: 1
@@ -62,6 +67,25 @@ Item {
     sourceComponent: line.type === "switch" ? switchBody : line.type === "choice" ? choiceBody
       : line.type === "seconds" ? secondsBody : line.type === "level" ? levelBody : line.type === "list" ? listBody : null
   }
+  Row {
+    id: arrows
+    visible: !!line.row.move
+    anchors.right: body.left
+    anchors.rightMargin: 8
+    anchors.verticalCenter: parent.verticalCenter
+    Repeater {
+      model: [{ sign: "󰅃", step: -1, on: "up" }, { sign: "󰅀", step: 1, on: "down" }]
+      delegate: Round {
+        required property var modelData
+        width: 24
+        glyph: true
+        sign: modelData.sign
+        enabled: !!line.row.move && line.row.move[modelData.on] === true
+        opacity: enabled ? 0.8 : 0.2
+        onClicked: line.moved(modelData.step)
+      }
+    }
+  }
   readonly property real implicitBody: body.item ? body.item.implicitWidth : 0
 
   Component {
@@ -73,7 +97,7 @@ Item {
       implicitHeight: 22
       radius: 11
       color: on ? line.host.colorAccent : line.host.withAlpha(line.host.colorText, 0.16)
-      Behavior on color { ColorAnimation { duration: 180 } }
+      Behavior on color { enabled: line.ready; ColorAnimation { duration: 180 } }
       // Being applied: it breathes.
       SequentialAnimation on opacity {
         running: line.busy
@@ -86,7 +110,7 @@ Item {
         width: 18; height: 18; radius: 9
         y: 2
         x: parent.on ? parent.width - width - 2 : 2
-        Behavior on x { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+        Behavior on x { enabled: line.ready; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
         color: "#ffffff"
       }
       MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: line.changed(!parent.on) }
@@ -130,6 +154,7 @@ Item {
   component Round: Rectangle {
     id: round
     property string sign: ""
+    property bool glyph: false
     signal clicked()
     width: 28; height: 28; radius: 11
     color: line.host.withAlpha(line.host.colorText, roundMouse.containsMouse ? 0.1 : 0)
@@ -137,7 +162,7 @@ Item {
       anchors.centerIn: parent
       text: round.sign
       color: line.host.colorText
-      font.family: line.host.uiFont
+      font.family: round.glyph ? line.host.fontFamily : line.host.uiFont
       font.pixelSize: 15
     }
     MouseArea { id: roundMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: round.clicked() }

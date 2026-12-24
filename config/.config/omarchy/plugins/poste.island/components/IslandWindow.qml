@@ -102,8 +102,8 @@ PanelWindow {
   // then 'on demand' under the focus grab: it keeps the keyboard on the island
   // and closes on an outside click on any screen (exclusive blocks
   // clicks everywhere and disables the grab).
-  WlrLayershell.keyboardFocus: (exclusiveOpen && !focusGrab.armed) || (beside.opened && !besideGrab.armed) ? WlrKeyboardFocus.Exclusive
-    : surfaceOpen || beside.opened ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+  WlrLayershell.keyboardFocus: (exclusiveOpen && !focusGrab.armed) || (besideOpened && !besideGrab.armed) ? WlrKeyboardFocus.Exclusive
+    : surfaceOpen || besideOpened ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
   // Views with exclusive keyboard (to type right at opening): Hyprland then
   // gives the mouse to no other surface, neither window nor veil, and does not
   // report the outside click to the focus grab. The island therefore captures
@@ -119,7 +119,8 @@ PanelWindow {
     item: island
     Region { item: activities }
     Region { item: ambient }
-    Region { item: beside }
+    Region { item: besideClock }
+    Region { item: besideEdge }
     Region { item: capture }
     Region { x: capture.x + recCard.x; y: capture.y + recCard.y; width: recCard.visible ? recCard.width : 0; height: recCard.visible ? recCard.height : 0 }
     Region { x: activities.x + activities.cardRect.x; y: activities.y + activities.cardRect.y; width: activities.cardRect.width; height: activities.cardRect.height }
@@ -163,10 +164,10 @@ PanelWindow {
     id: besideGrab
     windows: [window]
     property bool armed: false
-    active: beside.opened && armed
-    onCleared: beside.close()
+    active: window.besideOpened && armed
+    onCleared: window.closeBeside()
   }
-  Timer { interval: 120; running: beside.opened; onTriggered: besideGrab.armed = true }
+  Timer { interval: 120; running: window.besideOpened; onTriggered: besideGrab.armed = true }
 
   // Screen recording (OBS): a
   // separate pill, just to the left of the island, within the height of the bar (does not
@@ -746,62 +747,104 @@ PanelWindow {
     }
   }
 
-  // What the modules put right of the clock (slot 'beside', Island.qml): at the right edge of the
-  // screen, or after the clock, before the timers.
-  Item {
-    id: beside
-    readonly property string screenName: window.screenName
-    readonly property real rowHeight: window.host.restHeight
-    readonly property bool atEdge: window.host.besideAtEdge
-    readonly property real room: atEdge ? width : window.width - x - 12
-    readonly property real maxHeight: window.height * 0.7
+  // What shows right of the clock (Island.qml, besideNames): after the clock, or at the right edge
+  // of the screen. The timers have their own strip below, over the place kept for them here.
+  component BesideRow: Item {
+    id: group
+    required property bool edge
     readonly property bool hidden: window.surfaceOpen || island.tucked
+    // As a text first: only a real change of the names builds the views again.
+    readonly property string line: window.host.besideNames.filter(function(n) {
+      return window.host.besideAtEdge(n) === group.edge && (n === "timers" || window.host.besideOn(window.screenName))
+    }).join("\n")
+    readonly property var names: line === "" ? [] : line.split("\n")
+    readonly property bool hasTimers: names.indexOf("timers") !== -1
     property bool opened: false
-    // After the clock: clear of the island's ears (16 px).
-    x: atEdge ? window.width - width - 12 : island.x + island.width + 22
+    property real timersX: 0
+    // Without the timers, whose own width follows the room left.
+    property real modulesWidth: 0
     y: island.y
     width: besideRow.width
     height: besideRow.height
     opacity: hidden ? 0 : 1
     visible: opacity > 0.01
     Behavior on opacity { NumberAnimation { duration: 200 } }
+    function each(f) { for (var i = 0; i < places.count; i++) { var it = places.itemAt(i); if (it) f(it) } }
     function refresh() {
-      var any = false
-      for (var i = 0; i < besideViews.count; i++) {
-        var ld = besideViews.itemAt(i)
-        if (ld && ld.item && ld.item.opened === true) any = true
-      }
+      var any = false, w = 0
+      each(function(p) {
+        if (p.timers) return
+        if (p.view && p.view.opened === true) any = true
+        if (p.width > 0) w += p.width + besideRow.spacing
+      })
       opened = any
+      modulesWidth = w
     }
-    function close() {
-      for (var i = 0; i < besideViews.count; i++) {
-        var ld = besideViews.itemAt(i)
-        if (ld && ld.item && ld.item.opened === true) ld.item.close()
-      }
-    }
+    function close() { each(function(p) { if (p.view && p.view.opened === true) p.view.close() }) }
     onHiddenChanged: if (hidden) close()
-    onOpenedChanged: if (!opened) besideGrab.armed = false
     Row {
       id: besideRow
-      spacing: 8
+      spacing: 10
       Repeater {
-        id: besideViews
-        model: window.host.besideOn(window.screenName) ? window.host.besideItems : []
-        delegate: Loader {
-          id: besideView
-          required property var modelData
-          Component.onCompleted: if (modelData && modelData.view)
-            setSource(modelData.view, { host: window.host, service: modelData, area: beside })
+        id: places
+        model: group.names
+        // One place; for a module, the `area` its view is given.
+        delegate: Item {
+          id: place
+          required property string modelData
+          readonly property bool timers: modelData === "timers"
+          readonly property var view: loader.item
+          readonly property string screenName: window.screenName
+          readonly property real rowHeight: window.host.restHeight
+          readonly property bool atEdge: group.edge
+          readonly property real room: window.width - 12 - group.x - x
+          readonly property real maxHeight: window.height * 0.7
+          width: timers ? activities.width : loader.width
+          height: timers ? rowHeight : loader.height
+          onXChanged: if (timers) group.timersX = x
+          onWidthChanged: group.refresh()
+          Component.onCompleted: {
+            if (timers) group.timersX = x
+            else draw()
+          }
+          property var service: null
+          function draw() {
+            var item = window.host.besideItem(modelData)
+            if (item === service) return
+            service = item
+            loader.source = ""
+            if (item && item.view) loader.setSource(item.view, { host: window.host, service: item, area: place })
+          }
+          Loader { id: loader }
+          // The module was put in place again: its element is another one.
           Connections {
-            target: besideView.item
+            target: place.timers ? null : window.host
+            function onBesideItemsChanged() { place.draw() }
+          }
+          Connections {
+            target: loader.item
             ignoreUnknownSignals: true
-            function onOpenedChanged() { beside.refresh() }
+            function onOpenedChanged() { group.refresh() }
           }
         }
-        onItemRemoved: Qt.callLater(beside.refresh)
+        onItemRemoved: Qt.callLater(group.refresh)
       }
     }
   }
+  BesideRow {
+    id: besideClock
+    edge: false
+    // Clear of the island's ears (16 px).
+    x: island.x + island.width + 24
+  }
+  BesideRow {
+    id: besideEdge
+    edge: true
+    x: window.width - width - 12
+  }
+  readonly property bool besideOpened: besideClock.opened || besideEdge.opened
+  onBesideOpenedChanged: if (!besideOpened) besideGrab.armed = false
+  function closeBeside() { besideClock.close(); besideEdge.close() }
 
   ActivityStrip {
     id: activities
@@ -809,11 +852,12 @@ PanelWindow {
     // No AI activity at rest any more (the island's own answers open from the launcher).
     kinds: ["timer"]
     side: "right"
-    // Clear of the island's ears (16 px), a little below the top edge, after what is beside the clock.
-    x: beside.width > 0 && !beside.atEdge ? beside.x + beside.width + 10 : island.x + island.width + 26
+    readonly property var group: besideEdge.hasTimers ? besideEdge : besideClock
+    x: group.x + group.timersX
     y: island.y + 3
     screenWidth: window.width
-    roomRight: Math.max(0, (beside.width > 0 && beside.atEdge ? beside.x : window.width) - x - 12)
+    // Between the clock and the edge, what the modules take apart.
+    roomRight: Math.max(0, window.width - besideClock.x - besideClock.modulesWidth - besideEdge.modulesWidth - 24)
     hidden: window.surfaceOpen || island.tucked
     onOpenConversation: function(c) { askView.resume(c); window.view = "ask" }
     onOpenPlayer: if (window.host.player) window.view = "player"

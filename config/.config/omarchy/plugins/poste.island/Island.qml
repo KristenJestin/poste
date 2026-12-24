@@ -864,7 +864,7 @@ Item {
     return null
   }
 
-  // 'beside' slot: a module's own things right of the clock, at the right edge of the screen.
+  // 'beside' slot: a module's own things right of the clock.
   // Contract of the loaded element (one for the whole island): `view`, the url of what is drawn on
   // each screen of the slot, and `claims(hints)`, optional: true when the notification with these hints is
   // shown there, so it neither shows at the left nor enters the list.
@@ -872,14 +872,27 @@ Item {
   // `area` (its place: `screenName`, `room`, `maxHeight`, `rowHeight`). It gives its own size, and
   // `opened` (a card it unfolded, which gets the keyboard) with `close()`. A view that does not
   // load leaves the rest of the island alone.
-  property var besideItems: []
-  // The screens they show on, for every module alike, a setting of this machine (settings.json, key
-  // "beside", Bandeau.qml): "screen" is "main" (the default: the middle one), "all", or an output's
-  // name (one that is not plugged in: the main one). And where: "at" is "edge" (the default), the
-  // right edge of the screen, or "clock", right after the clock, before the timers.
+  property var besideItems: []   // [{ name, item }]
+  // What shows right of the clock: these elements, by the name of their module, and the island's own
+  // timers ("timers"). Settings of this machine (settings.json, key "beside", Bandeau.qml): "order",
+  // their names from left to right (the ones it does not name after, the timers last), and "edge",
+  // the names of those at the right edge of the screen instead of right after the clock.
   readonly property var besideSettings: Bandeau.section("beside")
+  readonly property var besideNames: {
+    var order = Array.isArray(besideSettings.order) ? besideSettings.order : []
+    var place = function(n) { var i = order.indexOf(n); return i === -1 ? order.length : i }
+    var names = besideItems.map(function(b) { return b.name }).concat(["timers"])
+    return names.map(function(n, i) { return { name: n, at: place(n), i: i } })
+      .sort(function(a, b) { return a.at - b.at || a.i - b.i }).map(function(o) { return o.name })
+  }
+  function besideAtEdge(name) { return Array.isArray(besideSettings.edge) && besideSettings.edge.indexOf(name) !== -1 }
+  function besideItem(name) {
+    for (var i = 0; i < besideItems.length; i++) if (besideItems[i].name === name) return besideItems[i].item
+    return null
+  }
+  // The screens the modules' ones show on: "screen" is "main" (the default: the middle one), "all",
+  // or an output's name (one that is not plugged in: the main one).
   readonly property string besideSetting: typeof besideSettings.screen === "string" && besideSettings.screen !== "" ? besideSettings.screen : "main"
-  readonly property bool besideAtEdge: besideSettings.at !== "clock"
   readonly property string besideScreen: besideSetting !== "all"
     && Quickshell.screens.some(function(s) { return String(s.name) === besideSetting }) ? besideSetting : primaryScreenName
   function besideOn(screenName) { return besideSetting === "all" || String(screenName) === besideScreen }
@@ -889,7 +902,8 @@ Item {
     var list = []
     for (var i = 0; i < besideLoaders.count; i++) {
       var ld = besideLoaders.itemAt(i)
-      if (ld && ld.item) list.push(ld.item)
+      // The module's name, from the place of its file: …/modules/<name>/island/<file>.
+      if (ld && ld.item) list.push({ name: String(ld.modelData).split("/").slice(-3)[0], item: ld.item })
     }
     besideItems = list
   }
@@ -910,7 +924,8 @@ Item {
     if (barHidden) return false
     var seen = Quickshell.screens.some(function(s) { return besideOn(s.name) && fullscreenScreens[String(s.name)] !== true })
     if (!seen) return false
-    return besideItems.some(function(item) {
+    return besideItems.some(function(b) {
+      var item = b.item
       try { return !!item && typeof item.claims === "function" && item.claims(hints) === true }
       catch (e) { console.warn("poste-island: beside.claims:", e); return false }
     })

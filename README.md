@@ -349,10 +349,12 @@ poste-data/
   - add-ons and modules: `poste sys addons|module enable|disable`, then `poste sys setup --yes`;
   - what modules put right of the clock (slot `beside`), how long notifications stay, the sounds:
     `~/.config/poste-island/settings.json`, this machine's, read again as soon as it changes. By
-    hand: `{ "beside": { "screen": "DP-1", "at": "clock" }, "notifications": { "normal": 8, "low": 5,
+    hand: `{ "beside": { "order": ["flottille", "timers"], "edge":
+    ["flottille"], "screen": "DP-1" }, "notifications": { "normal": 8, "low": 5,
     "critical": 30, "request": 30 }, "sounds": { "enabled": true, "volume": 1, "muted": ["lock"] } }`,
-    every key optional. `screen` is `"main"` (the default: the middle one, from left to right),
-    `"all"` or an output's name, `at` is `"edge"` (the default) or `"clock"`;
+    every key optional. `order` is from left to right; `edge` names those at the right edge of the
+    screen, the others being right after the clock. `screen` is `"main"` (the default: the middle one, from left to right),
+    `"all"` or an output's name;
   - one page per module that declares one (`settings` in its `island.json`).
 - `repo`, `data` and `source` stay in `config.toml`, never in `poste.toml`.
 

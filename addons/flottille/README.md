@@ -10,7 +10,7 @@ itself (`flottille update`); the add-on is plugged in once `flottille` is in the
 
 ## What it brings
 
-- **The faces**, at the right edge of the main screen (another screen, all, or right after the clock:
+- **The faces**, right after the clock on the main screen (or at its right edge, or on all of them:
   the island's settings, "Island"): the bots of every linked
   machine, except the ones hidden in Flottille (`flottille bot hide`, or the add-on's page in the island's settings). A face says its state by its
   expression and a small hop; it grows a little when its bot has a message or waits for you. A light

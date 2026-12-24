@@ -114,18 +114,52 @@ def plugged_set(kind, name, on):
 
 # ---------------------------------------------------------------- settings.json
 
+def right_of_clock(slot):
+    """What shows right of the clock, in order, as Island.qml (besideNames): [(name, title)]."""
+    root = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share"), "poste/modules")
+    found = []
+    for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        card = read(os.path.join(root, name, "island/island.json"))
+        if any(isinstance(s, dict) and s.get("slot") == "beside" for s in card.get("slots") or []):
+            found.append((name, (card.get("settings") or {}).get("title") or name.capitalize()))
+    found.append(("timers", "Timers"))
+    order = slot.get("order") if isinstance(slot.get("order"), list) else []
+    return sorted(found, key=lambda f: order.index(f[0]) if f[0] in order else len(order))
+
+
 def island_page(doc):
     slot = section(doc, "beside")
+    edge = slot.get("edge") or []
+    found = right_of_clock(slot)
+    rows = [{"id": "note", "type": "note", "title": "Right of the clock, from left to right"}]
+    for i, (name, title) in enumerate(found):
+        rows.append({"id": "at:" + name, "type": "choice", "title": title, "value": "edge" if name in edge else "clock",
+                     "options": [{"value": "clock", "label": "By the clock"}, {"value": "edge", "label": "Screen edge"}],
+                     "move": {"id": "move:" + name, "up": i > 0, "down": i < len(found) - 1}})
     screen = slot.get("screen") or "main"
     screens = [{"value": "main", "label": "Main"}, {"value": "all", "label": "All"}]
     if screen not in ("main", "all"):
         screens.append({"value": screen, "label": str(screen)})
-    return [
-        {"id": "at", "type": "choice", "title": "Right-hand slot", "subtitle": "Where modules show things",
-         "value": "clock" if slot.get("at") == "clock" else "edge",
-         "options": [{"value": "edge", "label": "Screen edge"}, {"value": "clock", "label": "By the clock"}]},
-        {"id": "screen", "type": "choice", "title": "On which screens", "value": screen, "options": screens},
-    ]
+    if len(found) > 1:
+        rows.append({"id": "screen", "type": "choice", "title": "Screens of the modules", "subtitle": "Timers show on all of them",
+                     "value": screen, "options": screens})
+    return rows
+
+
+def island_set(slot, key, value):
+    what, _, name = key.partition(":")
+    names = [f[0] for f in right_of_clock(slot)]
+    if key == "screen" and isinstance(value, str):
+        slot["screen"] = value
+    elif what == "at" and name in names:
+        slot["edge"] = [n for n in slot.get("edge") or [] if n != name] + ([name] if value == "edge" else [])
+    elif what == "move" and name in names and value in (-1, 1):
+        i = names.index(name)
+        j = max(0, min(len(names) - 1, i + value))
+        names[i], names[j] = names[j], names[i]
+        slot["order"] = names
+    else:
+        fail("unknown setting %s of island" % key)
 
 
 def notifications_page(doc):
@@ -147,8 +181,8 @@ def sounds_page(doc):
 
 def settings_set(page, key, value):
     doc = read(FILE)
-    if page == "island" and key in ("at", "screen") and isinstance(value, str):
-        section(doc, "beside")[key] = value
+    if page == "island":
+        island_set(section(doc, "beside"), key, value)
     elif page == "notifications" and key in [t[0] for t in TIMES] and isinstance(value, (int, float)):
         section(doc, page)[key] = max(1, min(120, value))
     elif page == "sounds" and key == "enabled":
