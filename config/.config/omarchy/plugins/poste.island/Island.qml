@@ -864,7 +864,7 @@ Item {
     return null
   }
 
-  // 'beside' slot: a module's own things beside the clock, right of the island, before the timers.
+  // 'beside' slot: a module's own things right of the clock, at the right edge of the screen.
   // Contract of the loaded element (one for the whole island): `view`, the url of what is drawn on
   // each screen of the slot, and `claims(hints)`, optional: true when the notification with these hints is
   // shown there, so it neither shows at the left nor enters the list.
@@ -875,8 +875,10 @@ Item {
   property var besideItems: []
   // The screens they show on, for every module alike: ~/.config/poste-island/beside.json, a setting
   // of this machine: { "screen": "main" } (the default: the middle one), "all", or an output's name
-  // (one that is not plugged in: the main one).
+  // (one that is not plugged in: the main one). And where: { "at": "edge" } (the default), the right
+  // edge of the screen, or "clock", right after the clock, before the timers.
   property string besideSetting: "main"
+  property bool besideAtEdge: true
   readonly property string besideScreen: besideSetting !== "all"
     && Quickshell.screens.some(function(s) { return String(s.name) === besideSetting }) ? besideSetting : primaryScreenName
   function besideOn(screenName) { return besideSetting === "all" || String(screenName) === besideScreen }
@@ -889,8 +891,9 @@ Item {
       var read = null
       try { read = JSON.parse(text()) } catch (e) { console.warn("poste-island: beside.json:", e) }
       root.besideSetting = read && typeof read.screen === "string" && read.screen !== "" ? read.screen : "main"
+      root.besideAtEdge = !read || read.at !== "clock"
     }
-    onLoadFailed: root.besideSetting = "main"
+    onLoadFailed: { root.besideSetting = "main"; root.besideAtEdge = true }
   }
   function collectBeside() {
     var list = []

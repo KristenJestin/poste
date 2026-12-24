@@ -90,7 +90,7 @@ Item {
           y: 5
           width: bots.cardWidth
           height: content.item ? content.item.height : 0
-          transformOrigin: Item.TopLeft
+          transformOrigin: bots.area.atEdge ? Item.TopRight : Item.TopLeft
           opacity: slot.open ? 1 : 0
           scale: slot.open ? 1 : 0.9
           visible: opacity > 0.01

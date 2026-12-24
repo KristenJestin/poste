@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Effects
 
 // A bot's face, as Flottille draws it: the face alone, nothing added beside or behind it but a
-// soft shadow, which sets it off from a wallpaper of its color. The
+// thin white line around it, which sets it off from any wallpaper. The
 // last one stays until the next is drawn. A look that is not a face (an icon, a picture): the
 // first letter of its name on its color.
 Item {
@@ -20,20 +20,33 @@ Item {
   onBotChanged: ask()
   Connections { target: face.service; function onFacesChanged() { face.ask() } }
   Component.onCompleted: { ask(); if (now !== "") shown = now }
-  layer.enabled: true
-  layer.smooth: true
-  layer.textureSize: Qt.size(Math.ceil(width * 3), Math.ceil(height * 3))
-  layer.effect: MultiEffect {
-    shadowEnabled: true
-    shadowColor: "#000000"
-    shadowOpacity: 1
-    shadowBlur: 1
-    blurMax: 12
-    shadowScale: 1.06
-    shadowVerticalOffset: 1
-  }
   function ask() { if (bot && drawn) service.askFace(bot, expression) }
 
+  // The line: the same drawing all white, a pixel aside each way, under it. It follows whatever
+  // Flottille draws, and is kept as one picture until the drawing changes.
+  Item {
+    anchors.fill: parent
+    visible: face.drawn && face.shown !== ""
+    layer.enabled: visible
+    layer.smooth: true
+    layer.effect: MultiEffect { brightness: 1; colorization: 1; colorizationColor: "#ffffff" }
+    Repeater {
+      model: 12
+      Image {
+        required property int index
+        x: 1.2 * Math.cos(index * Math.PI / 6)
+        y: 1.2 * Math.sin(index * Math.PI / 6)
+        width: parent.width
+        height: parent.height
+        source: face.shown
+        sourceSize: Qt.size(96, 96)
+        fillMode: Image.PreserveAspectFit
+        smooth: true
+        mipmap: true
+        retainWhileLoading: true
+      }
+    }
+  }
   Image {
     anchors.fill: parent
     visible: face.drawn

@@ -723,17 +723,19 @@ PanelWindow {
     }
   }
 
-  // What the modules put beside the clock (slot 'beside', Island.qml), before the timers.
+  // What the modules put right of the clock (slot 'beside', Island.qml): at the right edge of the
+  // screen, or after the clock, before the timers.
   Item {
     id: beside
     readonly property string screenName: window.screenName
     readonly property real rowHeight: window.host.restHeight
-    readonly property real room: window.width - x - 12
+    readonly property bool atEdge: window.host.besideAtEdge
+    readonly property real room: atEdge ? width : window.width - x - 12
     readonly property real maxHeight: window.height * 0.7
     readonly property bool hidden: window.surfaceOpen || island.tucked
     property bool opened: false
-    // Clear of the island's ears (16 px).
-    x: island.x + island.width + 22
+    // After the clock: clear of the island's ears (16 px).
+    x: atEdge ? window.width - width - 12 : island.x + island.width + 22
     y: island.y
     width: besideRow.width
     height: besideRow.height
@@ -785,10 +787,10 @@ PanelWindow {
     kinds: ["timer"]
     side: "right"
     // Clear of the island's ears (16 px), a little below the top edge, after what is beside the clock.
-    x: beside.width > 0 ? beside.x + beside.width + 10 : island.x + island.width + 26
+    x: beside.width > 0 && !beside.atEdge ? beside.x + beside.width + 10 : island.x + island.width + 26
     y: island.y + 3
     screenWidth: window.width
-    roomRight: Math.max(0, window.width - x - 12)
+    roomRight: Math.max(0, (beside.width > 0 && beside.atEdge ? beside.x : window.width) - x - 12)
     hidden: window.surfaceOpen || island.tucked
     onOpenConversation: function(c) { askView.resume(c); window.view = "ask" }
     onOpenPlayer: if (window.host.player) window.view = "player"
