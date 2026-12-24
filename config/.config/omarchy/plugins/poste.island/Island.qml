@@ -874,25 +874,25 @@ Item {
   // load leaves the rest of the island alone.
   property var besideItems: []   // [{ name, item }]
   // What shows around the clock: the elements above, by the name of their module, and the island's
-  // own activities (ActivityStrip.qml), by the names below. By the clock, "remote", "music" and
-  // "battery" are on its left, the rest on its right. Settings of this machine (settings.json, key
-  // "beside", Bandeau.qml):
+  // own activities (ActivityStrip.qml), by the names below. Settings of this machine
+  // (settings.json, key "beside", Bandeau.qml):
   //   "order"    their names, from left to right (the ones it does not name: after, in this order);
-  //   "edge"     the names of those at the right edge of the screen instead;
+  //   "places"   { <name>: "left" or "right" of the clock, or "edge", the right edge of the screen };
+  //              by default "left" for "remote", "music" and "battery", "right" for the rest;
   //   "screens"  { <name>: "main" (the middle one), "all" or an output's name (one that is not
   //              plugged in: the main one) }; by default "main" for a module, "all" for the rest.
   readonly property var besideKinds: ({ remote: ["remote"], music: ["music"], battery: ["battery", "device"], timers: ["timer"] })
   readonly property var besideSettings: Bandeau.section("beside")
-  readonly property bool besideOrdered: Array.isArray(besideSettings.order)
   readonly property var besideNames: {
-    var order = besideOrdered ? besideSettings.order : []
+    var order = Array.isArray(besideSettings.order) ? besideSettings.order : []
     var place = function(n) { var i = order.indexOf(n); return i === -1 ? order.length : i }
     var names = ["remote", "music", "battery"].concat(besideItems.map(function(b) { return b.name }), ["timers"])
     return names.map(function(n, i) { return { name: n, at: place(n), i: i } })
       .sort(function(a, b) { return a.at - b.at || a.i - b.i }).map(function(o) { return o.name })
   }
   function besideSide(name) {
-    if (Array.isArray(besideSettings.edge) && besideSettings.edge.indexOf(name) !== -1) return "edge"
+    var set = besideSettings.places ? besideSettings.places[name] : ""
+    if (set === "left" || set === "right" || set === "edge") return set
     return ["remote", "music", "battery"].indexOf(name) !== -1 ? "left" : "right"
   }
   function besideOn(name, screenName) {

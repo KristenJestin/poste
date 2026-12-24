@@ -21,8 +21,6 @@ Item {
   property string side: "right"
   // Where the strip starts on the screen (its cards stay on it).
   property real originX: x
-  // The kinds' own order goes before what matters most (the order chosen in the settings).
-  property bool ordered: false
   property bool hidden: false
   signal openConversation(var conv)
   signal openPlayer()
@@ -70,7 +68,6 @@ Item {
     if (kinds.length) out = out.filter(function(a) { return kinds.indexOf(a.kind) !== -1 })
     // Stable sort (Qt's is not).
     for (var k = 0; k < out.length; k++) out[k].index = k
-    if (ordered) out.forEach(function(a) { a.rank += 100 * kinds.indexOf(a.kind) })
     out.sort(function(a, b) { return (a.rank - b.rank) || (a.order - b.order) || (a.index - b.index) })
     return out
   }
@@ -125,10 +122,12 @@ Item {
   }
   // Few activities: all as capsules. Otherwise the first as a capsule, the
   // others as circles, the surplus in '+N'.
-  readonly property bool allCapsules: {
+  readonly property bool allCapsules: fullWidth <= roomRight
+  // The width it would take with all as capsules, whatever the room.
+  readonly property real fullWidth: {
     var w = 0
     for (var i = 0; i < activities.length; i++) w += capsuleWidthOf(activities[i]) + (i > 0 ? 8 : 0)
-    return w <= roomRight
+    return w
   }
   readonly property int maxShown: allCapsules ? activities.length
     : Math.max(1, Math.floor((roomRight - (capsuleFits ? capsuleWidth + 8 : 0)) / circle) + (capsuleFits ? 1 : 0))

@@ -66,7 +66,7 @@ Singleton {
 
   // ---------------------------------------------------------------- settings
   // ~/.config/poste-island/settings.json, this machine's, written by the island's settings
-  // (bin/poste-settings): { "beside": { "order", "edge", "screens" }, "notifications": { "normal", "low",
+  // (bin/poste-settings): { "beside": { "order", "places", "screens" }, "notifications": { "normal", "low",
   // "critical", "request" } (seconds), "sounds": … (bin/poste-sfx) }. Missing or malformed: the defaults.
   property var settings: ({})
   function section(name) { var s = settings[name]; return s && typeof s === "object" ? s : ({}) }

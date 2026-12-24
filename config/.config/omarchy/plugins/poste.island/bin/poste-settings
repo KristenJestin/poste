@@ -114,7 +114,7 @@ def plugged_set(kind, name, on):
 
 # ---------------------------------------------------------------- settings.json
 
-LEFT = ("remote", "music", "battery")  # by the clock, on its left (Island.qml, besideSide)
+LEFT = ("remote", "music", "battery")  # left of the clock by default (Island.qml, besideSide)
 
 
 def around_clock(slot):
@@ -132,8 +132,8 @@ def around_clock(slot):
     found = remote + [("music", "Music", "all"), ("battery", "Batteries", "all")] + modules + [("timers", "Timers", "all")]
     order = slot.get("order") if isinstance(slot.get("order"), list) else []
     found.sort(key=lambda f: order.index(f[0]) if f[0] in order else len(order))
-    edge = slot.get("edge") or []
-    return [(n, t, "edge" if n in edge else "left" if n in LEFT else "right", s) for n, t, s in found]
+    places = section(slot, "places")
+    return [(n, t, places.get(n) or ("left" if n in LEFT else "right"), s) for n, t, s in found]
 
 
 def island_page(doc):
@@ -149,8 +149,9 @@ def island_page(doc):
             options = [{"value": "main", "label": "Main"}, {"value": "all", "label": "All"}]
             if screen not in ("main", "all"):
                 options.append({"value": screen, "label": "Other"})  # an output named by hand
-            rows.append({"id": "at:" + name, "type": "choice", "title": title, "value": "edge" if side == "edge" else "clock",
-                         "options": [{"value": "clock", "label": "Clock"}, {"value": "edge", "label": "Edge"}],
+            rows.append({"id": "at:" + name, "type": "choice", "title": title, "value": side,
+                         "options": [{"value": "left", "label": "Left"}, {"value": "right", "label": "Right"},
+                                     {"value": "edge", "label": "Edge"}],
                          "also": {"id": "screen:" + name, "value": screen, "options": options},
                          "move": {"id": "move:" + name, "up": i > 0, "down": i < len(mine) - 1}})
     return rows
@@ -164,8 +165,9 @@ def island_set(slot, key, value):
         fail("unknown setting %s of island" % key)
     if what == "screen" and isinstance(value, str):
         section(slot, "screens")[name] = value
-    elif what == "at":
-        slot["edge"] = [n for n in slot.get("edge") or [] if n != name] + ([name] if value == "edge" else [])
+    elif what == "at" and value in ("left", "right", "edge"):
+        section(slot, "places")[name] = value
+        slot.pop("edge", None)
     elif what == "move" and value in (-1, 1):
         # Its neighbour is the next one on the same side.
         side = next(f[2] for f in found if f[0] == name)

@@ -349,12 +349,13 @@ poste-data/
   - add-ons and modules: `poste sys addons|module enable|disable`, then `poste sys setup --yes`;
   - what shows around the clock, how long notifications stay, the sounds:
     `~/.config/poste-island/settings.json`, this machine's, read again as soon as it changes. By
-    hand: `{ "beside": { "order": ["flottille", "timers"], "edge": ["flottille"], "screens": { "music":
+    hand: `{ "beside": { "order": ["flottille", "timers"], "places": { "flottille": "edge" }, "screens": { "music":
     "main" } }, "notifications": { "normal": 8, "low": 5, "critical": 30, "request": 30 }, "sounds":
     { "enabled": true, "volume": 1, "muted": ["lock"] } }`, every key optional. `beside` is about what
-    shows around the clock: `remote`, `music` and `battery` (left), a module by its name and
-    `timers` (right). `order` goes from left to right; `edge` names those at the right edge of the
-    screen instead; `screens` gives one its own: `"main"` (the middle one, from left to right; the
+    shows around the clock: `remote`, `music`, `battery`, `timers`, and a module by its name.
+    `places` puts one at the `"left"` of the clock (the default of the first three), at its
+    `"right"` or at the right `"edge"` of the screen; `order` goes from left to right;
+    `screens` gives one its own: `"main"` (the middle one, from left to right; the
     default of a module), `"all"` (of the rest) or an output's name;
   - one page per module that declares one (`settings` in its `island.json`).
 - `repo`, `data` and `source` stay in `config.toml`, never in `poste.toml`.
