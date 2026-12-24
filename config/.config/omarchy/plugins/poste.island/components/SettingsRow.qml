@@ -175,10 +175,19 @@ Item {
     color: line.host.withAlpha(line.host.colorText, roundMouse.containsMouse ? 0.1 : 0)
     Text {
       anchors.centerIn: parent
+      visible: !round.glyph
       text: round.sign
       color: line.host.colorText
-      font.family: round.glyph ? line.host.fontFamily : line.host.uiFont
+      font.family: line.host.uiFont
       font.pixelSize: 15
+    }
+    Glyph {
+      anchors.centerIn: parent
+      visible: round.glyph
+      glyph: round.glyph ? round.sign : ""
+      color: line.host.colorText
+      fontFamily: line.host.fontFamily
+      pixelSize: 15
     }
     MouseArea { id: roundMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: round.clicked() }
   }
