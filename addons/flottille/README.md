@@ -1,0 +1,48 @@
+# poste flottille
+
+Shows the bots of [Flottille](https://github.com/KristenJestin/flottille) (someone you talk to,
+always on, who works in your projects) beside the clock: a face each, and nothing else. Flottille
+itself (its bots, its daemon, its window) is not in poste, and neither needs the other: without
+this add-on, a bot's notification shows at the top left as any other.
+
+Written for Flottille 0.7.4 and later. Not installed by poste: Flottille installs and updates
+itself (`flottille update`); the add-on is plugged in once `flottille` is in the `PATH`.
+
+## What it brings
+
+- **The faces**, right of the clock, before the timers, on every screen: the bots of every linked
+  machine, except the ones hidden in Flottille (`flottille bot hide`). A face says its state by its
+  expression and a small hop; it grows a little when its bot has a message or waits for you.
+  Nothing is drawn beside or behind it, and nothing opens by itself.
+- **A click on a face** opens its card: the state in words, the last messages (from the first one
+  not seen, which marks them seen), and what the bot waits for:
+  - a question: its choices as buttons, and a line for another answer. A single choice is
+    answered by the click; several questions, or several choices, by Send;
+  - a request, of the bot or of a session it leads: what would run, why it was held, Allow and
+    Deny. Allow only when the request is whole on the card; otherwise it is read in Flottille;
+  - else a line to write to it. Enter sends, Shift+Enter goes to the line, Escape or a click
+    elsewhere closes the card, and what was being written is kept.
+  - **Open** brings Flottille's window forward on that bot.
+- **Its notifications**: a message, a question or a request of a bot shown here is told by its
+  face: no card at the top left, no history. Its other news (a pull request, a failure), a session
+  without a bot, a hidden bot, a hidden bar or a fullscreen window on every screen: the ordinary
+  notification. The sound is Flottille's.
+- **Command**: `poste flottille <arguments>` passes them as is to `flottille`.
+
+## How it works
+
+`island/Flottille.qml` (slot `beside` of the island) follows Flottille by its command, as its
+`docs/cli.md` says for "a program that follows Flottille": `watch --hello --no-start`, then
+`bot list --json`, then each `bot.*` event; `bot face --svg` draws each expression. An opened card
+reads `agent messages`, `agent tree`, `approvals` and `notifications`, with `--machine` for a bot
+of another machine, whose events are watched while its card is open. The answers are `agent answer`,
+`approve --read`, `deny` and `bot send`.
+
+`--no-start` everywhere: a Flottille you stopped stays stopped. Its faces leave, and come back
+within 30 seconds of its next start.
+
+The faces are still drawings for now: Flottille animates them in its own window.
+
+## Choose it on a machine
+
+`addons = ["flottille"]` in the `poste.toml` of its data repository, then `poste sys setup`.

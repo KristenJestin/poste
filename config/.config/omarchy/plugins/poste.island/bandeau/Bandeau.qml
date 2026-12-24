@@ -216,6 +216,13 @@ Singleton {
   property var notifications: null
   function attachNotifications(service) { notifications = service }
   function detachNotifications(service) { if (notifications === service) notifications = null }
+  // Who may keep a notification for itself (Island.qml, slot 'beside'): the service asks before it
+  // shows one. Without the island, or on any error, nobody does.
+  property var claimer: null
+  function claimed(hints) {
+    try { return !!claimer && claimer.claimsNotification(hints || ({})) === true }
+    catch (e) { console.warn("poste-bandeau: claimed:", e); return false }
+  }
   // During the demo, the real notifications wait (they stay in their service).
   readonly property var source: demoRunning ? demoSource : notifications
 

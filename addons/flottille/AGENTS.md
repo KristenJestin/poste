@@ -1,0 +1,17 @@
+# Rules of the flottille module
+
+- Flottille stays a separate program: nothing of poste goes into its repository, and it owes poste
+  nothing. The contract is its public one: `docs/cli.md`, `docs/events.md`, `docs/design.md` (the
+  `x-flottille-*` hints).
+- `--no-start` on every call but `open`: the island never starts a Flottille the user stopped.
+- The state of a bot is Flottille's `expression`, shown as it is, never computed nor read from a
+  notification. Nothing is drawn beside or behind a face: no sign, no dot, no count (decided by the
+  user). A face drawn here comes from `flottille bot face`.
+- Nothing opens without a click.
+- What a bot writes is untrusted text: always through `BotText.markdown` and `BotWords.qml`, which
+  leave Qt no tag and no picture to fetch. An Allow gives back the `words` of what was shown.
+- Never answer, write to or approve anything of the user's real bots to test: put a fake
+  `flottille` (invented bots) first in the `PATH` of a headless island. `bot list`, `bot face` and
+  `watch --no-start` are harmless.
+- The module knows the island only through `island/` (slot `beside`, contract in `Island.qml`).
+- `poste-flottille` stays a short shell script, without dependency.

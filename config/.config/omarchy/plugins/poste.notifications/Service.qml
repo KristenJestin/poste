@@ -144,6 +144,9 @@ Item {
   }
 
   function handleNotification(notification) {
+    // Shown by a module beside the clock: nothing here, no card, no sound, no history. It is let go
+    // (never tracked): its sender is told it closed, as for one silenced by Do Not Disturb.
+    if (Bandeau.claimed(notification.hints)) return
     // Without `tracked = true` the Notification object is destroyed as soon
     // as this signal handler returns, which would null out the `ref` we just
     // captured for the popup card.

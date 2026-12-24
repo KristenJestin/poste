@@ -1,0 +1,6 @@
+name = "flottille"
+requires = "flottille"
+description = "The Flottille bots beside the clock: their faces, and on a click what they said, what they ask and a line to answer"
+commands = [
+  { name = "<command>", description = "any Flottille command, passed as is (see flottille --help)" },
+]

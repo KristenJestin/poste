@@ -229,6 +229,7 @@ Item {
   readonly property string focusedScreen: Hyprland.focusedMonitor ? String(Hyprland.focusedMonitor.name) : ""
 
   Component.onCompleted: {
+    Bandeau.claimer = root
     lookUpServices()
     lockKnown = true
     blurProc.running = true
@@ -863,6 +864,46 @@ Item {
     return null
   }
 
+  // 'beside' slot: a module's own things beside the clock, right of the island, before the timers.
+  // Contract of the loaded element (one for the whole island): `view`, the url of what is drawn on
+  // each screen, and `claims(hints)`, optional: true when the notification with these hints is
+  // shown there, so it neither shows at the left nor enters the list.
+  // The view is created with `host` (this object: colors, fonts), `service` (the element) and
+  // `area` (its place: `screenName`, `room`, `maxHeight`, `rowHeight`). It gives its own size, and
+  // `opened` (a card it unfolded, which gets the keyboard) with `close()`. A view that does not
+  // load leaves the rest of the island alone.
+  property var besideItems: []
+  function collectBeside() {
+    var list = []
+    for (var i = 0; i < besideLoaders.count; i++) {
+      var ld = besideLoaders.itemAt(i)
+      if (ld && ld.item) list.push(ld.item)
+    }
+    besideItems = list
+  }
+  Repeater {
+    id: besideLoaders
+    model: moduleRegistry.slots["beside"] || []
+    delegate: Loader {
+      required property string modelData
+      source: modelData
+      onLoaded: root.collectBeside()
+    }
+    onItemAdded: Qt.callLater(root.collectBeside)
+    onItemRemoved: Qt.callLater(root.collectBeside)
+  }
+  // Asked by the notification service (through the banner). No bar to see it on (hidden, or a
+  // fullscreen window on every screen): nobody claims, the notification shows as any other.
+  function claimsNotification(hints) {
+    if (barHidden) return false
+    var seen = Quickshell.screens.some(function(s) { return fullscreenScreens[String(s.name)] !== true })
+    if (!seen) return false
+    return besideItems.some(function(item) {
+      try { return !!item && typeof item.claims === "function" && item.claims(hints) === true }
+      catch (e) { console.warn("poste-island: beside.claims:", e); return false }
+    })
+  }
+
   // Batteries of wireless devices (keyboard, mouse, headset): DevicesState.qml.
   DevicesState { id: devicesState }
   readonly property var devices: devicesState
@@ -999,6 +1040,7 @@ Item {
     Bandeau.dictationListening = false
     Bandeau.dictationTranscribing = false
     Bandeau.islandEdges = ({})
+    if (Bandeau.claimer === root) Bandeau.claimer = null
   }
   // Refresh the list quickly while it is open, so arrivals slide in.
   readonly property bool anyListOpen: {

@@ -101,8 +101,8 @@ PanelWindow {
   // then 'on demand' under the focus grab: it keeps the keyboard on the island
   // and closes on an outside click on any screen (exclusive blocks
   // clicks everywhere and disables the grab).
-  WlrLayershell.keyboardFocus: exclusiveOpen && !focusGrab.armed ? WlrKeyboardFocus.Exclusive
-    : surfaceOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+  WlrLayershell.keyboardFocus: (exclusiveOpen && !focusGrab.armed) || (beside.opened && !besideGrab.armed) ? WlrKeyboardFocus.Exclusive
+    : surfaceOpen || beside.opened ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
   // Views with exclusive keyboard (to type right at opening): Hyprland then
   // gives the mouse to no other surface, neither window nor veil, and does not
   // report the outside click to the focus grab. The island therefore captures
@@ -118,6 +118,7 @@ PanelWindow {
     item: island
     Region { item: activities }
     Region { item: ambient }
+    Region { item: beside }
     Region { item: capture }
     Region { x: capture.x + recCard.x; y: capture.y + recCard.y; width: recCard.visible ? recCard.width : 0; height: recCard.visible ? recCard.height : 0 }
     Region { x: activities.x + activities.cardRect.x; y: activities.y + activities.cardRect.y; width: activities.cardRect.width; height: activities.cardRect.height }
@@ -155,6 +156,16 @@ PanelWindow {
     active: window.stripCardPinned && !window.surfaceOpen
     onCleared: { activities.close(); ambient.close() }
   }
+
+  // A card opened beside the clock (slot 'beside'): the keyboard, then a click elsewhere closes it.
+  HyprlandFocusGrab {
+    id: besideGrab
+    windows: [window]
+    property bool armed: false
+    active: beside.opened && armed
+    onCleared: beside.close()
+  }
+  Timer { interval: 120; running: beside.opened; onTriggered: besideGrab.armed = true }
 
   // Screen recording (OBS): a
   // separate pill, just to the left of the island, within the height of the bar (does not
@@ -712,14 +723,69 @@ PanelWindow {
     }
   }
 
+  // What the modules put beside the clock (slot 'beside', Island.qml), before the timers.
+  Item {
+    id: beside
+    readonly property string screenName: window.screenName
+    readonly property real rowHeight: window.host.restHeight
+    readonly property real room: window.width - x - 12
+    readonly property real maxHeight: window.height * 0.7
+    readonly property bool hidden: window.surfaceOpen || island.tucked
+    property bool opened: false
+    // Clear of the island's ears (16 px).
+    x: island.x + island.width + 22
+    y: island.y
+    width: besideRow.width
+    height: besideRow.height
+    opacity: hidden ? 0 : 1
+    visible: opacity > 0.01
+    Behavior on opacity { NumberAnimation { duration: 200 } }
+    function refresh() {
+      var any = false
+      for (var i = 0; i < besideViews.count; i++) {
+        var ld = besideViews.itemAt(i)
+        if (ld && ld.item && ld.item.opened === true) any = true
+      }
+      opened = any
+    }
+    function close() {
+      for (var i = 0; i < besideViews.count; i++) {
+        var ld = besideViews.itemAt(i)
+        if (ld && ld.item && ld.item.opened === true) ld.item.close()
+      }
+    }
+    onHiddenChanged: if (hidden) close()
+    onOpenedChanged: if (!opened) besideGrab.armed = false
+    Row {
+      id: besideRow
+      spacing: 8
+      Repeater {
+        id: besideViews
+        model: window.host.besideItems
+        delegate: Loader {
+          id: besideView
+          required property var modelData
+          Component.onCompleted: if (modelData && modelData.view)
+            setSource(modelData.view, { host: window.host, service: modelData, area: beside })
+          Connections {
+            target: besideView.item
+            ignoreUnknownSignals: true
+            function onOpenedChanged() { beside.refresh() }
+          }
+        }
+        onItemRemoved: Qt.callLater(beside.refresh)
+      }
+    }
+  }
+
   ActivityStrip {
     id: activities
     host: window.host
     // No AI activity at rest any more (the island's own answers open from the launcher).
     kinds: ["timer"]
     side: "right"
-    // Clear of the island's ears (16 px), a little below the top edge.
-    x: island.x + island.width + 26
+    // Clear of the island's ears (16 px), a little below the top edge, after what is beside the clock.
+    x: beside.width > 0 ? beside.x + beside.width + 10 : island.x + island.width + 26
     y: island.y + 3
     screenWidth: window.width
     roomRight: Math.max(0, window.width - x - 12)

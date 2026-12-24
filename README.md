@@ -134,6 +134,7 @@ stays installed. `poste sys addons` shows each add-on and its state on this mach
 | Add-on | Plugs in |
 | --- | --- |
 | [`bobine`](addons/bobine/README.md) | the [Bobine](https://github.com/KristenJestin/bobine) film and series player: its app in the launcher, resume and search films and series from the launcher (`watch`), the film playing on the player card. Installs its latest release (`poste sys update` moves it, never during a film). For Bobine 0.2.0 and later. |
+| [`flottille`](addons/flottille/README.md) | the bots of [Flottille](https://github.com/KristenJestin/flottille) beside the clock: their faces, and on a click what they said, what they ask (answered there) and a line to write to them. Flottille installs and updates itself. For Flottille 0.7.4 and later. |
 | [`melodie`](addons/melodie/README.md) | the [Mélodie](https://github.com/KristenJestin/melodie) music player: launcher search, quality and heart on the player card. Installs its latest release (`poste sys update` moves it). |
 | [`navette`](addons/navette/README.md) | the [Navette](https://github.com/KristenJestin/navette) work-from-home mode, on both machines: its service always running, a bubble left of the island when the other machine is there (click: start the mode), its mic and stop. Installs its latest release (`poste sys update` moves it, never during a mode). For Navette 0.2.0 and later. |
 | [`rature`](addons/rature/README.md) | the [Rature](https://github.com/KristenJestin/rature) Markdown reader, in place of Omawrite: Markdown files open in it, SUPER+SHIFT+W starts it, its app in the launcher. Installs its latest beta (`poste sys update` moves it). |
@@ -163,10 +164,12 @@ knowing any module; module absent, no trace):
     Slots loaded by the island: `capture` (recording source
     with the same interface as `ObsState.qml`, for the capture pill), `dictation` (dictation
     source: `listening`, `transcribing`, `level`, `finals`, `partial`, for the dictation pill
-    at the bottom of the screen and the text under the island) and `remote` (a link to another
+    at the bottom of the screen and the text under the island), `remote` (a link to another
     machine whose screens this desk drives: `shown`, `role`, `phase`, `peer`, `mode`, `modes`,
-    `mic`…, `start(name)`, `stop()`, `toggleMic()`, for the bubble left of the island; contract
-    in `Island.qml`).
+    `mic`…, `start(name)`, `stop()`, `toggleMic()`, for the bubble left of the island) and
+    `beside` (a module's own things beside the clock, drawn on each screen by the `view` it gives;
+    its `claims(hints)` keeps the notifications it shows there out of the ordinary ones).
+    Contracts of the last two in `Island.qml`. Example: `addons/flottille/island/`.
   - Discovered at startup, then reloaded live (inotifywait on the modules folder).
 - `hypr/*.lua`: pieces of Hyprland config. `hyprland.lua` loads each
   `modules/*/hypr/*.lua` (`loadfile` + `pcall`: an error is isolated and notified, the rest of the
