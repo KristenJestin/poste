@@ -19,6 +19,11 @@ pub struct Card {
     pub name: Option<String>,
     #[serde(default)]
     pub description: String,
+    /// Name and short line of the module in the island's settings (default: `name`, `description`).
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub summary: Option<String>,
     #[serde(default)]
     pub commands: Vec<CardCommand>,
     /// Lines to put in files that have no include (`[[line]]`).

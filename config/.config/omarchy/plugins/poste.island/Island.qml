@@ -873,28 +873,18 @@ Item {
   // `opened` (a card it unfolded, which gets the keyboard) with `close()`. A view that does not
   // load leaves the rest of the island alone.
   property var besideItems: []
-  // The screens they show on, for every module alike: ~/.config/poste-island/beside.json, a setting
-  // of this machine: { "screen": "main" } (the default: the middle one), "all", or an output's name
-  // (one that is not plugged in: the main one). And where: { "at": "edge" } (the default), the right
-  // edge of the screen, or "clock", right after the clock, before the timers.
-  property string besideSetting: "main"
-  property bool besideAtEdge: true
+  // The screens they show on, for every module alike, a setting of this machine (settings.json, key
+  // "beside", Bandeau.qml): "screen" is "main" (the default: the middle one), "all", or an output's
+  // name (one that is not plugged in: the main one). And where: "at" is "edge" (the default), the
+  // right edge of the screen, or "clock", right after the clock, before the timers.
+  readonly property var besideSettings: Bandeau.section("beside")
+  readonly property string besideSetting: typeof besideSettings.screen === "string" && besideSettings.screen !== "" ? besideSettings.screen : "main"
+  readonly property bool besideAtEdge: besideSettings.at !== "clock"
   readonly property string besideScreen: besideSetting !== "all"
     && Quickshell.screens.some(function(s) { return String(s.name) === besideSetting }) ? besideSetting : primaryScreenName
   function besideOn(screenName) { return besideSetting === "all" || String(screenName) === besideScreen }
-  FileView {
-    path: Quickshell.env("HOME") + "/.config/poste-island/beside.json"
-    watchChanges: true
-    printErrors: false
-    onFileChanged: reload()
-    onLoaded: {
-      var read = null
-      try { read = JSON.parse(text()) } catch (e) { console.warn("poste-island: beside.json:", e) }
-      root.besideSetting = read && typeof read.screen === "string" && read.screen !== "" ? read.screen : "main"
-      root.besideAtEdge = !read || read.at !== "clock"
-    }
-    onLoadFailed: { root.besideSetting = "main"; root.besideAtEdge = true }
-  }
+  // The pages modules add to the settings (SettingsView.qml).
+  readonly property var settingsPages: moduleRegistry.settings
   function collectBeside() {
     var list = []
     for (var i = 0; i < besideLoaders.count; i++) {
@@ -1351,6 +1341,7 @@ Item {
     }
     function usage(): string { root.usageProvider = "claude"; root.openModuleOn(root.focusedScreen, "usage"); return "ok" }
     function usageOf(provider: string): string { root.usageProvider = provider || "claude"; root.openModuleOn(root.focusedScreen, "usage"); return "ok" }
+    function settings(): string { root.openModuleOn(root.focusedScreen, "settings"); return "ok" }
     function menu(): string { root.toggleMenuOn(root.focusedScreen); return "ok" }
     function notifications(): string { root.toggleNotificationsOn(root.focusedScreen); return "ok" }
     function unread(): string { return String(root.unreadCount) }

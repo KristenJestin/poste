@@ -1,5 +1,7 @@
 name = "usage"
 description = "AI agent quotas (Claude Code, Codex…), their history, and the consumption read back from the agents' logs"
+title = "AI quotas"
+summary = "Claude Code, Codex"
 commands = [
   { name = "[agent]", description = "quotas of an agent (claude by default), refreshed if older than 5 min" },
   { name = "--all", description = "quotas of all the agents recorded" },

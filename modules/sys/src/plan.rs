@@ -37,6 +37,9 @@ pub struct RepoModule {
     /// Program the module needs (`requires` in `module.toml`).
     pub requires: Option<String>,
     pub description: String,
+    /// `title` and `summary` of the card, for the island's settings.
+    pub title: Option<String>,
+    pub summary: Option<String>,
 }
 
 impl RepoModule {
@@ -91,6 +94,8 @@ fn read_modules(dir: &Path) -> Result<Vec<RepoModule>> {
             dir: d,
             requires: card.requires,
             description: card.description,
+            title: card.title,
+            summary: card.summary,
         });
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));

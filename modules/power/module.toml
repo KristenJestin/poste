@@ -1,5 +1,7 @@
 name = "power"
 description = "Battery alerts (low, critical, plugged in but draining) and almost full disk, through a light user daemon"
+title = "Battery and disk alerts"
+summary = "Low battery, disk almost full"
 commands = [
   { name = "status", description = "battery, mains, disks, thresholds and alerts already sent" },
   { name = "test", description = "sends a sample notification (same style as the real alerts)" },

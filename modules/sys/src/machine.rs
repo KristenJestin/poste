@@ -416,11 +416,77 @@ pub fn addon_list(env: &Env, repo: &Path) -> Result<()> {
     Ok(())
 }
 
+/// The modules or add-ons as JSON, `on` said by `on(config, name)`; read by the island's settings.
+pub fn print_json(
+    env: &Env,
+    mods: &[plan::RepoModule],
+    on: impl Fn(&Config, &str) -> bool,
+) -> Result<()> {
+    let cfg = Config::load(env)?;
+    let rows: Vec<serde_json::Value> = mods
+        .iter()
+        .map(|m| {
+            serde_json::json!({
+                "name": m.name,
+                "title": m.title.as_ref().unwrap_or(&m.name),
+                "summary": m.summary.as_ref().unwrap_or(&m.description),
+                "on": on(&cfg, &m.name),
+                "installed": env.modules_dir().join(&m.name).is_dir(),
+                "missing": m.missing(env),
+                "hypr": m.dir.join("hypr").is_dir(),
+            })
+        })
+        .collect();
+    println!("{}", serde_json::Value::Array(rows));
+    Ok(())
+}
+
+/// The files a list of this machine's config may be written in: `poste.toml` of the data
+/// repository (when there is one), then `config.toml`.
+fn list_files(env: &Env) -> Result<Vec<std::path::PathBuf>> {
+    let data = Config::load(env)?
+        .data_path(env)
+        .filter(|d| d.is_dir())
+        .map(|d| d.join(poste_core::config::DATA_CONFIG));
+    Ok(data.into_iter().chain([env.config_file()]).collect())
+}
+
+/// `poste sys addons enable|disable <name>`: written in the data repository when there is one.
+pub fn addon_set(env: &Env, repo: &Path, name: &str, enable: bool) -> Result<()> {
+    if !plan::repo_addons(repo)?.iter().any(|a| a.name == name) {
+        bail!("{name} is not an add-on of the repository (poste sys addons for the list)");
+    }
+    if Config::load(env)?.addons.iter().any(|a| a == name) == enable {
+        println!(
+            "{name}: already {}.",
+            if enable { "chosen" } else { "not chosen" }
+        );
+        return Ok(());
+    }
+    let files = list_files(env)?;
+    if enable {
+        edit_list(&files[0], "addons", name, true)?;
+        println!("{name}: chosen ({}).", env.display(&files[0]));
+    } else {
+        for f in &files {
+            if edit_list(f, "addons", name, false)? {
+                println!("{name}: given up ({}).", env.display(f));
+            }
+        }
+    }
+    println!("  The next `poste sys setup` applies it.");
+    Ok(())
+}
+
 /// `poste sys module enable|disable <name>`.
 pub fn module_set(env: &Env, repo: &Path, name: &str, enable: bool) -> Result<()> {
     let file = env.config_file();
     if enable {
-        if !edit_list(&file, "disabled", name, false)? {
+        let mut changed = false;
+        for f in list_files(env)? {
+            changed |= edit_list(&f, "disabled", name, false)?;
+        }
+        if !changed {
             println!("{name}: was not disabled.");
             return Ok(());
         }
@@ -625,6 +691,40 @@ mod tests {
         assert!(module_set(&env, &repo, "nope", false).is_err());
         module_set(&env, &repo, "record", false).unwrap();
         assert_eq!(Config::load(&env).unwrap().disabled, ["record"]);
+        module_set(&env, &repo, "record", true).unwrap();
+        assert!(Config::load(&env).unwrap().disabled.is_empty());
+    }
+
+    #[test]
+    fn addon_chosen_in_the_data_repository_given_up_everywhere() {
+        let (d, repo, env) = repo_and_home();
+        fs::create_dir_all(repo.join("addons/player")).unwrap();
+        fs::write(
+            repo.join("addons/player/module.toml"),
+            "name = \"player\"\n",
+        )
+        .unwrap();
+        let data = d.path().join("data");
+        fs::create_dir_all(&data).unwrap();
+        fs::create_dir_all(env.config_file().parent().unwrap()).unwrap();
+        fs::write(
+            env.config_file(),
+            format!("data = \"{}\"\n", data.display()),
+        )
+        .unwrap();
+        assert!(addon_set(&env, &repo, "nope", true).is_err());
+        addon_set(&env, &repo, "player", true).unwrap();
+        assert!(fs::read_to_string(data.join("poste.toml"))
+            .unwrap()
+            .contains("player"));
+        assert!(!fs::read_to_string(env.config_file())
+            .unwrap()
+            .contains("player"));
+        edit_list(&env.config_file(), "addons", "player", true).unwrap();
+        addon_set(&env, &repo, "player", false).unwrap();
+        assert!(Config::load(&env).unwrap().addons.is_empty());
+        // A module disabled in the data repository is enabled again from here too.
+        edit_list(&data.join("poste.toml"), "disabled", "record", true).unwrap();
         module_set(&env, &repo, "record", true).unwrap();
         assert!(Config::load(&env).unwrap().disabled.is_empty());
     }

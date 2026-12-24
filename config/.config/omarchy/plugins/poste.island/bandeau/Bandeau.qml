@@ -58,11 +58,37 @@ Singleton {
   readonly property int islandGap: 20
   readonly property int maxNotifications: 3
   // A request (a notification that waits for an answer) shows open this long, then as its icon.
-  readonly property int requestOpenTime: 30000
+  readonly property int requestOpenTime: notificationTime("request", 30)
   // The notification being answered in writing (its popupKey), "" when none: it does not leave.
   property string writingKey: ""
   // Several rows: same rounding everywhere.
   readonly property int blockRadius: 20
+
+  // ---------------------------------------------------------------- settings
+  // ~/.config/poste-island/settings.json, this machine's, written by the island's settings
+  // (bin/poste-settings): { "beside": { "screen", "at" }, "notifications": { "normal", "low",
+  // "critical", "request" } (seconds), "sounds": … (bin/poste-sfx) }. Missing or malformed: the defaults.
+  property var settings: ({})
+  function section(name) { var s = settings[name]; return s && typeof s === "object" ? s : ({}) }
+  // A time in ms; `seconds` when none is set.
+  function notificationTime(name, seconds) {
+    var s = Number(section("notifications")[name])
+    return Math.round((s >= 1 && s <= 120 ? s : seconds) * 1000)
+  }
+  function reloadSettings() { settingsFile.reload() }
+  FileView {
+    id: settingsFile
+    path: Quickshell.env("HOME") + "/.config/poste-island/settings.json"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      var read = null
+      try { read = JSON.parse(text()) } catch (e) { console.warn("poste-bandeau: settings.json:", e) }
+      root.settings = read && typeof read === "object" ? read : ({})
+    }
+    onLoadFailed: root.settings = ({})
+  }
 
   function withAlpha(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
   // `t` of color a, the rest of b.

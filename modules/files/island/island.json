@@ -1,0 +1,10 @@
+{
+  "settings": {
+    "title": "File search",
+    "command": [
+      "poste",
+      "files",
+      "settings"
+    ]
+  }
+}

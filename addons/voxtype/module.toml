@@ -1,6 +1,8 @@
 name = "voxtype"
 requires = "voxtype"
 description = "voxtype dictation: SUPER+A (tap to toggle, hold to talk), dictation pill at the bottom of the screen"
+title = "Voxtype"
+summary = "Dictation with SUPER+A, instead of Vocaline"
 commands = [
   { name = "press", description = "dictation key pressed (SUPER+A): starts recording, or stops it if already recording" },
   { name = "release", description = "key released: held, stops recording; tapped, recording goes on" },

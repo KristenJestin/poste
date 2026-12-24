@@ -1,6 +1,8 @@
 name = "rature"
 requires = "rature"
 description = "Rature, the Markdown reader and editor, in place of Omawrite: Markdown files open in it, SUPER+SHIFT+W starts it"
+title = "Rature"
+summary = "Opens Markdown files"
 commands = [
   { name = "<arguments>", description = "passed as is to Rature (rature --version, rature --new, rature <file or folder>)" },
 ]

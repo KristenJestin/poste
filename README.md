@@ -129,7 +129,9 @@ addons = ["melodie", "vocaline"]
 `poste sys setup` then runs the add-on's bootstrap steps (install the program, print the
 packages to install with sudo) and plugs the add-on in as soon as the program is there, in the same run when one of its
 steps has just installed it (a package installed by hand with sudo: at the next run). Removing a name from the list unplugs it; the program itself
-stays installed. `poste sys addons` shows each add-on and its state on this machine.
+stays installed. `poste sys addons` shows each add-on and its state on this machine; `poste sys addons
+enable|disable <name>` edits the key. `title` and `summary` in `module.toml` name a module or an
+add-on in the island's settings (default: `name` and `description`).
 
 | Add-on | Plugs in |
 | --- | --- |
@@ -167,9 +169,15 @@ knowing any module; module absent, no trace):
     at the bottom of the screen and the text under the island), `remote` (a link to another
     machine whose screens this desk drives: `shown`, `role`, `phase`, `peer`, `mode`, `modes`,
     `mic`…, `start(name)`, `stop()`, `toggleMic()`, for the bubble left of the island) and
-    `beside` (a module's own things right of the clock, drawn by the `view` it gives where `beside.json` says;
+    `beside` (a module's own things right of the clock, drawn by the `view` it gives where the island's settings say;
     its `claims(hints)` keeps the notifications it shows there out of the ordinary ones).
     Contracts of the last two in `Island.qml`. Example: `addons/flottille/island/`.
+    `settings: { "title", "command": [...] }` gives the module a page in the island's settings. The
+    command (an argument starting with `./` is a file of `island/`) prints
+    `{ "saved": "<where>", "rows": [{ "id", "type", "title", "subtitle", "value" }] }`, `type` being
+    `switch`, `choice` (`options: [{ value, label }]`), `seconds` (`min`, `max`), `level` (0 to 1),
+    `list` (of texts, `placeholder`) or `note`; with `set <id> <value in JSON>` added, it changes one,
+    a failure being a sentence on stderr. Examples: `modules/files/`, `addons/flottille/`.
   - Discovered at startup, then reloaded live (inotifywait on the modules folder).
 - `hypr/*.lua`: pieces of Hyprland config. `hyprland.lua` loads each
   `modules/*/hypr/*.lua` (`loadfile` + `pcall`: an error is isolated and notified, the rest of the
@@ -336,11 +344,16 @@ poste-data/
 - `poste sys sync` does `git pull --ff-only` in the data repository in both modes (and in the clone in dev, or the latest version in release), then `setup`, then reloads the island and Hyprland if the pull or the version change touched them.
 - The island's launcher also reads `~/.config/poste-island/launcher/machine.json` (same format as
   `launcher.json`): the machine's own entries go there, put in place by `poste-data`.
-- What modules put right of the clock (slot `beside`) shows at the right edge of the main screen
-  only: the middle one, from left to right. `~/.config/poste-island/beside.json` changes it on a
-  machine, for all of them: `screen` is `"main"`, `"all"` or an output's name, `at` is `"edge"` or
-  `"clock"` (right after the clock): `{ "screen": "DP-1", "at": "clock" }`. Read again as soon as it
-  changes.
+- **The island's settings** (the gear of the control center, "Island settings" in the launcher,
+  `omarchy-shell poste.island settings`) change what a machine chooses, without a file to edit:
+  - add-ons and modules: `poste sys addons|module enable|disable`, then `poste sys setup --yes`;
+  - what modules put right of the clock (slot `beside`), how long notifications stay, the sounds:
+    `~/.config/poste-island/settings.json`, this machine's, read again as soon as it changes. By
+    hand: `{ "beside": { "screen": "DP-1", "at": "clock" }, "notifications": { "normal": 8, "low": 5,
+    "critical": 30, "request": 30 }, "sounds": { "enabled": true, "volume": 1, "muted": ["lock"] } }`,
+    every key optional. `screen` is `"main"` (the default: the middle one, from left to right),
+    `"all"` or an output's name, `at` is `"edge"` (the default) or `"clock"`;
+  - one page per module that declares one (`settings` in its `island.json`).
 - `repo`, `data` and `source` stay in `config.toml`, never in `poste.toml`.
 
 ## The file manager: Strata

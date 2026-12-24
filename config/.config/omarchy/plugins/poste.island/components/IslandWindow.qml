@@ -35,8 +35,9 @@ PanelWindow {
   readonly property bool tailscaleOpen: view === "tailscale"
   readonly property bool askOpen: view === "ask"
   readonly property bool usageOpen: view === "usage"
+  readonly property bool settingsOpen: view === "settings"
   // Control-center modules grown inside the island (level 2).
-  readonly property bool moduleOpen: wifiOpen || bluetoothOpen || audioOpen || vpnOpen || tailscaleOpen
+  readonly property bool moduleOpen: wifiOpen || bluetoothOpen || audioOpen || vpnOpen || tailscaleOpen || settingsOpen
   readonly property bool surfaceOpen: playerOpen || controlsOpen || notificationsOpen || launcherOpen || menuOpen || moduleOpen || askOpen || usageOpen
   readonly property bool restPill: !surfaceOpen
   // A bar OSD (volume, brightness) on this screen: the resting island turns into it for a moment.
@@ -270,7 +271,7 @@ PanelWindow {
 
     readonly property real targetWidth: window.menuOpen ? 520
       : window.askOpen ? 620
-      : window.usageOpen ? 600
+      : window.usageOpen || window.settingsOpen ? 600
       : window.launcherOpen ? 580
       : window.notificationsOpen ? 440
       : window.controlsOpen ? 400
@@ -291,6 +292,7 @@ PanelWindow {
       : window.audioOpen ? audioView.implicitHeight + 36
       : window.vpnOpen ? vpnView.implicitHeight + 36
       : window.tailscaleOpen ? tailscaleView.implicitHeight + 36
+      : window.settingsOpen ? settingsView.implicitHeight + 32
       : window.playerOpen ? playerView.implicitHeight + 44
       : window.host.restHeight
 
@@ -568,6 +570,27 @@ PanelWindow {
       onBackRequested: window.view = "controls"
       onCloseRequested: window.view = "rest"
       onAdvancedRequested: window.openNative(window.host.tsId)
+    }
+
+    SettingsView {
+      id: settingsView
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.top: parent.top
+      anchors.margins: 18
+      height: Math.max(0, island.height - 32)
+      clip: true
+      pageHeight: Math.min(420, (window.screen ? window.screen.height * 0.62 : 600) - 90)
+      host: window.host
+      active: window.settingsOpen
+      opacity: window.settingsOpen ? 1 : 0
+      visible: opacity > 0.01
+      Behavior on opacity { NumberAnimation { duration: opacity > 0.5 ? 90 : 200 * window.host.motionScale; easing.type: Easing.InOutQuad } }
+      transform: Translate {
+        x: window.settingsOpen ? 0 : 40
+        Behavior on x { NumberAnimation { duration: 300 * window.host.motionScale; easing.type: Easing.OutQuint } }
+      }
+      onBackRequested: window.view = "controls"
     }
 
     // ---------------------------------------------------------------- Omarchy menu

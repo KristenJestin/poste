@@ -108,7 +108,8 @@ never followed. Changes count from the next walk (SUPER+D, or `poste files refre
 
 ## Settings
 
-`~/.config/poste/files.toml` (optional):
+`~/.config/poste/files.toml` (optional; the folders are also on the module's page in the island's
+settings, which writes them there, through the link when there is one):
 
 ```toml
 roots = ["~", "/tmp", "~/.local/share/notes"]   # indexed folders (default: ["~"])
