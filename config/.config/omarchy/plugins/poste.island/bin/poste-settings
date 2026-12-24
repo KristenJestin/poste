@@ -114,50 +114,67 @@ def plugged_set(kind, name, on):
 
 # ---------------------------------------------------------------- settings.json
 
-def right_of_clock(slot):
-    """What shows right of the clock, in order, as Island.qml (besideNames): [(name, title)]."""
+LEFT = ("remote", "music", "battery")  # by the clock, on its left (Island.qml, besideSide)
+
+
+def around_clock(slot):
+    """What shows around the clock, in order, as Island.qml (besideNames): [(name, title, side, default screen)]."""
     root = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share"), "poste/modules")
-    found = []
+    remote, modules = [], []
     for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
         card = read(os.path.join(root, name, "island/island.json"))
-        if any(isinstance(s, dict) and s.get("slot") == "beside" for s in card.get("slots") or []):
-            found.append((name, (card.get("settings") or {}).get("title") or name.capitalize()))
-    found.append(("timers", "Timers"))
+        title = (card.get("settings") or {}).get("title") or name.capitalize()
+        slots = [s.get("slot") for s in card.get("slots") or [] if isinstance(s, dict)]
+        if "beside" in slots:
+            modules.append((name, title, "main"))
+        if "remote" in slots:
+            remote = [("remote", title, "all")]
+    found = remote + [("music", "Music", "all"), ("battery", "Batteries", "all")] + modules + [("timers", "Timers", "all")]
     order = slot.get("order") if isinstance(slot.get("order"), list) else []
-    return sorted(found, key=lambda f: order.index(f[0]) if f[0] in order else len(order))
+    found.sort(key=lambda f: order.index(f[0]) if f[0] in order else len(order))
+    edge = slot.get("edge") or []
+    return [(n, t, "edge" if n in edge else "left" if n in LEFT else "right", s) for n, t, s in found]
 
 
 def island_page(doc):
     slot = section(doc, "beside")
-    edge = slot.get("edge") or []
-    found = right_of_clock(slot)
-    rows = [{"id": "note", "type": "note", "title": "Right of the clock, from left to right"}]
-    for i, (name, title) in enumerate(found):
-        rows.append({"id": "at:" + name, "type": "choice", "title": title, "value": "edge" if name in edge else "clock",
-                     "options": [{"value": "clock", "label": "By the clock"}, {"value": "edge", "label": "Screen edge"}],
-                     "move": {"id": "move:" + name, "up": i > 0, "down": i < len(found) - 1}})
-    screen = slot.get("screen") or "main"
-    screens = [{"value": "main", "label": "Main"}, {"value": "all", "label": "All"}]
-    if screen not in ("main", "all"):
-        screens.append({"value": screen, "label": str(screen)})
-    if len(found) > 1:
-        rows.append({"id": "screen", "type": "choice", "title": "Screens of the modules", "subtitle": "Timers show on all of them",
-                     "value": screen, "options": screens})
+    screens = section(slot, "screens")
+    rows, found = [], around_clock(slot)
+    for side, title in (("left", "Left of the clock"), ("right", "Right of the clock"), ("edge", "Right edge of the screen")):
+        mine = [f for f in found if f[2] == side]
+        if mine:
+            rows.append({"id": "note:" + side, "type": "note", "title": title})
+        for i, (name, title, _, default) in enumerate(mine):
+            screen = screens.get(name) or default
+            options = [{"value": "main", "label": "Main"}, {"value": "all", "label": "All"}]
+            if screen not in ("main", "all"):
+                options.append({"value": screen, "label": "Other"})  # an output named by hand
+            rows.append({"id": "at:" + name, "type": "choice", "title": title, "value": "edge" if side == "edge" else "clock",
+                         "options": [{"value": "clock", "label": "Clock"}, {"value": "edge", "label": "Edge"}],
+                         "also": {"id": "screen:" + name, "value": screen, "options": options},
+                         "move": {"id": "move:" + name, "up": i > 0, "down": i < len(mine) - 1}})
     return rows
 
 
 def island_set(slot, key, value):
     what, _, name = key.partition(":")
-    names = [f[0] for f in right_of_clock(slot)]
-    if key == "screen" and isinstance(value, str):
-        slot["screen"] = value
-    elif what == "at" and name in names:
+    found = around_clock(slot)
+    names = [f[0] for f in found]
+    if name not in names:
+        fail("unknown setting %s of island" % key)
+    if what == "screen" and isinstance(value, str):
+        section(slot, "screens")[name] = value
+    elif what == "at":
         slot["edge"] = [n for n in slot.get("edge") or [] if n != name] + ([name] if value == "edge" else [])
-    elif what == "move" and name in names and value in (-1, 1):
-        i = names.index(name)
-        j = max(0, min(len(names) - 1, i + value))
-        names[i], names[j] = names[j], names[i]
-        slot["order"] = names
+    elif what == "move" and value in (-1, 1):
+        # Its neighbour is the next one on the same side.
+        side = next(f[2] for f in found if f[0] == name)
+        mine = [f[0] for f in found if f[2] == side]
+        k = mine.index(name) + value
+        if 0 <= k < len(mine):
+            i, j = names.index(name), names.index(mine[k])
+            names[i], names[j] = names[j], names[i]
+            slot["order"] = names
     else:
         fail("unknown setting %s of island" % key)
 

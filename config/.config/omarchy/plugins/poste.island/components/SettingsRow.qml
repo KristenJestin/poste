@@ -9,6 +9,7 @@ Item {
   property bool busy: false
   property bool isSelected: false
   signal changed(var value)
+  signal alsoSet(var value)
   signal moved(int step)
   signal released()   // the field gives the keyboard back
   function focusField() { if (body.item && body.item.focusField) body.item.focusField() }
@@ -117,36 +118,50 @@ Item {
     }
   }
 
+  component Segments: Rectangle {
+    id: segments
+    property var options: []
+    property var value
+    signal chosen(var value)
+    implicitWidth: optionRow.width + 4
+    implicitHeight: 28
+    radius: 11
+    color: line.host.withAlpha(line.host.colorText, 0.07)
+    Row {
+      id: optionRow
+      x: 2; y: 2
+      Repeater {
+        model: segments.options
+        delegate: Rectangle {
+          required property var modelData
+          readonly property bool on: modelData.value === segments.value
+          width: optionText.implicitWidth + 20
+          height: 24
+          radius: 9
+          color: line.host.withAlpha(line.host.colorText, on ? 0.15 : optionMouse.containsMouse ? 0.06 : 0)
+          Text {
+            id: optionText
+            anchors.centerIn: parent
+            text: String(modelData.label)
+            color: parent.on ? line.host.colorText : line.host.withAlpha(line.host.colorText, 0.8)
+            font.family: line.host.uiFont
+            font.pixelSize: 12
+          }
+          MouseArea { id: optionMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (!parent.on) segments.chosen(modelData.value) }
+        }
+      }
+    }
+  }
   Component {
     id: choiceBody
-    Rectangle {
-      implicitWidth: options.width + 4
-      implicitHeight: 28
-      radius: 11
-      color: line.host.withAlpha(line.host.colorText, 0.07)
-      Row {
-        id: options
-        x: 2; y: 2
-        Repeater {
-          model: line.row.options || []
-          delegate: Rectangle {
-            required property var modelData
-            readonly property bool on: modelData.value === line.row.value
-            width: optionText.implicitWidth + 20
-            height: 24
-            radius: 9
-            color: line.host.withAlpha(line.host.colorText, on ? 0.15 : optionMouse.containsMouse ? 0.06 : 0)
-            Text {
-              id: optionText
-              anchors.centerIn: parent
-              text: String(modelData.label)
-              color: parent.on ? line.host.colorText : line.host.withAlpha(line.host.colorText, 0.8)
-              font.family: line.host.uiFont
-              font.pixelSize: 12
-            }
-            MouseArea { id: optionMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (!parent.on) line.changed(modelData.value) }
-          }
-        }
+    Row {
+      spacing: 8
+      Segments { options: line.row.options || []; value: line.row.value; onChosen: function(value) { line.changed(value) } }
+      Segments {
+        visible: !!line.row.also
+        options: line.row.also ? line.row.also.options : []
+        value: line.row.also ? line.row.also.value : undefined
+        onChosen: function(value) { line.alsoSet(value) }
       }
     }
   }

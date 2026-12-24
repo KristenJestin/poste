@@ -19,6 +19,10 @@ Item {
   // "right": the strip goes from the island to the right; "left": to the left
   // (the most important one stays stuck to the island).
   property string side: "right"
+  // Where the strip starts on the screen (its cards stay on it).
+  property real originX: x
+  // The kinds' own order goes before what matters most (the order chosen in the settings).
+  property bool ordered: false
   property bool hidden: false
   signal openConversation(var conv)
   signal openPlayer()
@@ -66,6 +70,7 @@ Item {
     if (kinds.length) out = out.filter(function(a) { return kinds.indexOf(a.kind) !== -1 })
     // Stable sort (Qt's is not).
     for (var k = 0; k < out.length; k++) out[k].index = k
+    if (ordered) out.forEach(function(a) { a.rank += 100 * kinds.indexOf(a.kind) })
     out.sort(function(a, b) { return (a.rank - b.rank) || (a.order - b.order) || (a.index - b.index) })
     return out
   }
@@ -287,7 +292,7 @@ Item {
     id: cardLoader
     readonly property bool hovered: card.hovered
     readonly property bool shownNow: strip.openKey !== "" && strip.openKey !== "more" && !!strip.openActivity
-    x: Math.max(-strip.x + 8, Math.min(strip.openX - width / 2, strip.screenWidth - strip.x - width - 10))
+    x: Math.max(-strip.originX + 8, Math.min(strip.openX - width / 2, strip.screenWidth - strip.originX - width - 10))
     y: strip.h + 8
     width: card.width
     height: card.height
@@ -319,7 +324,7 @@ Item {
     id: moreCard
     readonly property bool hovered: moreHover.hovered
     readonly property bool shownNow: strip.openKey === "more"
-    x: Math.max(-strip.x + 8, Math.min(strip.openX - width / 2, strip.screenWidth - strip.x - width - 10))
+    x: Math.max(-strip.originX + 8, Math.min(strip.openX - width / 2, strip.screenWidth - strip.originX - width - 10))
     y: strip.h + 8
     width: 320
     height: moreList.implicitHeight + 12

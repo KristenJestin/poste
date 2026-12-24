@@ -347,14 +347,15 @@ poste-data/
 - **The island's settings** (the gear of the control center, "Island settings" in the launcher,
   `omarchy-shell poste.island settings`) change what a machine chooses, without a file to edit:
   - add-ons and modules: `poste sys addons|module enable|disable`, then `poste sys setup --yes`;
-  - what modules put right of the clock (slot `beside`), how long notifications stay, the sounds:
+  - what shows around the clock, how long notifications stay, the sounds:
     `~/.config/poste-island/settings.json`, this machine's, read again as soon as it changes. By
-    hand: `{ "beside": { "order": ["flottille", "timers"], "edge":
-    ["flottille"], "screen": "DP-1" }, "notifications": { "normal": 8, "low": 5,
-    "critical": 30, "request": 30 }, "sounds": { "enabled": true, "volume": 1, "muted": ["lock"] } }`,
-    every key optional. `order` is from left to right; `edge` names those at the right edge of the
-    screen, the others being right after the clock. `screen` is `"main"` (the default: the middle one, from left to right),
-    `"all"` or an output's name;
+    hand: `{ "beside": { "order": ["flottille", "timers"], "edge": ["flottille"], "screens": { "music":
+    "main" } }, "notifications": { "normal": 8, "low": 5, "critical": 30, "request": 30 }, "sounds":
+    { "enabled": true, "volume": 1, "muted": ["lock"] } }`, every key optional. `beside` is about what
+    shows around the clock: `remote`, `music` and `battery` (left), a module by its name and
+    `timers` (right). `order` goes from left to right; `edge` names those at the right edge of the
+    screen instead; `screens` gives one its own: `"main"` (the middle one, from left to right; the
+    default of a module), `"all"` (of the rest) or an output's name;
   - one page per module that declares one (`settings` in its `island.json`).
 - `repo`, `data` and `source` stay in `config.toml`, never in `poste.toml`.
 

@@ -10,6 +10,7 @@ import "../bandeau"
 // and with `set <id> <value in JSON>` it changes one, a failure being a sentence on stderr. Types:
 // switch, choice ("options": [{ value, label }]), seconds ("min", "max"), level (0..1), list (of
 // texts, "placeholder"), note (a title alone). "slow": a change that takes a while; "disabled".
+// "also" ({ id, value, options }): a second choice on the row, with its own `set`; Tab changes it.
 // "move" ({ id, up, down }) on a row that has a place among others: `set <that id> -1` or `1` moves it.
 // Keys: ↑↓ move, → goes to the rows, Enter or ←→ changes one, Shift+↑↓ moves it, Esc goes back.
 Item {
@@ -129,6 +130,8 @@ Item {
     failure = ""
     // Shown at once; read again after, whatever happened.
     if (!id) rows = rows.map(function(o, i) { return i === index ? Object.assign({}, o, { value: value }) : o })
+    else if (r.also && id === r.also.id)
+      rows = rows.map(function(o, i) { return i === index ? Object.assign({}, o, { also: Object.assign({}, o.also, { value: value }) }) : o })
     run(page.command.concat(["set", String(id || r.id), JSON.stringify(value)]), function(ok, text) {
       var rest = Object.assign({}, settings.pending)
       delete rest[mark]
@@ -163,7 +166,7 @@ Item {
     var r = rows[index]
     if (!r || !r.move || !(step < 0 ? r.move.up : r.move.down)) return
     set(index, step, r.move.id)
-    if (inRows && row === index) row = index + step
+    if (inRows && row === index) row = index + step   // the row follows its element
   }
   // ←→ on a row: true when it changed something.
   function nudge(step) {
@@ -189,6 +192,12 @@ Item {
     else if (event.key === Qt.Key_Down) { if (inRows) goRow(next(row, 1)); else if (current < pages.length - 1) show(current + 1) }
     else if (event.key === Qt.Key_Up) { if (inRows) goRow(next(row, -1)); else if (current > 0) show(current - 1) }
     else if (!inRows && (enter || event.key === Qt.Key_Right)) { if (usable(row)) { inRows = true; goRow(row) } }
+    else if (inRows && event.key === Qt.Key_Tab) {
+      if (r0 && r0.also) {
+        var o = r0.also.options, n = o.findIndex(function(x) { return x.value === r0.also.value })
+        set(row, o[(n + 1) % o.length].value, r0.also.id)
+      }
+    }
     else if (event.key === Qt.Key_Right) nudge(1)
     else if (event.key === Qt.Key_Left) { if (inRows && !nudge(-1)) inRows = false }
     else if (enter) {
@@ -295,6 +304,7 @@ Item {
           busy: settings.pending[settings.key(row.id)] === "slow"
           isSelected: settings.inRows && settings.row === index
           onChanged: function(value) { settings.set(index, value) }
+          onAlsoSet: function(value) { settings.set(index, value, settings.rows[index].also.id) }
           onMoved: function(step) { settings.move(index, step) }
           onReleased: settings.forceActiveFocus()
         }

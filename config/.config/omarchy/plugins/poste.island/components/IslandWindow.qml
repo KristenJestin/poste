@@ -117,13 +117,13 @@ PanelWindow {
   Region {
     id: islandRegion
     item: island
-    Region { item: activities }
     Region { item: ambient }
     Region { item: besideClock }
     Region { item: besideEdge }
     Region { item: capture }
     Region { x: capture.x + recCard.x; y: capture.y + recCard.y; width: recCard.visible ? recCard.width : 0; height: recCard.visible ? recCard.height : 0 }
-    Region { x: activities.x + activities.cardRect.x; y: activities.y + activities.cardRect.y; width: activities.cardRect.width; height: activities.cardRect.height }
+    Region { x: besideClock.cardRect.x; y: besideClock.cardRect.y; width: besideClock.cardRect.width; height: besideClock.cardRect.height }
+    Region { x: besideEdge.cardRect.x; y: besideEdge.cardRect.y; width: besideEdge.cardRect.width; height: besideEdge.cardRect.height }
     Region { x: ambient.x + ambient.cardRect.x; y: ambient.y + ambient.cardRect.y; width: ambient.cardRect.width; height: ambient.cardRect.height }
   }
   Region { id: screenRegion; item: catcher }
@@ -152,11 +152,11 @@ PanelWindow {
   }
   onSurfaceOpenChanged: if (!surfaceOpen) focusGrab.armed = false
   // A bubble's card opened by a click (music, battery…): a click elsewhere, on any screen, closes it.
-  readonly property bool stripCardPinned: (activities.openKey !== "" && activities.openPinned) || (ambient.openKey !== "" && ambient.openPinned)
+  readonly property bool stripCardPinned: besideClock.cardPinned || besideEdge.cardPinned || (ambient.openKey !== "" && ambient.openPinned)
   HyprlandFocusGrab {
     windows: [window]
     active: window.stripCardPinned && !window.surfaceOpen
-    onCleared: { activities.close(); ambient.close() }
+    onCleared: { besideClock.closeCard(); besideEdge.closeCard(); ambient.close() }
   }
 
   // A card opened beside the clock (slot 'beside'): the keyboard, then a click elsewhere closes it.
@@ -747,22 +747,22 @@ PanelWindow {
     }
   }
 
-  // What shows right of the clock (Island.qml, besideNames): after the clock, or at the right edge
-  // of the screen. The timers have their own strip below, over the place kept for them here.
+  // What shows right of the clock, or at the right edge of the screen (Island.qml, besideNames).
   component BesideRow: Item {
     id: group
-    required property bool edge
+    required property string side
     readonly property bool hidden: window.surfaceOpen || island.tucked
-    // As a text first: only a real change of the names builds the views again.
-    readonly property string line: window.host.besideNames.filter(function(n) {
-      return window.host.besideAtEdge(n) === group.edge && (n === "timers" || window.host.besideOn(window.screenName))
-    }).join("\n")
+    readonly property string line: window.host.besideLine(side, window.screenName)
     readonly property var names: line === "" ? [] : line.split("\n")
-    readonly property bool hasTimers: names.indexOf("timers") !== -1
+    // A module's card, and the card of an activity (its rectangle on the screen).
     property bool opened: false
-    property real timersX: 0
-    // Without the timers, whose own width follows the room left.
+    property var cardStrip: null
+    readonly property rect cardRect: cardStrip ? Qt.rect(cardStrip.originX + cardStrip.cardRect.x, y + 3 + cardStrip.cardRect.y,
+      cardStrip.cardRect.width, cardStrip.cardRect.height) : Qt.rect(0, 0, 0, 0)
+    readonly property bool cardPinned: !!cardStrip && cardStrip.openPinned
+    // The width the modules take, and how many strips of activities share the rest.
     property real modulesWidth: 0
+    readonly property int strips: names.filter(function(n) { return !!window.host.besideKinds[n] }).length
     y: island.y
     width: besideRow.width
     height: besideRow.height
@@ -771,16 +771,18 @@ PanelWindow {
     Behavior on opacity { NumberAnimation { duration: 200 } }
     function each(f) { for (var i = 0; i < places.count; i++) { var it = places.itemAt(i); if (it) f(it) } }
     function refresh() {
-      var any = false, w = 0
+      var any = false, w = 0, card = null
       each(function(p) {
-        if (p.timers) return
+        if (p.kinds) { if (p.view && p.view.cardOpen) card = p.view; return }
         if (p.view && p.view.opened === true) any = true
         if (p.width > 0) w += p.width + besideRow.spacing
       })
       opened = any
       modulesWidth = w
+      cardStrip = card
     }
-    function close() { each(function(p) { if (p.view && p.view.opened === true) p.view.close() }) }
+    function close() { each(function(p) { if (!p.kinds && p.view && p.view.opened === true) p.view.close() }) }
+    function closeCard() { if (cardStrip) cardStrip.close() }
     onHiddenChanged: if (hidden) close()
     Row {
       id: besideRow
@@ -792,33 +794,48 @@ PanelWindow {
         delegate: Item {
           id: place
           required property string modelData
-          readonly property bool timers: modelData === "timers"
+          readonly property var kinds: window.host.besideKinds[modelData] || null
           readonly property var view: loader.item
           readonly property string screenName: window.screenName
           readonly property real rowHeight: window.host.restHeight
-          readonly property bool atEdge: group.edge
+          readonly property bool atEdge: group.side === "edge"
           readonly property real room: window.width - 12 - group.x - x
           readonly property real maxHeight: window.height * 0.7
-          width: timers ? activities.width : loader.width
-          height: timers ? rowHeight : loader.height
-          onXChanged: if (timers) group.timersX = x
+          width: loader.width
+          height: kinds ? rowHeight : loader.height
+          z: group.cardStrip && group.cardStrip === view ? 1 : 0
           onWidthChanged: group.refresh()
-          Component.onCompleted: {
-            if (timers) group.timersX = x
-            else draw()
-          }
+          Component.onCompleted: draw()
           property var service: null
           function draw() {
+            if (kinds) { loader.sourceComponent = strip; return }
             var item = window.host.besideItem(modelData)
             if (item === service) return
             service = item
             loader.source = ""
             if (item && item.view) loader.setSource(item.view, { host: window.host, service: item, area: place })
           }
-          Loader { id: loader }
+          Loader { id: loader; y: place.kinds ? 3 : 0 }
+          Component {
+            id: strip
+            ActivityStrip {
+              host: window.host
+              kinds: place.kinds
+              side: "right"
+              originX: group.x + place.x
+              screenWidth: window.width
+              // Between the clock and the edge, less the modules; the other strips are one short bubble each.
+              roomRight: Math.max(0, window.width - besideClock.x - besideClock.modulesWidth - besideEdge.modulesWidth - 24
+                - 200 * (besideClock.strips + besideEdge.strips - 1))
+              hidden: group.hidden
+              onCardOpenChanged: group.refresh()
+              onOpenConversation: function(c) { askView.resume(c); window.view = "ask" }
+              onOpenPlayer: if (window.host.player) window.view = "player"
+            }
+          }
           // The module was put in place again: its element is another one.
           Connections {
-            target: place.timers ? null : window.host
+            target: place.kinds ? null : window.host
             function onBesideItemsChanged() { place.draw() }
           }
           Connections {
@@ -833,13 +850,13 @@ PanelWindow {
   }
   BesideRow {
     id: besideClock
-    edge: false
+    side: "right"
     // Clear of the island's ears (16 px).
     x: island.x + island.width + 24
   }
   BesideRow {
     id: besideEdge
-    edge: true
+    side: "edge"
     x: window.width - width - 12
   }
   readonly property bool besideOpened: besideClock.opened || besideEdge.opened
@@ -847,25 +864,12 @@ PanelWindow {
   function closeBeside() { besideClock.close(); besideEdge.close() }
 
   ActivityStrip {
-    id: activities
-    host: window.host
-    // No AI activity at rest any more (the island's own answers open from the launcher).
-    kinds: ["timer"]
-    side: "right"
-    readonly property var group: besideEdge.hasTimers ? besideEdge : besideClock
-    x: group.x + group.timersX
-    y: island.y + 3
-    screenWidth: window.width
-    // Between the clock and the edge, what the modules take apart.
-    roomRight: Math.max(0, window.width - besideClock.x - besideClock.modulesWidth - besideEdge.modulesWidth - 24)
-    hidden: window.surfaceOpen || island.tucked
-    onOpenConversation: function(c) { askView.resume(c); window.view = "ask" }
-    onOpenPlayer: if (window.host.player) window.view = "player"
-  }
-  ActivityStrip {
     id: ambient
     host: window.host
-    kinds: ["remote", "music", "battery", "device"]
+    // The strip starts at the island: the names go from left to right, its kinds the other way.
+    readonly property string line: window.host.besideLine("left", window.screenName)
+    ordered: window.host.besideOrdered
+    kinds: line === "" ? ["none"] : line.split("\n").reverse().reduce(function(all, n) { return all.concat(window.host.besideKinds[n]) }, [])
     side: "left"
     x: (capture.visible ? capture.x - 8 : island.x - 26) - width
     y: island.y + 3
