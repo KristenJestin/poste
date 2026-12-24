@@ -63,6 +63,11 @@ Item {
     for (var i = 0; i < bots.length; i++) if (bots[i].key === key) return bots[i]
     return null
   }
+  // Whether a bot has something for the user: a question or a request, or a message not seen yet,
+  // even if it went back to work since. Its face shows only then.
+  function calls(bot) {
+    return !!bot && (bot.expression === "asking" || bot.expression === "unread" || !!bot.unread_since)
+  }
   function setBots(list) {
     bots = list
     var next = list.map(function(b) { return b.key })
@@ -195,8 +200,16 @@ Item {
       // An expression this Flottille does not know, or a failure: the face shown before stays.
       if (!ok || text.indexOf("<svg") !== 0) return
       var next = Object.assign({}, root.faces)
-      next[key] = "data:image/svg+xml;utf8," + encodeURIComponent(text)
+      next[key] = "data:image/svg+xml;utf8," + encodeURIComponent(outlined(text))
       root.faces = next
+    })
+  }
+
+  // The face with a thin white line around its head, to stand out on any wallpaper: the head drawn
+  // once more under itself, wider. A drawing without a head by that name stays as it is.
+  function outlined(svg) {
+    return svg.replace(/<path id="head" d="([^"]*)"[^>]*\/>/, function(head, d) {
+      return '<path d="' + d + '" fill="#ffffff" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round"/>' + head
     })
   }
 

@@ -1,7 +1,8 @@
 import QtQuick
 
-// The bots beside the clock, on one screen: their faces alone. A face changes when its bot has
-// something to say, grows a little, and never opens by itself: a click unfolds its card (BotCard.qml).
+// The bots beside the clock, on one screen: their faces alone, each only while its bot has
+// something for the user (or its card is open). A face never opens by itself: a click unfolds its
+// card (BotCard.qml).
 Item {
   id: bots
   property var host
@@ -35,11 +36,14 @@ Item {
         readonly property bool open: bots.openKey === modelData
         readonly property string expression: bot ? bot.expression : ""
         readonly property bool calls: expression === "asking"
+        readonly property bool present: open || bots.service.calls(bot)
         readonly property real size: calls ? 38 : expression === "unread" ? 36 : 32
         readonly property real cardBottom: card.visible ? card.y + card.height : 0
 
         height: bots.area.rowHeight
-        width: open ? bots.cardWidth : size
+        // Out of the row once closed up: no gap is left for a bot that has nothing to say.
+        width: open ? bots.cardWidth : present ? size : 0
+        visible: present || width > 0.5
         z: open ? 1 : 0
         Behavior on width { NumberAnimation { duration: 300 * bots.host.motionScale; easing.type: Easing.OutQuint } }
 
@@ -53,7 +57,7 @@ Item {
           service: bots.service
           host: bots.host
           bot: slot.bot
-          opacity: slot.open ? 0 : 1
+          opacity: slot.present && !slot.open ? 1 : 0
           visible: opacity > 0.01
           Behavior on opacity { NumberAnimation { duration: 120 } }
           scale: mouse.pressed ? 0.94 : mouse.containsMouse ? 1.08 : 1
@@ -73,7 +77,7 @@ Item {
           id: mouse
           width: slot.size
           height: parent.height
-          enabled: !slot.open
+          enabled: slot.present && !slot.open
           hoverEnabled: true
           cursorShape: Qt.PointingHandCursor
           onClicked: bots.service.open(slot.modelData, bots.area.screenName)

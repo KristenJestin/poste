@@ -1,7 +1,8 @@
 # poste flottille
 
 Shows the bots of [Flottille](https://github.com/KristenJestin/flottille) (someone you talk to,
-always on, who works in your projects) beside the clock: a face each, and nothing else. Flottille
+always on, who works in your projects) beside the clock, when they have something for you: a face
+each, and nothing else. Flottille
 itself (its bots, its daemon, its window) is not in poste, and neither needs the other: without
 this add-on, a bot's notification shows at the top left as any other.
 
@@ -11,9 +12,11 @@ itself (`flottille update`); the add-on is plugged in once `flottille` is in the
 ## What it brings
 
 - **The faces**, right of the clock, before the timers, on every screen: the bots of every linked
-  machine, except the ones hidden in Flottille (`flottille bot hide`). A face says its state by its
-  expression and a small hop; it grows a little when its bot has a message or waits for you.
-  Nothing is drawn beside or behind it, and nothing opens by itself.
+  machine, except the ones hidden in Flottille (`flottille bot hide`). A bot shows only while it
+  has a message you have not seen, or waits for your answer; once seen or answered, here or in
+  Flottille, its face leaves. It says its state by its expression and a small hop. A thin white
+  line around the head keeps it readable on any wallpaper; nothing else is drawn beside or behind
+  it, and nothing opens by itself.
 - **A click on a face** opens its card: the state in words, the last messages (from the first one
   not seen, which marks them seen), and what the bot waits for:
   - a question: its choices as buttons, and a line for another answer. A single choice is

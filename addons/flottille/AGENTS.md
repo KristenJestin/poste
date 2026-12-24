@@ -5,8 +5,9 @@
   `x-flottille-*` hints).
 - `--no-start` on every call but `open`: the island never starts a Flottille the user stopped.
 - The state of a bot is Flottille's `expression`, shown as it is, never computed nor read from a
-  notification. Nothing is drawn beside or behind a face: no sign, no dot, no count (decided by the
-  user). A face drawn here comes from `flottille bot face`.
+  notification. A bot shows only while it has something for the user (`calls` in `Flottille.qml`).
+  Nothing is drawn beside or behind a face but the thin line around its head: no sign, no dot, no
+  count (decided by the user). A face drawn here comes from `flottille bot face`.
 - Nothing opens without a click.
 - What a bot writes is untrusted text: always through `BotText.markdown` and `BotWords.qml`, which
   leave Qt no tag and no picture to fetch. An Allow gives back the `words` of what was shown.
