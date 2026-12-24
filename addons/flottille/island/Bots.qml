@@ -1,6 +1,6 @@
 import QtQuick
 
-// The bots beside the clock, on one screen: their faces alone, each only while its bot has
+// The bots beside the clock, on a screen: their faces alone, each only while its bot has
 // something for the user (or its card is open). A face never opens by itself: a click unfolds its
 // card (BotCard.qml).
 Item {

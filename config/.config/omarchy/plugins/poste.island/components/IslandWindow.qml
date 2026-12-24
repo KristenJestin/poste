@@ -761,7 +761,7 @@ PanelWindow {
       spacing: 8
       Repeater {
         id: besideViews
-        model: window.host.besideItems
+        model: window.host.besideOn(window.screenName) ? window.host.besideItems : []
         delegate: Loader {
           id: besideView
           required property var modelData

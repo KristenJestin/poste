@@ -4,7 +4,7 @@ import Quickshell.Io
 
 // The bots of Flottille (flottille add-on), provided to the 'beside' slot of the island
 // (island/island.json; contract in Island.qml): their list, their faces and what an opened one
-// says. One for the whole island; Bots.qml draws it on each screen.
+// says. One for the whole island; Bots.qml draws it on the screens of the slot.
 //
 // Everything goes through the `flottille` command, as its docs/cli.md says for "a program that
 // follows Flottille": `watch --hello --no-start`, then `bot list --json`, then each `bot.*` event.

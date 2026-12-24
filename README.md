@@ -167,7 +167,7 @@ knowing any module; module absent, no trace):
     at the bottom of the screen and the text under the island), `remote` (a link to another
     machine whose screens this desk drives: `shown`, `role`, `phase`, `peer`, `mode`, `modes`,
     `mic`…, `start(name)`, `stop()`, `toggleMic()`, for the bubble left of the island) and
-    `beside` (a module's own things beside the clock, drawn on each screen by the `view` it gives;
+    `beside` (a module's own things beside the clock, drawn by the `view` it gives on the main screen or those `beside.json` names;
     its `claims(hints)` keeps the notifications it shows there out of the ordinary ones).
     Contracts of the last two in `Island.qml`. Example: `addons/flottille/island/`.
   - Discovered at startup, then reloaded live (inotifywait on the modules folder).
@@ -336,6 +336,9 @@ poste-data/
 - `poste sys sync` does `git pull --ff-only` in the data repository in both modes (and in the clone in dev, or the latest version in release), then `setup`, then reloads the island and Hyprland if the pull or the version change touched them.
 - The island's launcher also reads `~/.config/poste-island/launcher/machine.json` (same format as
   `launcher.json`): the machine's own entries go there, put in place by `poste-data`.
+- What modules put beside the clock (slot `beside`) shows on the main screen only: the middle one,
+  from left to right. `~/.config/poste-island/beside.json` changes it on a machine, for all of them:
+  `{ "screen": "all" }`, or an output's name (`{ "screen": "DP-1" }`). Read again as soon as it changes.
 - `repo`, `data` and `source` stay in `config.toml`, never in `poste.toml`.
 
 ## The file manager: Strata

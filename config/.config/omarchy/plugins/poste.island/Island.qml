@@ -866,13 +866,32 @@ Item {
 
   // 'beside' slot: a module's own things beside the clock, right of the island, before the timers.
   // Contract of the loaded element (one for the whole island): `view`, the url of what is drawn on
-  // each screen, and `claims(hints)`, optional: true when the notification with these hints is
+  // each screen of the slot, and `claims(hints)`, optional: true when the notification with these hints is
   // shown there, so it neither shows at the left nor enters the list.
   // The view is created with `host` (this object: colors, fonts), `service` (the element) and
   // `area` (its place: `screenName`, `room`, `maxHeight`, `rowHeight`). It gives its own size, and
   // `opened` (a card it unfolded, which gets the keyboard) with `close()`. A view that does not
   // load leaves the rest of the island alone.
   property var besideItems: []
+  // The screens they show on, for every module alike: ~/.config/poste-island/beside.json, a setting
+  // of this machine: { "screen": "main" } (the default: the middle one), "all", or an output's name
+  // (one that is not plugged in: the main one).
+  property string besideSetting: "main"
+  readonly property string besideScreen: besideSetting !== "all"
+    && Quickshell.screens.some(function(s) { return String(s.name) === besideSetting }) ? besideSetting : primaryScreenName
+  function besideOn(screenName) { return besideSetting === "all" || String(screenName) === besideScreen }
+  FileView {
+    path: Quickshell.env("HOME") + "/.config/poste-island/beside.json"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      var read = null
+      try { read = JSON.parse(text()) } catch (e) { console.warn("poste-island: beside.json:", e) }
+      root.besideSetting = read && typeof read.screen === "string" && read.screen !== "" ? read.screen : "main"
+    }
+    onLoadFailed: root.besideSetting = "main"
+  }
   function collectBeside() {
     var list = []
     for (var i = 0; i < besideLoaders.count; i++) {
@@ -893,10 +912,10 @@ Item {
     onItemRemoved: Qt.callLater(root.collectBeside)
   }
   // Asked by the notification service (through the banner). No bar to see it on (hidden, or a
-  // fullscreen window on every screen): nobody claims, the notification shows as any other.
+  // fullscreen window on every screen of the slot): nobody claims, the notification shows as any other.
   function claimsNotification(hints) {
     if (barHidden) return false
-    var seen = Quickshell.screens.some(function(s) { return fullscreenScreens[String(s.name)] !== true })
+    var seen = Quickshell.screens.some(function(s) { return besideOn(s.name) && fullscreenScreens[String(s.name)] !== true })
     if (!seen) return false
     return besideItems.some(function(item) {
       try { return !!item && typeof item.claims === "function" && item.claims(hints) === true }

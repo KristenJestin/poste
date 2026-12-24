@@ -11,7 +11,8 @@ itself (`flottille update`); the add-on is plugged in once `flottille` is in the
 
 ## What it brings
 
-- **The faces**, right of the clock, before the timers, on every screen: the bots of every linked
+- **The faces**, right of the clock, before the timers, on the main screen (another one, or all:
+  `beside.json`, see the root README): the bots of every linked
   machine, except the ones hidden in Flottille (`flottille bot hide`). A bot shows only while it
   has a message you have not seen, or waits for your answer; once seen or answered, here or in
   Flottille, its face leaves. It says its state by its expression and a small hop. A thin white
@@ -28,7 +29,7 @@ itself (`flottille update`); the add-on is plugged in once `flottille` is in the
   - **Open** brings Flottille's window forward on that bot.
 - **Its notifications**: a message, a question or a request of a bot shown here is told by its
   face: no card at the top left, no history. Its other news (a pull request, a failure), a session
-  without a bot, a hidden bot, a hidden bar or a fullscreen window on every screen: the ordinary
+  without a bot, a hidden bot, a hidden bar or a fullscreen window over the faces: the ordinary
   notification. The sound is Flottille's.
 - **Command**: `poste flottille <arguments>` passes them as is to `flottille`.
 
