@@ -5,8 +5,7 @@
   `x-flottille-*` hints).
 - `--no-start` on every call but `open`: the island never starts a Flottille the user stopped.
 - The state of a bot is Flottille's `expression`, shown as it is, never computed nor read from a
-  notification. A bot shows only while it has something for the user (`calls` in `Flottille.qml`).
-  Nothing is drawn beside or behind a face but its light shadow: no sign, no dot, no
+  notification. Nothing is drawn beside or behind a face but its light shadow: no sign, no dot, no
   count (decided by the user). A face drawn here comes from `flottille bot face`,
   its moves too the day it gives them: never a copy of its model, never a move invented here. A face
   that changes in Flottille changes nothing here.

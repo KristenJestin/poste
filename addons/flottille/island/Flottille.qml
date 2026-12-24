@@ -63,11 +63,6 @@ Item {
     for (var i = 0; i < bots.length; i++) if (bots[i].key === key) return bots[i]
     return null
   }
-  // Whether a bot has something for the user: a question or a request, or a message not seen yet,
-  // even if it went back to work since. Its face shows only then.
-  function calls(bot) {
-    return !!bot && (bot.expression === "asking" || bot.expression === "unread" || !!bot.unread_since)
-  }
   function setBots(list) {
     bots = list
     var next = list.map(function(b) { return b.key })
