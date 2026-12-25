@@ -417,8 +417,11 @@ Item {
   function seen(seqs) {
     var bot = find(openKey)
     if (!bot) return
-    unseen.filter(function(n) { return seqs.indexOf(n.seq) !== -1 }).forEach(function(n) { root.call(bot.machine, ["notifications", "read", String(n.id)], null) })
-    unseen = unseen.filter(function(n) { return seqs.indexOf(n.seq) === -1 })
+    markRead(bot, unseen.filter(function(n) { return seqs.indexOf(n.seq) !== -1 }))
+  }
+  function markRead(bot, list) {
+    list.forEach(function(n) { root.call(bot.machine, ["notifications", "read", String(n.id)], null) })
+    if (openKey === bot.key) unseen = unseen.filter(function(n) { return !list.some(function(m) { return m.id === n.id }) })
   }
 
   // One action at a time; done, the card closes unless the bot waits for something else; when Flottille refuses it, its sentence shows in the card and what was
@@ -429,7 +432,8 @@ Item {
     else delete next[key]
     acting = next
   }
-  function act(args, draft, answers) {
+  // `done`: called once Flottille took it.
+  function act(args, draft, answers, done) {
     var bot = find(openKey)
     if (!bot || sending) return
     var written = drafts[draft]
@@ -438,6 +442,7 @@ Item {
     problem = ""
     call(bot.machine, args, function(ok, text) {
       root.setActing(bot.key, false)
+      if (ok && done) done()
       if (ok && draft && root.drafts[draft] === written) root.clearDraft(draft)
       if (root.openKey !== bot.key) return
       if (!ok) root.problem = text
@@ -451,9 +456,10 @@ Item {
     draftCleared(name)
   }
   function send(text, draft) {
-    // Answered, so read.
-    seen(unseen.map(function(n) { return n.seq }))
-    act(["bot", "send", "--", find(openKey).id, text], draft, false)
+    var bot = find(openKey), waiting = unseen
+    if (!bot) return
+    // Answered, so read; refused, its face keeps calling.
+    act(["bot", "send", "--", bot.id, text], draft, false, function() { root.markRead(bot, waiting) })
   }
   function answer(ask, answers, draft) {
     var args = ["agent", "answer", find(openKey).id, "--question", String(ask.seq)]

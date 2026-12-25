@@ -783,7 +783,15 @@ PanelWindow {
       cardStrip = card
     }
     function close() { each(function(p) { if (!p.kinds && p.view && p.view.opened === true) p.view.close() }) }
-    function closeCard() { if (cardStrip) cardStrip.close() }
+    function closeCard() { each(function(p) { if (p.kinds && p.view && p.view.cardOpen) p.view.close() }) }
+    // One card at a time on this side; the mouse passing over a bubble does not take a pinned one's place.
+    function cardOpened(view) {
+      if (!view || !view.cardOpen) return
+      var others = []
+      each(function(p) { if (p.kinds && p.view && p.view !== view && p.view.cardOpen) others.push(p.view) })
+      if (!view.openPinned && others.some(function(v) { return v.openPinned })) view.close()
+      else others.forEach(function(v) { v.close() })
+    }
     onHiddenChanged: if (hidden) close()
     Row {
       id: besideRow
@@ -834,7 +842,8 @@ PanelWindow {
                 : window.width - besideClock.x - besideClock.modulesWidth - besideEdge.modulesWidth - 24
                 - besideClock.stripsWidth - besideEdge.stripsWidth))
               hidden: group.hidden
-              onCardOpenChanged: group.refresh()
+              // After the change: closing a strip while it tells it opened is a loop.
+              onCardOpenChanged: { if (cardOpen) Qt.callLater(group.cardOpened, this); group.refresh() }
               onOpenConversation: function(c) { askView.resume(c); window.view = "ask" }
               onOpenPlayer: if (window.host.player) window.view = "player"
             }

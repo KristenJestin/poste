@@ -29,7 +29,7 @@ const DAILY: u64 = 24 * 3600;
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
-struct Last {
+pub struct Last {
     /// `kind:name` to the last value written.
     values: BTreeMap<String, Value>,
     /// `kind` (last look) or `kind:name` (last line) to its time.
@@ -86,8 +86,11 @@ fn append(dir: &Path, now: u64, lines: &[Value]) -> Result<()> {
         .with_context(|| format!("writing {}", file.display()))
 }
 
-/// One pass: writes what changed or is due, reports the drives that get worse.
+/// One pass: writes what changed or is due, reports the drives that get worse. `memory` is what the
+/// daemon keeps between two passes: with a disk full or read-only, nothing is told or looked at
+/// again every minute for want of `last.json`.
 pub fn record(
+    memory: &mut Option<Last>,
     dir: &Path,
     src: &Sources,
     disk_paths: &[String],
@@ -95,10 +98,12 @@ pub fn record(
     send: &dyn Fn(&Alert) -> bool,
 ) -> Result<usize> {
     let (folder, last_file) = paths(dir);
-    let mut last: Last = std::fs::read_to_string(&last_file)
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default();
+    let last = memory.get_or_insert_with(|| {
+        std::fs::read_to_string(&last_file)
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default()
+    });
     let mut lines = Vec::new();
 
     for r in hardware::batteries(&src.supply) {
@@ -138,7 +143,7 @@ pub fn record(
     }
     if last.due("ssd", now, HOURLY) {
         for r in hardware::drives(src) {
-            watch_drive(&mut last, &r, send);
+            watch_drive(last, &r, send);
             let key = format!("ssd:{}", r.name);
             let changed = ["errors", "spare", "wear", "firmware", "failing"]
                 .iter()
@@ -151,12 +156,21 @@ pub fn record(
         }
     }
 
-    append(&folder, now, &lines)?;
-    std::fs::create_dir_all(dir)?;
-    let tmp = last_file.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_string(&last)?)?;
-    std::fs::rename(&tmp, &last_file)?;
+    // What was told is kept even when the lines cannot be written.
+    let written = append(&folder, now, &lines);
+    let saved = save(&last_file, last);
+    written.and(saved)?;
     Ok(lines.len())
+}
+
+fn save(file: &Path, last: &Last) -> Result<()> {
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = file.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_string(last)?)
+        .and_then(|()| std::fs::rename(&tmp, file))
+        .with_context(|| format!("writing {}", file.display()))
 }
 
 /// A drive whose errors go up, or that says it is failing. Reported once per rise; an alert whose
@@ -309,7 +323,7 @@ mod tests {
                 ],
             )
         };
-        let go = |at: u64| record(&dir, &src, &[], at, &|_| true).unwrap();
+        let go = |at: u64| record(&mut None, &dir, &src, &[], at, &|_| true).unwrap();
         mouse("50", "Discharging");
         assert_eq!(go(T0), 1);
         assert_eq!(go(T0 + 60), 0);
@@ -346,7 +360,7 @@ mod tests {
                 log.borrow_mut().push(a.body.clone());
                 ok
             };
-            record(&dir, &src, &[], at, &send).unwrap()
+            record(&mut None, &dir, &src, &[], at, &send).unwrap()
         };
         assert_eq!(go(T0, true), 2, "one line per drive");
         assert!(log.borrow().is_empty());
@@ -366,6 +380,33 @@ mod tests {
     }
 
     #[test]
+    fn told_once_when_nothing_can_be_written() {
+        let t = tempfile::tempdir().unwrap();
+        // A file where the folder should be: neither the lines nor last.json can be written.
+        let dir = t.path().join("state");
+        std::fs::write(&dir, "").unwrap();
+        let mut src = nothing(t.path());
+        src.busctl = fake_busctl(t.path(), 5);
+        let sent = RefCell::new(0);
+        let send = |_: &Alert| {
+            *sent.borrow_mut() += 1;
+            true
+        };
+        let mut memory = None;
+        for i in 0..3 {
+            assert!(record(&mut memory, &dir, &src, &[], T0 + i * HOURLY, &send).is_err());
+        }
+        assert_eq!(*sent.borrow(), 1);
+        // Only the lines fail: last.json is saved, a daemon started again tells nothing either.
+        std::fs::remove_file(&dir).unwrap();
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("history"), "").unwrap();
+        assert!(record(&mut None, &dir, &src, &[], T0, &send).is_err());
+        assert!(record(&mut None, &dir, &src, &[], T0 + HOURLY, &send).is_ok());
+        assert_eq!(*sent.borrow(), 2);
+    }
+
+    #[test]
     fn temperatures_every_five_minutes_and_disk_every_hour() {
         let t = tempfile::tempdir().unwrap();
         let (dir, src) = (t.path().join("state"), nothing(t.path()));
@@ -376,11 +417,14 @@ mod tests {
         );
         let root = ["/".to_string()];
         let n: usize = (0..=10)
-            .map(|i| record(&dir, &src, &root, T0 + i * 60, &|_| true).unwrap())
+            .map(|i| record(&mut None, &dir, &src, &root, T0 + i * 60, &|_| true).unwrap())
             .sum();
         assert_eq!(n, 4, "3 temperatures, 1 disk");
         assert_eq!(load(&dir, Some("temp"), 0)[0]["cpu"], 40);
         // Clock put back: the records do not stop until the old time comes again.
-        assert_eq!(record(&dir, &src, &root, T0 - DAILY, &|_| true).unwrap(), 2);
+        assert_eq!(
+            record(&mut None, &dir, &src, &root, T0 - DAILY, &|_| true).unwrap(),
+            2
+        );
     }
 }

@@ -56,19 +56,29 @@ Item {
     for (var i = 0; i < pages.length; i++) if (i !== current) load(i)
     Qt.callLater(function() { settings.forceActiveFocus() })
   }
-  // A module plugged in or out changes the list under the page shown.
-  onPagesChanged: if (current >= pages.length) show(0)
+  // A module plugged in or out changes the list under the page shown: it stays, wherever it is now.
+  property string shownTitle: ""
+  function pageAt(title) { return pages.findIndex(function(p) { return p.title === title }) }
+  onPagesChanged: {
+    if (shownTitle === "") return
+    var at = pageAt(shownTitle)
+    if (at === -1) { inRows = false; show(0) }
+    else current = at
+  }
 
   function show(index) {
     if (index !== current) { flick.contentY = 0; row = 0 }
     current = index
+    shownTitle = pages[index] ? pages[index].title : ""
     said = ""
     ids = []
     take()
     load(index)
   }
-  // Shows what was last read of the current page.
-  function take() {
+  // Shows what was last read of the current page. `again`: it was shown already, the row selected is
+  // followed where its element went.
+  function take(again) {
+    var held = again && rows[row] ? rows[row].id : ""
     var doc = read[pages[current] ? pages[current].title : ""]
     loaded = !!doc
     saved = doc ? doc.saved : ""
@@ -76,7 +86,12 @@ Item {
     var next = doc ? doc.rows : []
     if (JSON.stringify(rows) !== JSON.stringify(next)) rows = next
     var keys = next.map(function(r) { return r.id + " " + r.type })
-    if (ids.join("\n") !== keys.join("\n")) ids = keys
+    var moved = held === "" ? -1 : next.findIndex(function(r) { return r.id === held })
+    if (moved !== -1) row = moved
+    if (ids.join("\n") !== keys.join("\n")) {
+      ids = keys
+      if (again && inRows) Qt.callLater(function() { settings.goRow(settings.row) })
+    }
     if (!usable(row)) row = settings.next(-1, 1)
   }
   function load(index) {
@@ -87,12 +102,12 @@ Item {
       if (ok) try { doc = JSON.parse(text) } catch (e) {}
       var good = !!doc && Array.isArray(doc.rows)
       // A change on its way: what was read may be older, the end of the change reads again.
-      if (Object.keys(settings.pending).some(function(k) { return k.indexOf(page.title + "\t") === 0 })) return
+      if (settings.changing(page.title)) return
       var next = Object.assign({}, settings.read)
       next[page.title] = { rows: good ? doc.rows : [], saved: good ? String(doc.saved || "") : "",
                            problem: good ? "" : ok ? "This page could not be read" : text }
       settings.read = next
-      if (settings.pages[settings.current] === page) settings.take()
+      if (settings.shownTitle === page.title) settings.take(true)
     })
   }
   // Runs a command; `done(ok, text)` gets its output, or the last line of its error.
@@ -117,6 +132,7 @@ Item {
     }
   }
 
+  function changing(title) { return Object.keys(pending).some(function(k) { return k.indexOf(title + "\t") === 0 }) }
   function key(id) { return (pages[current] ? pages[current].title : "") + "\t" + id }
   // `id`: of what is changed, when it is not the row's value (its place).
   function set(index, value, id) {
@@ -140,7 +156,7 @@ Item {
       if (ok) { settings.said = r.slow ? "Applied" : "Saved"; saidEnd.restart() }
       else { settings.failure = text; failureEnd.restart() }
       // Another change of this page still on its way: the last one reads it.
-      var at = settings.pages.indexOf(page)
+      var at = settings.pageAt(page.title)
       if (at !== -1) settings.load(at)
     })
   }
@@ -161,12 +177,12 @@ Item {
     if (it.y < flick.contentY) flick.contentY = it.y
     else if (it.y + it.height > flick.contentY + flick.height) flick.contentY = it.y + it.height - flick.height
   }
-  // A row that has a place among others: one up or down.
+  // A row that has a place among others: one up or down. Not while a change is on its way: the order
+  // shown is no longer the one it moves in. The selection follows it when the page is read again.
   function move(index, step) {
     var r = rows[index]
-    if (!r || !r.move || !(step < 0 ? r.move.up : r.move.down)) return
+    if (!r || !r.move || changing(shownTitle) || !(step < 0 ? r.move.up : r.move.down)) return
     set(index, step, r.move.id)
-    if (inRows && row === index) row = index + step   // the row follows its element
   }
   // ←→ on a row: true when it changed something.
   function nudge(step) {

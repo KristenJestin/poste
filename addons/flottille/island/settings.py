@@ -2,7 +2,7 @@
 shows each bot. Hidden is Flottille's own setting (`flottille bot hide`): its window hides them too.
 The rest is ours: ~/.config/poste/flottille.json, { "show": { <bot id>: "awake" or "calls" } }, read
 by Flottille.qml; a bot it does not name shows all the time. "examples" in it: examples.py."""
-import json, os, subprocess, sys
+import contextlib, fcntl, json, os, subprocess, sys
 
 FILE = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "poste", "flottille.json")
 OPTIONS = [{"value": "always", "label": "Always"}, {"value": "awake", "label": "Awake"},
@@ -30,6 +30,16 @@ def read():
     return doc
 
 
+@contextlib.contextmanager
+def locked():
+    """One change at a time: two at once would each write without the other's."""
+    folder = os.path.expanduser("~/.cache/poste")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "flottille-settings.lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
 def write(doc):
     # Through a link, the file it names; whole or not at all.
     path = os.path.realpath(FILE)
@@ -45,24 +55,26 @@ def main():
         if bot == "examples":
             if value not in [o["value"] for o in EXAMPLES]:
                 sys.exit("Unknown choice: %s" % value)
-            doc = read()
-            doc.pop("examples", None)
-            if value:
-                doc["examples"] = value
-            write(doc)
+            with locked():
+                doc = read()
+                doc.pop("examples", None)
+                if value:
+                    doc["examples"] = value
+                write(doc)
             return
         if value not in [o["value"] for o in OPTIONS]:
             sys.exit("Unknown choice: %s" % value)
         if value == "hidden":
             flottille("bot", "hide", bot)
             return
-        doc = read()
-        show = doc.setdefault("show", {})
-        if value != show.get(bot, "always"):
-            show.pop(bot, None)
-            if value != "always":
-                show[bot] = value
-            write(doc)
+        with locked():
+            doc = read()
+            show = doc.setdefault("show", {})
+            if value != show.get(bot, "always"):
+                show.pop(bot, None)
+                if value != "always":
+                    show[bot] = value
+                write(doc)
         if any(b["id"] == bot and b.get("hidden") for b in json.loads(flottille("bot", "list", "--json"))["bots"]):
             flottille("bot", "unhide", bot)
         return

@@ -18,8 +18,9 @@
   by name.
 - Launcher texts in English, like the rest of the launcher.
 - Nothing personal in the code: the roots are settings (`~/.config/poste/files.toml`), the
-  exclusions of a machine are data (`files/ignore` of its `poste-data`); the module never
-  writes either.
+  exclusions of a machine are data (`files/ignore` of its `poste-data`). The module writes only
+  `roots` in `files.toml`, when the user changes it in the island's settings, keeping the rest of the
+  file; never an exclusion.
 - Tests: never the real `$HOME`, the D-Bus session bus or the clipboard; the end-to-end test works
   in a temporary home folder with a fake `xdg-open` in its `PATH`.
 - Measuring latency on the real home folder is done with temporary `XDG_CACHE_HOME` and

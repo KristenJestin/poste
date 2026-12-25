@@ -27,6 +27,7 @@ pub fn set(env: &Env, key: &str, value: &str) -> Result<()> {
     if key != "roots" {
         bail!("unknown setting {key}");
     }
+    let known = Config::load(env)?.roots;
     let mut roots: Vec<String> = Vec::new();
     for r in serde_json::from_str::<Vec<String>>(value).context("roots: not a list of folders")? {
         let r = r.trim().to_string();
@@ -39,7 +40,8 @@ pub fn set(env: &Env, key: &str, value: &str) -> Result<()> {
         if !p.is_absolute() {
             bail!("Start with / or ~/");
         }
-        if !p.is_dir() {
+        // One already there may be missing for now (a drive not mounted): it blocks nothing.
+        if !p.is_dir() && !known.iter().any(|k| env.expand(k) == p) {
             bail!("{r} is not a folder");
         }
         if !roots.contains(&r) {
@@ -103,5 +105,10 @@ mod tests {
         }
         assert!(set(&env, "limit", "3").is_err());
         assert_eq!(fs::read_to_string(&real).unwrap(), t);
+        // A folder already there and gone for now stays, and can be taken out.
+        fs::remove_dir(d.path().join("docs")).unwrap();
+        set(&env, "roots", "[\"~/docs\", \"/\", \"~\"]").unwrap();
+        set(&env, "roots", "[\"/\"]").unwrap();
+        assert!(set(&env, "roots", "[\"/\", \"~/docs\"]").is_err());
     }
 }

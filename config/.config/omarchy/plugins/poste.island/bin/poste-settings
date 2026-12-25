@@ -7,7 +7,7 @@
 Pages: addons, modules (poste sys), island, notifications, sounds
 (~/.config/poste-island/settings.json, this machine's). The page of a module is a command of its
 own with the same two forms (key "settings" of its island.json, root README)."""
-import fcntl, json, os, shutil, subprocess, sys
+import contextlib, fcntl, json, os, shutil, subprocess, sys
 
 HOME = os.path.expanduser("~")
 FILE = os.path.join(HOME, ".config/poste-island/settings.json")
@@ -61,6 +61,16 @@ def section(doc, name):
     return doc[name]
 
 
+@contextlib.contextmanager
+def locked(name):
+    """One at a time: two changes at once would each write without the other's."""
+    folder = os.path.join(HOME, ".cache/poste")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, name), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
 def write(doc):
     path = os.path.realpath(FILE)  # linked: the link stays
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -103,9 +113,7 @@ def plugged_page(kind):
 
 def plugged_set(kind, name, on):
     """The choice, then the setup that applies it: one at a time."""
-    os.makedirs(os.path.join(HOME, ".cache/poste"), exist_ok=True)
-    with open(os.path.join(HOME, ".cache/poste/settings.lock"), "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with locked("settings.lock"):
         done = poste(kind, "enable" if on else "disable", name)
         if done.returncode:
             fail(last_line(done))
@@ -249,7 +257,8 @@ def main():
         if page in KINDS:
             plugged_set(KINDS[page], args[2], value is True)
         else:
-            settings_set(page, args[2], value)
+            with locked("island-settings.lock"):
+                settings_set(page, args[2], value)
     elif page in KINDS:
         print(json.dumps(plugged_page(KINDS[page])))
     else:

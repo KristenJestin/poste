@@ -311,6 +311,7 @@ pub fn run(argv: &[String]) -> i32 {
         "watch" => {
             let started = Instant::now();
             let mut watch = units::Watch::default();
+            let mut last = None;
             loop {
                 // Reloaded at each pass: editing power.toml does not require a restart.
                 let cfg = Config::load(&env).unwrap_or_else(|e| {
@@ -325,6 +326,7 @@ pub fn run(argv: &[String]) -> i32 {
                     &notify::send,
                 );
                 if let Err(e) = history::record(
+                    &mut last,
                     &history_dir(&env),
                     &hardware::Sources::system(),
                     &cfg.disk.paths,

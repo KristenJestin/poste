@@ -81,14 +81,18 @@ fn reading(name: String, v: Value) -> Reading {
 /// `device` (true for a peripheral). The machine's own: `energy_wh` too.
 pub fn batteries(root: &Path) -> Vec<Reading> {
     let mut out = Vec::new();
+    let mut names = Vec::new();
     for d in subdirs(root) {
         if read(&d, "type").as_deref() != Some("Battery") {
             continue;
         }
+        let device = read(&d, "scope").as_deref() == Some("Device");
+        // Named before the level is read: without one for now, it keeps its number.
+        let name = numbered(&names, &battery_name(&d, device));
+        names.push(name.clone());
         let Some(level) = read(&d, "capacity").and_then(|c| c.parse::<u64>().ok()) else {
             continue;
         };
-        let device = read(&d, "scope").as_deref() == Some("Device");
         let mut v = json!({"level": level.min(100), "device": device});
         let status = Status::parse(&read(&d, "status").unwrap_or_default());
         if status != Status::Unknown {
@@ -99,9 +103,22 @@ pub fn batteries(root: &Path) -> Vec<Reading> {
                 v["energy_wh"] = wh(e as f64).into();
             }
         }
-        out.push(reading(battery_name(&d, device), v));
+        out.push(reading(name, v));
     }
     out
+}
+
+/// Two devices of the same model: numbered (a serial number is never kept).
+fn numbered(taken: &[String], model: &str) -> String {
+    let more = format!("{model} #");
+    match taken
+        .iter()
+        .filter(|n| *n == model || n.starts_with(&more))
+        .count()
+    {
+        0 => model.to_string(),
+        n => format!("{more}{}", n + 1),
+    }
 }
 
 fn battery_name(d: &Path, device: bool) -> String {
@@ -272,15 +289,8 @@ pub fn drives(src: &Sources) -> Vec<Reading> {
         let model = data(drive, "Model")
             .and_then(Value::as_str)
             .unwrap_or("drive");
-        // Two drives of the same model: numbered (the serial number is never kept).
-        let same = out
-            .iter()
-            .filter(|r| r.name == model || r.name.starts_with(&format!("{model} #")))
-            .count();
-        let name = match same {
-            0 => model.to_string(),
-            n => format!("{model} #{}", n + 1),
-        };
+        let taken: Vec<String> = out.iter().map(|r| r.name.clone()).collect();
+        let name = numbered(&taken, model);
         out.push(Reading { name, value: v });
     }
     out
@@ -378,6 +388,20 @@ pub mod tests {
         assert_eq!(b[1].name, "Example Mouse");
         assert_eq!(b[1].value["level"], 19);
         assert!(!b[1].value.contains_key("status"));
+        // Another of the same model: a name of its own, that does not depend on the level.
+        let twin = [
+            ("type", "Battery"),
+            ("scope", "Device"),
+            ("model_name", "Example Mouse"),
+        ];
+        put(t.path(), "hidpp_battery_1", &twin);
+        put(
+            t.path(),
+            "hidpp_battery_2",
+            &[&twin[..], &[("capacity", "60")]].concat(),
+        );
+        let names: Vec<_> = batteries(t.path()).into_iter().map(|r| r.name).collect();
+        assert_eq!(names, ["BAT0", "Example Mouse", "Example Mouse #3"]);
         let w = wear(t.path());
         assert_eq!(w.len(), 1);
         assert_eq!(w[0].value["full_wh"], 44.0);
