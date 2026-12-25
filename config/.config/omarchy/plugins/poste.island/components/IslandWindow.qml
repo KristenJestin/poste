@@ -20,6 +20,9 @@ PanelWindow {
   readonly property string screenName: screen ? String(screen.name) : ""
   readonly property bool focusedScreen: host.focusedScreen === screenName
   readonly property int offset: host.workspaceOffset(screenName)
+  // At rest, the workspaces alone (Island.qml, lineOnly): the island comes only for a view or an OSD.
+  readonly property bool lineOnly: host.lineOnly(screenName)
+  readonly property bool covered: host.barHidden || host.fullscreenScreens[screenName] === true
 
   // "rest", "player" or "controls"; per screen.
   property string view: "rest"
@@ -77,9 +80,10 @@ PanelWindow {
 
   // Tell the notification service where this island ends and what is open.
   readonly property real reportedBottom: island.y + island.targetHeight
-  function report() { host.reportState(screenName, view, Math.max(host.restTop + host.restHeight, reportedBottom)) }
+  function report() { host.reportState(screenName, view, Math.max(lineOnly ? 0 : host.restTop + host.restHeight, reportedBottom)) }
   onViewChanged: report()
   onReportedBottomChanged: report()
+  onLineOnlyChanged: report()
   Component.onCompleted: {
     report()
     host.reportEdge(screenName, edge)
@@ -121,6 +125,7 @@ PanelWindow {
     Region { item: besideClock }
     Region { item: besideEdge }
     Region { item: capture }
+    Region { item: topLine }
     Region { x: capture.x + recCard.x; y: capture.y + recCard.y; width: recCard.visible ? recCard.width : 0; height: recCard.visible ? recCard.height : 0 }
     Region { x: besideClock.cardRect.x; y: besideClock.cardRect.y; width: besideClock.cardRect.width; height: besideClock.cardRect.height }
     Region { x: besideEdge.cardRect.x; y: besideEdge.cardRect.y; width: besideEdge.cardRect.width; height: besideEdge.cardRect.height }
@@ -176,7 +181,7 @@ PanelWindow {
   Item {
     id: capture
     readonly property bool rec: !!window.host.obs && window.host.obs.active
-    readonly property bool shown: rec && !window.surfaceOpen && !island.tucked
+    readonly property bool shown: rec && !window.surfaceOpen && !island.tucked && !window.lineOnly
     readonly property real overlap: 0
     x: island.x - width - (shown ? 26 : 0)
     y: island.y + 3
@@ -258,13 +263,32 @@ PanelWindow {
     }
   }
 
+  // The workspaces alone, where the screen shows nothing else.
+  Item {
+    id: topLine
+    readonly property bool shown: window.lineOnly && island.tucked && !window.covered
+    x: (parent.width - width) / 2
+    width: shown ? topWorkspaces.implicitWidth : 0
+    height: shown ? topWorkspaces.height : 0
+    WorkspaceLine {
+      id: topWorkspaces
+      anchors.horizontalCenter: parent.horizontalCenter
+      atTop: true
+      host: window.host
+      screenName: window.screenName
+      offset: window.offset
+      opacity: topLine.shown ? 1 : 0
+      visible: opacity > 0.01
+      Behavior on opacity { NumberAnimation { duration: 200 * window.host.motionScale; easing.type: Easing.InOutQuad } }
+    }
+  }
+
   Rectangle {
     id: island
     x: (parent.width - width) / 2
     // Hidden (slid up) when the bar is toggled off, or over a fullscreen
     // window on this screen, unless a view is open.
-    readonly property bool tucked: window.restPill
-      && (window.host.barHidden || window.host.fullscreenScreens[window.screenName] === true)
+    readonly property bool tucked: window.restPill && (window.covered || (window.lineOnly && !window.osdIn))
     y: tucked ? -height - 12 : window.host.restTop
     opacity: tucked ? 0 : 1
     Behavior on opacity { NumberAnimation { duration: 260 * window.host.motionScale; easing.type: Easing.OutCubic } }
@@ -344,7 +368,7 @@ PanelWindow {
       // A little above the middle: the workspace line runs under it.
       y: (window.host.restHeight - height) / 2 - 1
       spacing: 14
-      opacity: window.restPill && !window.osdIn ? 1 : 0
+      opacity: window.restPill && !window.osdIn && !window.lineOnly ? 1 : 0
       visible: opacity > 0.01
       Behavior on opacity { NumberAnimation { duration: window.restPill && !window.osdIn ? 220 * window.host.motionScale : 90; easing.type: Easing.InOutQuad } }
 

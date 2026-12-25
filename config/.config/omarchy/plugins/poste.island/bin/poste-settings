@@ -169,6 +169,10 @@ def island_page(doc):
                                      {"value": "edge", "label": "Edge"}],
                          "also": {"id": "screen:" + name, "value": screen, "options": options},
                          "move": {"id": "move:" + name, "up": i > 0, "down": i < len(mine) - 1}})
+    rows.insert(0, {"id": "rest:others", "type": "choice", "title": "Other screens",
+                    "subtitle": "Beside the main one. Workspaces: their line alone, no room taken from the windows",
+                    "value": "line" if section(doc, "rest").get("others") == "line" else "island",
+                    "options": [{"value": "island", "label": "Island"}, {"value": "line", "label": "Workspaces"}]})
     shown = section(doc, "shown")
     rows.append({"id": "note:shown", "type": "note", "title": "On which screen", "subtitle": "Active: the one you are using"})
     for name, title, text, default in SHOWN:
@@ -225,6 +229,8 @@ def settings_set(page, key, value):
     doc = read(FILE)
     if page == "island" and key in ["shown:" + s[0] for s in SHOWN] and isinstance(value, str):
         section(doc, "shown")[key.partition(":")[2]] = value
+    elif page == "island" and key == "rest:others" and value in ("island", "line"):
+        section(doc, "rest")["others"] = value
     elif page == "island":
         island_set(section(doc, "beside"), key, value)
     elif page == "notifications" and key in [t[0] for t in TIMES] and isinstance(value, (int, float)):

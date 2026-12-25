@@ -42,6 +42,16 @@ Item {
   // 0: the island is stuck to the top edge of the screen (its ears join it there).
   readonly property int restTop: 0
   readonly property int barSize: barHidden ? 0 : restHeight + restTop - 1
+  // What a screen shows at rest: "island", or "line", its workspaces alone against the top edge,
+  // over the windows. The views open the same way on both. Setting of this machine (settings.json,
+  // key "rest", Bandeau.qml): { "others": "line" }, every screen but the main one; an output's name
+  // instead of "others" is for that one.
+  readonly property var restSettings: Bandeau.section("rest")
+  function lineOnly(screenName) {
+    var name = String(screenName)
+    var set = restSettings[name] || (name === primaryScreenName ? "island" : restSettings.others)
+    return set === "line"
+  }
   readonly property string position: "top"
   readonly property string fontFamily: "JetBrainsMono Nerd Font"
   readonly property bool vertical: false
@@ -896,6 +906,7 @@ Item {
     return ["remote", "music", "battery"].indexOf(name) !== -1 ? "left" : "right"
   }
   function besideOn(name, screenName) {
+    if (lineOnly(screenName)) return false
     var set = besideSettings.screens ? besideSettings.screens[name] : null
     if (!set) set = besideKinds[name] ? "all" : "main"
     if (set === "all") return true
@@ -1401,8 +1412,11 @@ Item {
           color: "transparent"
           anchors { top: true; left: true; right: true }
           readonly property bool fullscreen: root.fullscreenScreens[String(screenScope.modelData.name)] === true
-          implicitHeight: Math.max(1, fullscreen ? 1 : root.barSize)
-          exclusiveZone: fullscreen ? 0 : root.barSize
+          readonly property int room: fullscreen || root.lineOnly(screenScope.modelData.name) ? 0 : root.barSize
+          implicitHeight: Math.max(1, room)
+          // Asked once on the screen: a change made before (the settings, read a moment after the
+          // start) is lost, and the first room asked would stay.
+          exclusiveZone: backingWindowVisible ? room : 0
           WlrLayershell.namespace: "poste-island-reserve"
           WlrLayershell.layer: WlrLayer.Bottom
           mask: Region {}

@@ -12,6 +12,8 @@ Row {
   required property var host
   required property string screenName
   required property int offset
+  // Alone against the top edge of the screen, over any wallpaper or window (IslandWindow.qml, topLine).
+  property bool atTop: false
   spacing: 4
   height: 9
 
@@ -32,16 +34,25 @@ Row {
       Behavior on width { NumberAnimation { duration: 260 * line.host.motionScale; easing.type: Easing.OutQuint } }
       height: line.height
 
+      // A thin dark edge sets it off from what is under it.
+      Rectangle {
+        visible: line.atTop && !cell.divider
+        y: 0
+        x: -1
+        width: parent.width + 2
+        height: 5
+        radius: 2.5
+        color: Qt.rgba(0, 0, 0, 0.35)
+      }
       Rectangle {
         visible: !cell.divider
-        // Against the bottom of the hit area, itself against the bottom edge of the island.
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 1
+        // Against the bottom of the hit area, itself against the bottom edge of the island; or its top.
+        y: line.atTop ? 1 : parent.height - height - 1
         width: parent.width
         height: 3
         radius: 1.5
         color: cell.active ? line.host.colorAccent : line.host.colorText
-        opacity: cell.active ? 1 : mouse.containsMouse ? 0.9 : cell.occupied ? 0.5 : 0.16
+        opacity: cell.active ? 1 : mouse.containsMouse ? 0.9 : cell.occupied ? (line.atTop ? 0.75 : 0.5) : line.atTop ? 0.3 : 0.16
         Behavior on color { ColorAnimation { duration: 300 * line.host.motionScale } }
         Behavior on opacity { NumberAnimation { duration: 200 * line.host.motionScale } }
       }

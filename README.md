@@ -359,7 +359,11 @@ poste-data/
     default of a module), `"all"` (of the rest) or an output's name.
     `shown` says where what passes shows (`volume`, `brightness`, `messages`, `dictation`,
     `notifications`): `"active"` (the screen in use, the default), `"main"` (that of the
-    notifications), `"all"` or an output's name;
+    notifications), `"all"` or an output's name.
+    `"rest": { "others": "line" }` leaves on every screen but the main one its workspaces alone, a
+    line against the top edge that takes no room from the windows (`"island"`, the default: the
+    whole island; an output's name instead of `others` is for that one); the launcher, the
+    settings, the volume still come there;
   - one page per module that declares one (`settings` in its `island.json`).
 - `repo`, `data` and `source` stay in `config.toml`, never in `poste.toml`.
 
