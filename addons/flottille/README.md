@@ -12,7 +12,8 @@ itself (`flottille update`); the add-on is plugged in once `flottille` is in the
 
 - **The faces**, right after the clock on the main screen (or at its right edge, or on all of them:
   the island's settings, "Island"): the bots of every linked
-  machine, except the ones hidden in Flottille (`flottille bot hide`, or the add-on's page in the island's settings). A face says its state by its
+  machine, except the ones hidden in Flottille (`flottille bot hide`). On the add-on's page in the island's settings, each one shows
+  always, only while it is awake, only when it has something for you, or never. A face says its state by its
   expression and its moves; it grows a little when its bot has a message or waits for you. A light
   shadow sets it off from the wallpaper; nothing else is drawn beside or behind
   it, and nothing opens by itself.
@@ -48,6 +49,10 @@ still for the others. Flottille gives the moves (`bot face --sheet`, from 0.7.5)
 long each one shows, played by `FacePlayer.qml`; nothing of them is written here. The sheets are kept in
 `$XDG_RUNTIME_DIR/poste-flottille/` until Flottille starts again. With an older Flottille, all the
 faces are still.
+
+When each bot shows on this machine is in `~/.config/poste/flottille.json`, written by the settings
+page and followed at once: `{ "show": { "<bot id>": "awake" } }`, or `"calls"` for only with a
+message not seen, a question or a request. A bot it does not name shows all the time.
 
 ## Choose it on a machine
 

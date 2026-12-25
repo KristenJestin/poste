@@ -1,6 +1,12 @@
-"""The page of the add-on in the island's settings (island.json, key `settings`): which bots this
-machine shows. Hidden is Flottille's own setting (`flottille bot hide`): its window hides them too."""
-import json, subprocess, sys
+"""The page of the add-on in the island's settings (island.json, key `settings`): when this machine
+shows each bot. Hidden is Flottille's own setting (`flottille bot hide`): its window hides them too.
+The rest is ours: ~/.config/poste/flottille.json, { "show": { <bot id>: "awake" or "calls" } }, read
+by Flottille.qml; a bot it does not name shows all the time."""
+import json, os, subprocess, sys
+
+FILE = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "poste", "flottille.json")
+OPTIONS = [{"value": "always", "label": "Always"}, {"value": "awake", "label": "Awake"},
+           {"value": "calls", "label": "For me"}, {"value": "hidden", "label": "Hidden"}]
 
 
 def flottille(*args):
@@ -10,12 +16,55 @@ def flottille(*args):
     return done.stdout
 
 
-if len(sys.argv) == 4 and sys.argv[1] == "set":
-    flottille("bot", "unhide" if json.loads(sys.argv[3]) is True else "hide", sys.argv[2])
-else:
-    bots = json.loads(flottille("bot", "list", "--json"))["bots"]
-    rows = [{"id": b["id"], "type": "switch", "title": b["name"], "subtitle": b.get("machine") or "", "value": not b.get("hidden")}
-            for b in bots]
-    note = {"id": "note", "type": "note", "title": "Bots shown on this machine, here and in Flottille's window"
-            if rows else "No bots"}
-    print(json.dumps({"saved": "Flottille", "rows": [note] + rows}))
+def read():
+    try:
+        with open(FILE, encoding="utf-8") as f:
+            doc = json.load(f)
+    except FileNotFoundError:
+        return {}
+    except ValueError:
+        doc = None
+    if not isinstance(doc, dict) or not isinstance(doc.get("show", {}), dict):
+        sys.exit("%s cannot be read: correct it or remove it" % FILE)
+    return doc
+
+
+def write(doc):
+    # Through a link, the file it names; whole or not at all.
+    path = os.path.realpath(FILE)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".new", "w", encoding="utf-8") as f:
+        f.write(json.dumps(doc, indent=2) + "\n")
+    os.replace(path + ".new", path)
+
+
+def main():
+    if len(sys.argv) == 4 and sys.argv[1] == "set":
+        bot, value = sys.argv[2], json.loads(sys.argv[3])
+        if value not in [o["value"] for o in OPTIONS]:
+            sys.exit("Unknown choice: %s" % value)
+        if value == "hidden":
+            flottille("bot", "hide", bot)
+            return
+        doc = read()
+        show = doc.setdefault("show", {})
+        if value != show.get(bot, "always"):
+            show.pop(bot, None)
+            if value != "always":
+                show[bot] = value
+            write(doc)
+        if any(b["id"] == bot and b.get("hidden") for b in json.loads(flottille("bot", "list", "--json"))["bots"]):
+            flottille("bot", "unhide", bot)
+        return
+    show = read().get("show", {})
+    rows = [{"id": b["id"], "type": "choice", "title": b["name"], "subtitle": b.get("machine") or "", "options": OPTIONS,
+             "value": "hidden" if b.get("hidden") else show.get(b["id"], "always")}
+            for b in json.loads(flottille("bot", "list", "--json"))["bots"]]
+    note = {"id": "note", "type": "note", "title": "When each bot shows on this machine" if rows else "No bots"}
+    if rows:
+        note["subtitle"] = "Awake: not while it sleeps. For me: only with a message, a question or a request. " \
+                           "Hidden: not here, nor in Flottille's window."
+    print(json.dumps({"saved": "~/.config/poste/flottille.json", "rows": [note] + rows}))
+
+
+main()

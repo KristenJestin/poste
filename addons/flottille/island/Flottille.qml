@@ -16,7 +16,8 @@ Item {
   readonly property url view: Qt.resolvedUrl("Bots.qml")
 
   // What a bot says or waits for is told by its face and its card. Any other news of it (a pull
-  // request, a failure), a session without a bot, a bot not shown here: an ordinary notification.
+  // request, a failure), a session without a bot, a hidden bot: an ordinary notification. A bot that
+  // shows only at times is told by its face too: what it says brings the face.
   readonly property var told: ["message", "question", "request", "vault"]
   function claims(hints) {
     var id = String(hints["x-flottille-bot"] || "")
@@ -68,6 +69,27 @@ Item {
     var next = list.map(function(b) { return b.key })
     if (next.join("\n") !== keys.join("\n")) keys = next
     if (openKey !== "" && !find(openKey)) close()
+  }
+
+  // When a bot shows on this machine, by its id: "awake" (not while it sleeps or is out of reach) or
+  // "calls" (only with something for the user); not named: all the time. Written by settings.py.
+  property var show: ({})
+  FileView {
+    path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/poste/flottille.json"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: { var doc = root.json(text()); root.show = doc && doc.show || {} }
+    onLoadFailed: root.show = ({})
+  }
+  // Something for the user: a question or a request, or a message not seen yet, even if the bot went
+  // back to work since.
+  function calls(bot) { return bot.expression === "asking" || bot.expression === "unread" || !!bot.unread_since }
+  function present(bot) {
+    if (!bot) return false
+    var when = show[bot.id]
+    if (when !== "awake" && when !== "calls") return true
+    return calls(bot) || (when === "awake" && bot.expression !== "asleep" && bot.expression !== "offline")
   }
 
   property var hiddenIds: []
