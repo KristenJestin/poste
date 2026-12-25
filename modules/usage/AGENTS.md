@@ -5,11 +5,15 @@
 - Never read or show the agents' login tokens (`~/.claude/.credentials.json`…):
   the collector takes care of them.
 - Rust crate (`Cargo.toml`, listed in the `members` of the root `Cargo.toml`): no heavy
-  dependency (serde, serde_json, libc).
+  dependency (serde, serde_json, libc, flate2).
 - The history (`~/.local/state/poste/usage/history.jsonl`) has a single writer, `poste usage
   record` (the timer): a line only when an agent's limits change, and never anything
   but the time, the agent and the limits (label, percentage, reset).
-- The timer is declared in `units` of `module.toml`: `poste sys setup` enables it; do not run
+- The archive of the calls (`~/.local/state/poste/usage/calls/`) has a single writer, `poste usage
+  archive` (the daily timer). It may hold the only copy of its calls: a month that cannot be read
+  is never written again, a call is never removed. If its lines change shape, the old ones must
+  still be read. Folder names are in it: it stays on the machine, never in the repository.
+- The timers are declared in `units` of `module.toml`: `poste sys setup` enables them; do not run
   `systemctl enable` by hand from the module.
 - Agent logs: read-only, and never anything of their content in an output (neither message
   text, nor token, nor account identifier): times, sessions, models, efforts, folder

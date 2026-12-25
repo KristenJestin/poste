@@ -361,3 +361,73 @@ fn quotas_of_the_collector() {
         }
     );
 }
+
+#[test]
+fn archived_calls_outlive_the_logs() {
+    let f = fx();
+    let dir = f.home.join(".local/state/poste/usage/calls");
+    let calls = |f: &Fx| run(f, &[&["calls", "--json"][..], &DAY].concat()).1;
+    let before = calls(&f);
+    assert!(!dir.exists(), "a reading command never writes the archive");
+
+    let (code, out, err) = run(&f, &["archive"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.starts_with("7 calls added"), "{out}");
+    let month = dir.join("2026-01.jsonl.gz");
+    let bytes = fs::read(&month).unwrap();
+    assert_eq!(calls(&f), before, "in the logs and in the archive: once");
+
+    // Nothing new: nothing written.
+    let (_, out, _) = run(&f, &["archive"]);
+    assert!(out.starts_with("0 calls added"), "{out}");
+    assert_eq!(fs::read(&month).unwrap(), bytes);
+
+    // The logs are deleted, a session of the next month appears.
+    fs::remove_dir_all(f.home.join(".codex")).unwrap();
+    let proj = f.home.join(".claude/projects/-home-demo-projects-example");
+    fs::remove_dir_all(&proj).unwrap();
+    assert_eq!(calls(&f), before);
+    let (_, only, _) = run(
+        &f,
+        &[&["calls", "--json", "--agent", "codex"][..], &DAY].concat(),
+    );
+    assert_eq!(json_lines(&only).len(), 3);
+    write(
+        &proj.join("s3.jsonl"),
+        &jsonl(&[assistant(
+            "2026-02-01T00:00:00Z",
+            "req_d",
+            "s3",
+            10,
+            json!({}),
+        )]),
+    );
+    let (_, out, _) = run(&f, &["archive"]);
+    assert!(out.starts_with("1 calls added"), "{out}");
+    assert_eq!(fs::read(&month).unwrap(), bytes);
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 2, "no file left over");
+    let (_, out, _) = run(&f, &["windows", "--json", "--since", "2026-01-01"]);
+    let total: u64 = json_lines(&out)
+        .iter()
+        .map(|w| w["calls"].as_u64().unwrap())
+        .sum();
+    assert_eq!(total, 8);
+}
+
+#[test]
+fn an_unreadable_month_is_never_written_again() {
+    let f = fx();
+    let month = f
+        .home
+        .join(".local/state/poste/usage/calls/2026-01.jsonl.gz");
+    write(&month, "damaged");
+    let (code, _, err) = run(&f, &["archive"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("2026-01.jsonl.gz"), "{err}");
+    assert_eq!(fs::read_to_string(&month).unwrap(), "damaged");
+    // The logs still answer, and the problem is said.
+    let (code, out, err) = run(&f, &[&["calls", "--json"][..], &DAY].concat());
+    assert_eq!(code, 0);
+    assert_eq!(json_lines(&out).len(), 7);
+    assert!(err.contains("archive skipped"), "{err}");
+}

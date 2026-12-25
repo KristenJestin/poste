@@ -88,6 +88,29 @@ impl Call {
             "reasoning": self.tokens.reasoning,
         })
     }
+
+    /// The reverse of `to_json`, with the `key` that the archive adds.
+    pub fn from_json(v: &Value) -> Option<Self> {
+        let s = |k: &str| v.get(k)?.as_str().map(str::to_string);
+        let n = |k: &str| v.get(k)?.as_u64();
+        Some(Self {
+            t: crate::time::parse_iso(&s("time")?)?,
+            agent: Agent::parse(&s("agent")?)?.name(),
+            session: s("session")?,
+            project: s("project")?,
+            model: s("model")?,
+            effort: s("effort"),
+            subagent: v.get("subagent")?.as_bool()?,
+            tokens: Tokens {
+                input: n("input")?,
+                cache_read: n("cache_read")?,
+                cache_write: n("cache_write")?,
+                output: n("output")?,
+                reasoning: n("reasoning")?,
+            },
+            key: s("key")?,
+        })
+    }
 }
 
 /// Where the logs are.
@@ -151,8 +174,12 @@ pub fn load(src: &Sources, agent: Option<Agent>, since: i64, until: i64) -> Vec<
     }
     let mut calls = dedup(all);
     calls.retain(|c| c.t >= since && c.t < until);
-    calls.sort_by(|a, b| a.t.cmp(&b.t).then_with(|| a.key.cmp(&b.key)));
+    sort(&mut calls);
     calls
+}
+
+pub fn sort(calls: &mut [Call]) {
+    calls.sort_by(|a, b| a.t.cmp(&b.t).then_with(|| a.key.cmp(&b.key)));
 }
 
 /// The `.jsonl` files under `root`, except those that have not moved since `since` (no call after).

@@ -1,6 +1,7 @@
 //! Usage module: AI agent quotas (Omarchy's collector), history of the readings, calls read back
-//! from the agents' logs, 5 h windows and comparisons.
+//! from the agents' logs and their archive, 5 h windows and comparisons.
 
+pub mod archive;
 pub mod calls;
 pub mod history;
 pub mod quota;
@@ -20,6 +21,7 @@ Usage: poste usage [agent…] [--all] [--refresh] [--json]
        poste usage windows [--since <date>] [--until <date>] [--agent claude|codex] [--json]
        poste usage compare <period A> <period B> [--agent claude|codex] [--json]
        poste usage record
+       poste usage archive
 
     agent      claude (default), codex…: one file per agent in Omarchy's collector
     --all      all the agents recorded
@@ -31,6 +33,7 @@ Usage: poste usage [agent…] [--all] [--refresh] [--json]
     compare    the indicators of two periods side by side; period: <start>..<end>
                (end absent: now), e.g. '14 days ago..7 days ago' '7 days ago..'
     record     reads all the agents and adds to the history what changed (the timer)
+    archive    keeps the calls of the logs, which the agents may delete (the daily timer)
 
 Dates: ISO 8601 or anything date -d understands ('3 days ago', 'yesterday 14:00'…).
 ";
@@ -42,6 +45,9 @@ struct Ctx {
 impl Ctx {
     fn history_file(&self) -> PathBuf {
         self.env.state_dir().join("usage/history.jsonl")
+    }
+    fn archive_dir(&self) -> PathBuf {
+        self.env.state_dir().join("usage/calls")
     }
     fn collector(&self) -> PathBuf {
         quota::collector_dir(&self.env.state_home)
@@ -146,7 +152,9 @@ pub fn run(argv: &[String]) -> i32 {
     };
     let ctx = Ctx { env };
     let (cmd, rest) = match argv.first().map(String::as_str) {
-        Some(c @ ("record" | "history" | "calls" | "windows" | "compare")) => (c, &argv[1..]),
+        Some(c @ ("record" | "archive" | "history" | "calls" | "windows" | "compare")) => {
+            (c, &argv[1..])
+        }
         Some("-h" | "--help" | "help") => {
             print(USAGE);
             return 0;
@@ -155,6 +163,7 @@ pub fn run(argv: &[String]) -> i32 {
     };
     let res = parse_opts(rest).and_then(|o| match cmd {
         "record" => record(&ctx),
+        "archive" => archive_calls(&ctx),
         "history" => show_history(&ctx, &o),
         "calls" => show_calls(&ctx, &o),
         "windows" => show_windows(&ctx, &o),
@@ -226,6 +235,17 @@ fn record(ctx: &Ctx) -> Result<i32> {
     Ok(0)
 }
 
+fn archive_calls(ctx: &Ctx) -> Result<i32> {
+    let r = archive::update(&ctx.archive_dir(), &ctx.sources(), time::now())?;
+    print(&format!(
+        "{} calls added, {} in the months read ({})\n",
+        r.added,
+        r.total,
+        ctx.archive_dir().display()
+    ));
+    Ok(0)
+}
+
 fn show_history(ctx: &Ctx, o: &Opts) -> Result<i32> {
     let (since, until) = range(o, "24 hours ago")?;
     let file = ctx.history_file();
@@ -251,7 +271,13 @@ fn show_history(ctx: &Ctx, o: &Opts) -> Result<i32> {
 
 fn show_calls(ctx: &Ctx, o: &Opts) -> Result<i32> {
     let (since, until) = range(o, "24 hours ago")?;
-    let calls = calls::load(&ctx.sources(), agent_filter(o)?, since, until);
+    let calls = archive::with_logs(
+        &ctx.archive_dir(),
+        &ctx.sources(),
+        agent_filter(o)?,
+        since,
+        until,
+    );
     let mut buf = String::new();
     for c in &calls {
         if o.json {
@@ -286,7 +312,8 @@ fn window_stats(ctx: &Ctx, agent: Option<Agent>, since: i64, until: i64) -> Vec<
     // A window started before `since` counts whole, and an estimated window starts from the first
     // call after a quiet time: calls read one day earlier, so that the split does not depend
     // on `--since` (except continuous activity of more than a day).
-    let calls = calls::load(
+    let calls = archive::with_logs(
+        &ctx.archive_dir(),
         &ctx.sources(),
         agent,
         since - 24 * 3600,

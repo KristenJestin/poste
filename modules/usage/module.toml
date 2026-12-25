@@ -10,7 +10,8 @@ commands = [
   { name = "windows [--since <date>] [--agent …] [--json]", description = "5 h windows: peak, time to the cap, calls, parallel sessions, effort and model shares, tokens per point" },
   { name = "compare <start>..<end> <start>..<end> [--json]", description = "the indicators of the windows of two periods, side by side" },
   { name = "record", description = "reads the quotas and adds to the history what changed (the timer, every 5 min)" },
+  { name = "archive", description = "keeps the calls of the agents' logs, which may be deleted (the timer, once a day)" },
 ]
 
-# Timer put in place and enabled by `poste sys setup` (its service poste-usage-record.service is next to it in systemd/).
-units = ["poste-usage-record.timer"]
+# Timers put in place and enabled by `poste sys setup` (the service of each is next to it in systemd/).
+units = ["poste-usage-record.timer", "poste-usage-archive.timer"]

@@ -16,6 +16,7 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow.workspace = true
+flate2 = "1"
 libc = "0.2"
 poste-core.workspace = true
 serde.workspace = true

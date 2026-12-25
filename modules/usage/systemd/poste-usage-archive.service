@@ -1,0 +1,10 @@
+[Unit]
+Description=poste usage: archive of the AI agent calls
+Documentation=file://%h/Projects/poste/modules/usage/README.md
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/share/poste/modules/usage/poste-usage archive
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=10min

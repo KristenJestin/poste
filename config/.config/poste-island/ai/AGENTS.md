@@ -47,6 +47,7 @@ Background player (MPRIS 'Mélodie'), also shown by the island. Playback command
   - `poste usage calls --since … [--until …]`: one call per line, duplicates removed (model, effort, sub-agent, input tokens, cache read and written, output, reasoning).
   - `poste usage windows [--since …]`: each 5 h window (peak, time until the ceiling, calls, parallel sessions, share of each effort and model, tokens per quota point); `estimated`: window guessed from the calls, without a reading.
   - `poste usage compare "14 days ago..7 days ago" "7 days ago.."`: the same indicators for two periods, side by side.
+  - The calls are archived once a day (`poste usage archive`, by a timer): these commands also cover the logs the agents have deleted.
 
 ## Rules
 - Never sudo: give the command to the user.

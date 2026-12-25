@@ -20,6 +20,8 @@ hand.
   (`poste usage compare "14 days ago..7 days ago" "7 days ago.."`).
 - `poste usage record`: a reading of all the agents, added to the history if it changed (what the
   timer runs).
+- `poste usage archive`: adds to the archive the calls it does not have yet (what the daily timer
+  runs).
 
 Dates: ISO 8601, or anything `date -d` understands (`"3 days ago"`, `"yesterday 14:00"`,
 `2026-10-01`…). `--json`: one JSON object per line (`compare`: a single object `{a, b}`), for `jq`.
@@ -83,7 +85,22 @@ Codex (`~/.codex/sessions/`, or `$CODEX_HOME/sessions/`):
 
 Speed: all the logs (2.4 GB) are read again in 2 to 3 s (5 s when they are not in the memory
 cache); a file that has not moved since `--since` is not opened. No cache on disk:
-useless at this speed, and nothing to invalidate.
+useless at this speed, and nothing to invalidate (the archive is not one: it keeps what the logs lose).
+
+## Archive of the calls
+
+Claude Code and Codex may delete their old logs. The timer `poste-usage-archive.timer` (once a day,
+caught up at the next start if the machine was off) runs `poste usage archive`: the calls go to
+`~/.local/state/poste/usage/calls/YYYY-MM.jsonl.gz`, one file per month (UTC).
+
+- A line is the one of `poste usage calls --json`, plus `key` (the identifier of the call, which
+  recognises it in the logs). Never the content of the messages. The folder names are in it: the
+  archive stays on the machine.
+- The first run reads all the logs, the next ones from two days before the last archived call.
+- `calls`, `windows` and `compare` read the logs and the archive together; each call counts once.
+- A month that cannot be read is left as it is: `archive` stops with an error, the other commands
+  say so and go on with the logs.
+- Read it by hand: `zcat ~/.local/state/poste/usage/calls/2026-01.jsonl.gz | jq`.
 
 ## 5 h windows
 

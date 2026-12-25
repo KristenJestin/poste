@@ -1,0 +1,12 @@
+[Unit]
+Description=poste usage: archive of the calls once a day
+Documentation=file://%h/Projects/poste/modules/usage/README.md
+
+[Timer]
+OnCalendar=*-*-* 12:30
+RandomizedDelaySec=10min
+# The machine was off: caught up at the next start.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
