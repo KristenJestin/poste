@@ -17,11 +17,11 @@ Rectangle {
   property bool locked: false
   function clear() { input.text = "" }
   function focusInput() { input.forceActiveFocus() }
+  // Goes on with what was typed before it had the keyboard.
+  function type(text) { focusInput(); input.insert(input.cursorPosition, text) }
   implicitHeight: Math.min(input.implicitHeight, 96) + 18
-  radius: 13
-  color: Qt.rgba(0, 0, 0, 0.3)
-  border.width: 1
-  border.color: input.activeFocus ? host.withAlpha(host.colorAccent, 0.7) : host.withAlpha(host.colorText, 0.09)
+  radius: 14
+  color: host.withAlpha(host.colorText, 0.07)
 
   Flickable {
     id: scroll
@@ -82,8 +82,8 @@ Rectangle {
     anchors.right: parent.right
     anchors.rightMargin: 5
     anchors.bottom: parent.bottom
-    anchors.bottomMargin: 4
-    width: 28; height: 26; radius: 9
+    anchors.bottomMargin: 5
+    width: 26; height: 26; radius: 13
     opacity: field.text === "" || field.service.sending ? 0.4 : 1
     color: field.host.withAlpha(field.host.colorText, sendMouse.containsMouse ? 0.18 : 0.1)
     Text { anchors.centerIn: parent; text: "󰒊"; color: field.host.colorText; font.family: field.host.fontFamily; font.pixelSize: 14 }

@@ -18,7 +18,12 @@ TextEdit {
     // Read as HTML from here on: `<` is `&lt;` there, so the mark that kept it a text goes, and
     // what is copied is what the bot wrote.
     if (html.indexOf("<!DOCTYPE") !== 0) return
+    // Lists close to the edge (Qt moves them 40 pixels in), a little air between the paragraphs.
     text = html.replace(/\u200b|&#8203;/g, "")
+      .replace(/(<[uo]l style=")([^"]*)-qt-list-indent: 1;/g, "$1$2-qt-list-indent: 0;")
+      .replace(/(<[uo]l style=")margin-top: ?0px; margin-bottom: ?0px;/g, "$1margin-top:0px; margin-bottom:5px;")
+      .replace(/(<li [^>]*style="[^"]*?)margin-top:\d+px; margin-bottom:\d+px; margin-left:0px;/g, "$1margin-top:3px; margin-bottom:0px; margin-left:16px;")
+      .replace(/(<p style="[^"]*?)margin-top:\d+px; margin-bottom:\d+px;/g, "$1margin-top:0px; margin-bottom:5px;")
       .replace(/(<a href="[^"]*"><span style="[^"]*color:)#[0-9a-f]{6}/gi, "$1" + String(host.colorAccent))
   }
   onMarkdownChanged: if (ready) draw()

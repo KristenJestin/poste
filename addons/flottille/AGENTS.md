@@ -9,7 +9,9 @@
   count (decided by the user). A face drawn here comes from `flottille bot face`,
   its moves too (`--sheet`): never a copy of its model, never a move invented here. A face
   that changes in Flottille changes nothing here, and a bot never has to change its look to be seen here.
-- Nothing opens without a click.
+- Nothing opens without a click. The card is to see and answer at once, not a chat: no history, one
+  thing at a time, the rest in Flottille's window (decided by the user). Only what it showed whole is
+  marked seen.
 - What a bot writes is untrusted text: always through `BotText.markdown` and `BotWords.qml`, which
   leave Qt no tag and no picture to fetch. An Allow gives back the `words` of what was shown.
 - Never answer, write to or approve anything of the user's real bots to test: put a fake

@@ -1,11 +1,13 @@
 import QtQuick
 
-// A button of a bot's card. `detail`: a second, quieter line (the description of a choice).
+// A button of a bot's card. `detail`: a second, quieter line (the description of a choice); `hint`:
+// the key that picks it, at its right.
 Rectangle {
   id: button
   required property var host
   property string label
   property string detail: ""
+  property string hint: ""
   property bool main: false
   property bool quiet: false
   property bool chosen: false
@@ -23,7 +25,7 @@ Rectangle {
   Column {
     id: lines
     x: 13
-    width: button.width - 26
+    width: button.width - 26 - (button.hint !== "" ? 18 : 0)
     anchors.verticalCenter: parent.verticalCenter
     spacing: 1
     Text {
@@ -48,6 +50,16 @@ Rectangle {
       font.family: button.host.uiFont
       font.pixelSize: 12
     }
+  }
+  Text {
+    visible: button.hint !== ""
+    anchors.right: parent.right
+    anchors.rightMargin: 13
+    anchors.verticalCenter: parent.verticalCenter
+    text: button.hint
+    color: button.host.withAlpha(button.host.colorText, 0.5)
+    font.family: button.host.uiFont
+    font.pixelSize: 11
   }
   MouseArea { id: mouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: button.clicked() }
 }

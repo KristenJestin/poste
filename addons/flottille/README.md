@@ -17,15 +17,18 @@ itself (`flottille update`); the add-on is plugged in once `flottille` is in the
   expression and its moves; it grows a little when its bot has a message or waits for you. A thin
   dark edge and a light shadow set it off from any wallpaper; nothing else is drawn beside or behind
   it, and nothing opens by itself.
-- **A click on a face** opens its card: the state in words, the last messages (from the first one
-  not seen, which marks them seen), and what the bot waits for:
+- **A click on a face** opens its card, to see and answer at once (to talk with it, there is
+  Flottille's window). It shows one thing:
   - a question: its choices as buttons, and a line for another answer. A single choice is
-    answered by the click; several questions, or several choices, by Send;
+    answered by the click, or by its number then Enter; several questions, or several choices, by Send;
   - a request, of the bot or of a session it leads: what would run, why it was held, Allow and
     Deny. Allow only when the request is whole on the card; otherwise it is read in Flottille;
-  - else a line to write to it. Enter sends, Shift+Enter goes to the line, Escape or a click
-    elsewhere closes the card, and what was being written is kept.
-  - **Open** brings Flottille's window forward on that bot.
+  - else its last message not seen, cut when it is long, and a line to answer it; with nothing new,
+    the line alone. Enter sends, Shift+Enter goes to the line. A message shown whole is
+    marked seen; one that is cut, or that only counts as "1 more", keeps the face calling until it is
+    read in Flottille or answered.
+  - Answered, the card closes. Escape or a click elsewhere closes it too, and what was being written
+    is kept. The icon at the right brings Flottille's window forward on that bot.
 - **Its notifications**: a message, a question or a request of a bot shown here is told by its
   face: no card at the top left, no history. Its other news (a pull request, a failure), a session
   without a bot, a hidden bot, a hidden bar or a fullscreen window over the faces: the ordinary

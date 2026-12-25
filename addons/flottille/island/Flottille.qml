@@ -289,7 +289,10 @@ Item {
   // One card at a time, on one screen.
   property string openKey: ""
   property string openScreen: ""
-  property var messages: []      // { seq, from, kind, text }, oldest first
+  // What it said that was not seen when the card opened, or came since: { seq, text }, oldest first.
+  // The card shows the last one; the conversation itself is read in Flottille.
+  property var news: []
+  property var unseen: []        // its notifications not read yet: { id, seq }
   property var questions: []     // the asks that wait: { seq, questions: [{ question, options, multiple }] }
   property var requests: []      // the approvals that wait, of the bot and of the sessions it leads
   property bool loaded: false
@@ -298,19 +301,18 @@ Item {
   // The bots an action is on its way to, by key: closing the card does not forget it.
   property var acting: ({})
   readonly property bool sending: acting[openKey] === true
-  property real firstUnread: 0   // the message to start from, 0 for the last
   // What was being written, by field, kept while the card is closed.
   property var drafts: ({})
 
   function open(key, screen) {
     if (openKey === key && openScreen === screen) return
-    messages = []
+    news = []
+    unseen = []
     questions = []
     requests = []
     loaded = false
     problem = ""
     waitsRead = false
-    firstUnread = 0
     openScreen = screen
     openKey = key
     var bot = find(key)
@@ -351,23 +353,20 @@ Item {
     if (!bot) return
     var key = openKey
     var here = function() { return root.openKey === key }
-    // What was not seen first: reading the messages is what marks it seen.
     call(bot.machine, ["notifications", "--unread", "--json"], function(ok, text) {
       if (!here()) return
       var doc = ok ? root.json(text) : null
-      var unseen = (doc && doc.notifications || []).filter(function(n) { return n.session === bot.id && (n.event || n.question) })
-      if (root.firstUnread === 0) unseen.forEach(function(n) {
-        if (n.event && (root.firstUnread === 0 || n.event < root.firstUnread)) root.firstUnread = n.event
-      })
-      root.call(bot.machine, ["agent", "messages", bot.id, "--last", String(Math.min(60, Math.max(12, unseen.length + 6))), "--json"], function(ok, text) {
+      if (!doc) { root.problem = ok ? "Its messages could not be read" : text; root.loaded = true; return }
+      root.keep("unseen", (doc.notifications || []).filter(function(n) { return n.session === bot.id && (n.event || n.question) })
+        .map(function(n) { return { id: n.id, seq: n.event || n.question } }))
+      root.call(bot.machine, ["agent", "messages", bot.id, "--last", String(Math.min(60, Math.max(12, root.unseen.length + 6))), "--json"], function(ok, text) {
         if (!here()) return
         var doc = ok ? root.json(text) : null
         if (!doc || !Array.isArray(doc.messages)) { root.problem = ok ? "Its messages could not be read" : text; root.loaded = true; return }
-        root.keep("messages", doc.messages)
+        var seqs = root.unseen.concat(root.news).map(function(n) { return n.seq })
+        root.keep("news", doc.messages.filter(function(m) { return m.from === "agent" && m.kind !== "question" && seqs.indexOf(m.seq) !== -1 })
+          .map(function(m) { return { seq: m.seq, text: String(m.text || "") } }))
         root.loaded = true
-        // Only what the card shows is marked seen.
-        var shown = doc.messages.map(function(m) { return m.seq })
-        unseen.filter(function(n) { return shown.indexOf(n.event || n.question) !== -1 }).forEach(function(n) { root.call(bot.machine, ["notifications", "read", String(n.id)], null) })
       })
     })
     call(bot.machine, ["agent", "tree", bot.id, "--json"], function(ok, text) {
@@ -392,7 +391,16 @@ Item {
     })
   }
 
-  // One action at a time; when Flottille refuses it, its sentence shows in the card and what was
+  // Told by the card once the user could read it whole, never of a text it cut or did not show: its
+  // face keeps calling for that one.
+  function seen(seqs) {
+    var bot = find(openKey)
+    if (!bot) return
+    unseen.filter(function(n) { return seqs.indexOf(n.seq) !== -1 }).forEach(function(n) { root.call(bot.machine, ["notifications", "read", String(n.id)], null) })
+    unseen = unseen.filter(function(n) { return seqs.indexOf(n.seq) === -1 })
+  }
+
+  // One action at a time; done, the card closes unless the bot waits for something else; when Flottille refuses it, its sentence shows in the card and what was
   // written stays.
   function setActing(key, on) {
     var next = Object.assign({}, acting)
@@ -400,10 +408,11 @@ Item {
     else delete next[key]
     acting = next
   }
-  function act(args, draft) {
+  function act(args, draft, answers) {
     var bot = find(openKey)
     if (!bot || sending) return
     var written = drafts[draft]
+    var last = questions.length + requests.length <= (answers ? 1 : 0)
     setActing(bot.key, true)
     problem = ""
     call(bot.machine, args, function(ok, text) {
@@ -411,6 +420,7 @@ Item {
       if (ok && draft && root.drafts[draft] === written) root.clearDraft(draft)
       if (root.openKey !== bot.key) return
       if (!ok) root.problem = text
+      else if (last) { root.close(); return }
       root.readDetail()
     })
   }
@@ -419,15 +429,19 @@ Item {
     delete drafts[name]
     draftCleared(name)
   }
-  function send(text, draft) { act(["bot", "send", "--", find(openKey).id, text], draft) }
+  function send(text, draft) {
+    // Answered, so read.
+    seen(unseen.map(function(n) { return n.seq }))
+    act(["bot", "send", "--", find(openKey).id, text], draft, false)
+  }
   function answer(ask, answers, draft) {
     var args = ["agent", "answer", find(openKey).id, "--question", String(ask.seq)]
     answers.forEach(function(a, i) { args.push("--answer=" + (answers.length > 1 ? (i + 1) + "=" : "") + a) })
-    act(args, draft)
+    act(args, draft, true)
   }
   // Allowed as read: `words` names what was shown, Flottille refuses when the request changed since.
-  function allow(request) { act(["approve", String(request.number), "--read", String(request.words)], "") }
-  function deny(request) { act(["deny", String(request.number)], "") }
+  function allow(request) { act(["approve", String(request.number), "--read", String(request.words)], "", true) }
+  function deny(request) { act(["deny", String(request.number)], "", true) }
 
   // Its page in Flottille's window, of whichever machine it is.
   function openWindow(bot) {

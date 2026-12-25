@@ -13,7 +13,7 @@ Item {
   readonly property bool opened: openKey !== ""
   function close() { service.close() }
 
-  readonly property real cardWidth: 390
+  readonly property real cardWidth: 340
   width: row.width
   height: {
     var h = area.rowHeight

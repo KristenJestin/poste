@@ -18,6 +18,7 @@ Column {
   spacing: 8
 
   Text {
+    leftPadding: 4
     width: parent.width
     text: (block.request.session ? block.request.session + " wants" : "Wants") + " to use " + block.request.tool
     textFormat: Text.PlainText
@@ -46,6 +47,7 @@ Column {
   }
   Text {
     visible: text !== ""
+    leftPadding: 4
     width: parent.width
     text: block.why.join("\n")
     textFormat: Text.PlainText

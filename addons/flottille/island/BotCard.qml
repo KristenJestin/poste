@@ -1,8 +1,10 @@
 import QtQuick
+import QtQuick.Effects
 import "BotText.js" as BotText
 
-// What a click on a face unfolds: its bot, its last messages, what it waits for (a question, a
-// request) and a line to write to it.
+// What a click on a face unfolds, to see and answer at once: what the bot waits for (a question, a
+// request), or its last message not seen, and a line to write to it. Not a chat: what came before,
+// and a long message, are read in Flottille.
 Rectangle {
   id: card
   property var host
@@ -10,6 +12,26 @@ Rectangle {
   property var bot
   property bool opened: false
   property real maxHeight: 600
+
+  // Its last message not seen, null when there is none.
+  readonly property var fresh: service.news.length > 0 ? service.news[service.news.length - 1] : null
+  // What was shown whole is told seen, once laid out and a moment before the eyes.
+  Timer {
+    id: seen
+    interval: 700
+    onTriggered: {
+      if (!card.opened) return
+      var seqs = card.service.questions.map(function(q) { return q.seq })
+      if (last.visible && !last.cut) seqs.push(card.fresh.seq)
+      card.service.seen(seqs)
+    }
+  }
+  Connections {
+    target: card.service
+    function onNewsChanged() { seen.restart() }
+    function onUnseenChanged() { seen.restart() }
+    function onQuestionsChanged() { seen.restart() }
+  }
 
   readonly property bool asks: service.questions.length > 0
   // It waits for something the card cannot show (an entry of the vault).
@@ -34,59 +56,65 @@ Rectangle {
   function takeFocus() {
     if (!opened) return
     // A question that comes while a message is being written does not take what is typed next.
-    if (asks && message.text !== "") { card.forceActiveFocus(); return }
-    if (asks && askItems.itemAt(0)) askItems.itemAt(0).focusInput()
+    if (asks && message.text !== "") { typing = true; card.forceActiveFocus(); return }
+    // Its choices are picked by their number: the keyboard stays on the card until something else is typed.
+    if (asks && askItems.itemAt(0)) { if (askItems.itemAt(0).keyed) card.forceActiveFocus(); else askItems.itemAt(0).focusInput() }
     else message.focusInput()
   }
+  property bool typing: false
+  Keys.onPressed: function(event) { if (asks && !typing && askItems.itemAt(0)) askItems.itemAt(0).key(event) }
   Component.onCompleted: Qt.callLater(takeFocus)
-  onAsksChanged: Qt.callLater(takeFocus)
+  onAsksChanged: { if (!asks) typing = false; Qt.callLater(takeFocus) }
   onUnsureChanged: if (!unsure) Qt.callLater(takeFocus)
 
   // ---------------------------------------------------------------- who
   Item {
     id: header
     width: parent.width
-    height: 58
+    height: 52
     BotFace {
-      x: 12; y: 10
-      width: 38; height: 38
+      x: 11; y: 8
+      width: 36; height: 36
       service: card.service
       host: card.host
       bot: card.bot
     }
-    Column {
-      anchors.left: parent.left
-      anchors.leftMargin: 60
-      anchors.right: actions.left
-      anchors.rightMargin: 8
+    Text {
+      id: name
+      x: 57
+      width: Math.min(implicitWidth, open.x - x - 8)
       anchors.verticalCenter: parent.verticalCenter
-      Text {
-        width: parent.width
-        text: card.bot ? card.bot.name : ""
-        textFormat: Text.PlainText
-        elide: Text.ElideRight
-        color: card.host.colorText
-        font.family: card.host.uiFont
-        font.pixelSize: 15
-        font.weight: Font.DemiBold
-      }
-      Text {
-        width: parent.width
-        text: card.bot ? [BotText.words(card.bot.expression), card.bot.machine].filter(function(t) { return t !== "" }).join(" · ") : ""
-        textFormat: Text.PlainText
-        elide: Text.ElideRight
-        color: card.bot && card.bot.expression === "asking" ? card.host.colorAccent : card.dim
-        font.family: card.host.uiFont
-        font.pixelSize: 12
-      }
+      text: card.bot ? card.bot.name : ""
+      textFormat: Text.PlainText
+      elide: Text.ElideRight
+      color: card.host.colorText
+      font.family: card.host.uiFont
+      font.pixelSize: 14
+      font.weight: Font.DemiBold
     }
-    Row {
-      id: actions
+    Text {
+      anchors.left: name.right
+      anchors.leftMargin: 9
+      anchors.right: open.left
+      anchors.rightMargin: 6
+      anchors.baseline: name.baseline
+      text: card.bot ? [BotText.words(card.bot.expression), card.bot.machine].filter(function(t) { return t !== "" }).join(" · ") : ""
+      textFormat: Text.PlainText
+      elide: Text.ElideRight
+      color: card.bot && card.bot.expression === "asking" ? card.host.colorAccent : card.dim
+      font.family: card.host.uiFont
+      font.pixelSize: 12
+    }
+    // Its page in Flottille.
+    Rectangle {
+      id: open
       anchors.right: parent.right
-      anchors.rightMargin: 10
+      anchors.rightMargin: 9
       anchors.verticalCenter: parent.verticalCenter
-      CardButton { host: card.host; quiet: true; label: "Open"; onClicked: card.service.openWindow(card.bot) }
-      CardButton { host: card.host; quiet: true; label: "✕"; onClicked: card.service.close() }
+      width: 30; height: 30; radius: 11
+      color: card.host.withAlpha(card.host.colorText, openMouse.containsMouse ? 0.12 : 0)
+      Text { anchors.centerIn: parent; text: "󰏌"; color: openMouse.containsMouse ? card.host.colorText : card.dim; font.family: card.host.fontFamily; font.pixelSize: 15 }
+      MouseArea { id: openMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: card.service.openWindow(card.bot) }
     }
   }
 
@@ -97,83 +125,76 @@ Rectangle {
     width: parent.width
     height: Math.min(contentHeight, card.bodyMax)
     contentWidth: width
-    contentHeight: column.implicitHeight + 10
+    contentHeight: column.implicitHeight > 0 ? column.implicitHeight + 10 : 0
     clip: true
     boundsBehavior: Flickable.StopAtBounds
-    // Starts at what is new or waited for, until the user scrolls.
-    property bool placed: false
-    onMovementStarted: placed = true
-    onContentHeightChanged: Qt.callLater(place)
-    onHeightChanged: Qt.callLater(place)
-    function place() {
-      if (placed || !card.service.loaded) return
-      var at = contentHeight
-      if (card.pending) at = pendingColumn.y - 4
-      else if (card.service.firstUnread > 0) for (var i = 0; i < messageItems.count; i++) {
-        var it = messageItems.itemAt(i)
-        if (it && it.modelData.seq >= card.service.firstUnread) { at = it.y - 4; break }
-      }
-      contentY = Math.max(0, Math.min(at, contentHeight - height))
-    }
     WheelHandler {
       acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
       target: null
       onWheel: function(event) {
         var dy = event.pixelDelta.y !== 0 ? -event.pixelDelta.y : -event.angleDelta.y / 120 * 50
-        body.placed = true
         body.contentY = Math.max(0, Math.min(Math.max(0, body.contentHeight - body.height), body.contentY + dy))
       }
     }
 
     Column {
       id: column
-      x: 12
-      width: body.width - 24
+      x: 9
+      width: body.width - 18
       spacing: 8
-      Text {
-        visible: !card.service.loaded || (card.service.messages.length === 0 && !card.pending && card.service.problem === "")
-        text: card.service.loaded ? "Nothing said yet" : "Reading…"
-        color: card.dim
-        font.family: card.host.uiFont
-        font.pixelSize: 13
-        leftPadding: 4
+      // Its last message not seen: whole when it is short, else its beginning.
+      Item {
+        id: last
+        visible: !card.pending && card.fresh !== null
+        width: parent.width
+        readonly property bool cut: words.implicitHeight > 170
+        height: cut ? 118 : words.implicitHeight
+        clip: true
+        BotWords {
+          id: words
+          x: 4
+          width: parent.width - 8
+          host: card.host
+          markdown: card.fresh ? card.fresh.text : ""
+          onLinkOpened: card.service.close()
+        }
+        // The text fades where it is cut.
+        layer.enabled: cut
+        layer.effect: MultiEffect { maskEnabled: true; maskSource: fade; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
+        onVisibleChanged: seen.restart()
       }
-      Repeater {
-        id: messageItems
-        // The question that waits is drawn below, with its choices.
-        model: card.service.messages.filter(function(m) {
-          return !card.service.questions.some(function(q) { return q.seq === m.seq })
-        })
-        delegate: Rectangle {
-          id: bubble
-          required property var modelData
-          readonly property bool mine: modelData.from === "user"
-          readonly property bool other: !mine && modelData.from !== "agent"
-          readonly property real widest: column.width * (mine ? 0.86 : 1)
-          x: mine ? column.width - width : 0
-          width: Math.min(widest, Math.max(words.implicitWidth, who.visible ? who.implicitWidth : 0) + 24)
-          height: lines.implicitHeight + 16
-          radius: 14
-          color: mine ? card.host.withAlpha(card.host.colorAccent, 0.22) : card.host.withAlpha(card.host.colorText, 0.08)
-          Column {
-            id: lines
-            x: 12; y: 8
-            Text { id: who; visible: bubble.other; text: String(bubble.modelData.from); textFormat: Text.PlainText; color: card.dim; font.family: card.host.uiFont; font.pixelSize: 11 }
-            BotWords {
-              id: words
-              host: card.host
-              width: bubble.widest - 24
-              markdown: bubble.modelData.text
-              onLinkOpened: card.service.close()
-            }
+      Item {
+        id: fade
+        visible: false
+        width: last.width
+        height: last.height
+        layer.enabled: true
+        Rectangle {
+          anchors.fill: parent
+          gradient: Gradient {
+            GradientStop { position: 0.55; color: "#ffffffff" }
+            GradientStop { position: 1; color: "#00ffffff" }
           }
         }
+      }
+      Text {
+        id: rest
+        visible: text !== ""
+        x: 4
+        readonly property int more: card.service.news.length - (last.visible ? 1 : 0)
+        readonly property string count: more === 0 ? "" : more + (last.visible ? " more" : " new") + (more > 1 ? " messages" : " message")
+        text: last.visible && last.cut ? "Read it in Flottille" + (more > 0 ? ", with " + count : "") : count === "" ? "" : count + " in Flottille"
+        textFormat: Text.PlainText
+        color: restMouse.containsMouse ? card.host.colorText : card.dim
+        font.family: card.host.uiFont
+        font.pixelSize: 12
+        font.weight: Font.Medium
+        MouseArea { id: restMouse; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: card.service.openWindow(card.bot) }
       }
       Column {
         id: pendingColumn
         width: parent.width
         spacing: 14
-        topPadding: 4
         visible: card.pending
         Repeater {
           model: card.service.requests
@@ -216,11 +237,10 @@ Rectangle {
   Column {
     id: footer
     anchors.bottom: parent.bottom
-    x: 12
-    width: parent.width - 24
+    x: 9
+    width: parent.width - 18
     spacing: 6
-    bottomPadding: 12
-    topPadding: 2
+    bottomPadding: card.asks && card.service.problem === "" ? 0 : 9
     Text {
       visible: card.service.problem !== ""
       width: parent.width
@@ -241,7 +261,7 @@ Rectangle {
       host: card.host
       service: card.service
       draft: card.bot ? card.bot.key : ""
-      placeholder: card.unsure ? "Reading what it asks…" : card.bot ? "Write to " + card.bot.name + "…" : ""
+      placeholder: card.unsure ? "Reading what it asks…" : card.bot ? (card.fresh ? "Reply…" : "Write to " + card.bot.name + "…") : ""
       onSubmitted: function(text) { card.service.send(text, draft) }
       onEscaped: card.service.close()
     }
