@@ -54,7 +54,7 @@ Item {
           width: side
           height: side
           // Taller than the row, which touches the top of the screen: the rest hangs below it.
-          y: Math.max(0, (parent.height - height) / 2)
+          y: Math.max(2, (parent.height - height) / 2)
           service: bots.service
           host: bots.host
           bot: slot.bot

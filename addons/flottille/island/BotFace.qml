@@ -1,9 +1,9 @@
 import QtQuick
 import QtQuick.Effects
 
-// A bot's face, as Flottille draws it, alive for the expressions it has moves for: the face alone, nothing added beside or behind it but a
-// light shadow, which sets it off from the wallpaper. The
-// last one stays until the next is drawn. A look that is not a face (an icon, a picture): the
+// A bot's face, as Flottille draws it, alive for the expressions it has moves for: the face alone,
+// nothing added beside or behind it but what sets it off from any wallpaper, a thin dark edge along
+// its shape and a light shadow. The last one stays until the next is drawn. A look that is not a face (an icon, a picture): the
 // first letter of its name on its color.
 Item {
   id: face
@@ -23,56 +23,86 @@ Item {
   onBotChanged: ask()
   Connections { target: face.service; function onFacesChanged() { face.ask() } }
   Component.onCompleted: { ask(); if (now !== "") shown = now }
-  layer.enabled: true
-  layer.smooth: true
-  layer.textureSize: Qt.size(Math.ceil(width * 3), Math.ceil(height * 3))
-  layer.effect: MultiEffect {
-    shadowEnabled: true
-    shadowColor: "#000000"
-    shadowOpacity: 0.4
-    shadowBlur: 1
-    blurMax: 10
-    shadowVerticalOffset: 1
-  }
   function ask() {
     if (!bot || !drawn) return
     service.askFace(bot, expression)
     service.askSheet(bot, expression, null)
   }
 
-  Image {
+  // The edge: the drawing all in black, a little to every side, under itself.
+  readonly property real edge: 1.3
+  Item {
+    id: outline
+    readonly property real room: 4
     anchors.fill: parent
-    visible: face.drawn && !player.ready
-    source: face.shown
-    sourceSize: Qt.size(96, 96)
-    fillMode: Image.PreserveAspectFit
-    smooth: true
-    mipmap: true
-    retainWhileLoading: true
+    anchors.margins: -room
+    opacity: 0.75
+    layer.enabled: true
+    layer.smooth: true
+    layer.textureSize: Qt.size(Math.ceil(width * 3), Math.ceil(height * 3))
+    layer.effect: MultiEffect {
+      colorization: 1
+      colorizationColor: "#000000"
+      shadowEnabled: true
+      shadowColor: "#000000"
+      shadowOpacity: 0.5
+      shadowBlur: 1
+      blurMax: 10
+      shadowVerticalOffset: 1
+    }
+    Repeater {
+      model: 12
+      delegate: ShaderEffect {
+        required property int index
+        property variant source: drawing
+        x: outline.room + face.edge * Math.cos(index * Math.PI / 6)
+        y: outline.room + face.edge * Math.sin(index * Math.PI / 6)
+        width: face.width
+        height: face.height
+      }
+    }
   }
-  // Every sheet starts and ends at rest, as the still face: one takes the place of the other unseen.
-  FacePlayer {
-    id: player
+  Item {
+    id: drawing
     anchors.fill: parent
-    sheet: face.sheet
-    list: face.sheet ? face.sheet.play : []
-    running: face.moving
-    onFinished: if (face.sheet && face.sheet.loops) play()
-  }
-  Rectangle {
-    anchors.fill: parent
-    anchors.margins: parent.width * 0.1
-    visible: !face.drawn && !!face.bot
-    radius: width / 2
-    color: face.bot && face.bot.appearance && face.bot.appearance.colour ? face.bot.appearance.colour : face.host.pillColor
-    opacity: face.expression === "offline" ? 0.4 : 1
-    Text {
-      anchors.centerIn: parent
-      text: face.bot ? face.bot.name.charAt(0).toUpperCase() : ""
-      color: "#ffffff"
-      font.family: face.host.uiFont
-      font.pixelSize: parent.height * 0.5
-      font.weight: Font.DemiBold
+    layer.enabled: true
+    layer.smooth: true
+    layer.textureSize: Qt.size(Math.ceil(width * 3), Math.ceil(height * 3))
+
+    Image {
+      anchors.fill: parent
+      visible: face.drawn && !player.ready
+      source: face.shown
+      sourceSize: Qt.size(96, 96)
+      fillMode: Image.PreserveAspectFit
+      smooth: true
+      mipmap: true
+      retainWhileLoading: true
+    }
+    // Every sheet starts and ends at rest, as the still face: one takes the place of the other unseen.
+    FacePlayer {
+      id: player
+      anchors.fill: parent
+      sheet: face.sheet
+      list: face.sheet ? face.sheet.play : []
+      running: face.moving
+      onFinished: if (face.sheet && face.sheet.loops) play()
+    }
+    Rectangle {
+      anchors.fill: parent
+      anchors.margins: parent.width * 0.1
+      visible: !face.drawn && !!face.bot
+      radius: width / 2
+      color: face.bot && face.bot.appearance && face.bot.appearance.colour ? face.bot.appearance.colour : face.host.pillColor
+      opacity: face.expression === "offline" ? 0.4 : 1
+      Text {
+        anchors.centerIn: parent
+        text: face.bot ? face.bot.name.charAt(0).toUpperCase() : ""
+        color: "#ffffff"
+        font.family: face.host.uiFont
+        font.pixelSize: parent.height * 0.5
+        font.weight: Font.DemiBold
+      }
     }
   }
 }

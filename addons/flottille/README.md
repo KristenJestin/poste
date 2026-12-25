@@ -14,8 +14,8 @@ itself (`flottille update`); the add-on is plugged in once `flottille` is in the
   the island's settings, "Island"): the bots of every linked
   machine, except the ones hidden in Flottille (`flottille bot hide`). On the add-on's page in the island's settings, each one shows
   always, only while it is awake, only when it has something for you, or never. A face says its state by its
-  expression and its moves; it grows a little when its bot has a message or waits for you. A light
-  shadow sets it off from the wallpaper; nothing else is drawn beside or behind
+  expression and its moves; it grows a little when its bot has a message or waits for you. A thin
+  dark edge and a light shadow set it off from any wallpaper; nothing else is drawn beside or behind
   it, and nothing opens by itself.
 - **A click on a face** opens its card: the state in words, the last messages (from the first one
   not seen, which marks them seen), and what the bot waits for:
