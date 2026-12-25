@@ -47,7 +47,7 @@ Row {
         topRightRadius: topLeftRadius
         bottomLeftRadius: line.edge === "top" ? 3 : 0
         bottomRightRadius: bottomLeftRadius
-        color: Qt.rgba(0, 0, 0, 0.35)
+        color: Qt.rgba(0, 0, 0, 0.17)
       }
       Rectangle {
         visible: !cell.divider
