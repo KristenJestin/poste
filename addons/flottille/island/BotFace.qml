@@ -35,13 +35,13 @@ Item {
   }
 
   // The edge: the drawing all in black, a little to every side, under itself.
-  readonly property real edge: 1.3
+  readonly property real edge: 0.9
   Item {
     id: outline
     readonly property real room: 4
     anchors.fill: parent
     anchors.margins: -room
-    opacity: 0.75
+    opacity: 0.5
     layer.enabled: true
     layer.smooth: true
     layer.textureSize: Qt.size(Math.ceil(width * 3), Math.ceil(height * 3))
