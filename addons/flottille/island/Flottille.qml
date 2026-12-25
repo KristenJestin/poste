@@ -292,6 +292,7 @@ Item {
   // What it said that was not seen when the card opened, or came since: { seq, text }, oldest first.
   // The card shows the last one; the conversation itself is read in Flottille.
   property var news: []
+  property var latest: null      // the last thing it said, seen or not: { seq, text }
   property var unseen: []        // its notifications not read yet: { id, seq }
   property var questions: []     // the asks that wait: { seq, questions: [{ question, options, multiple }] }
   property var requests: []      // the approvals that wait, of the bot and of the sessions it leads
@@ -307,6 +308,7 @@ Item {
   function open(key, screen) {
     if (openKey === key && openScreen === screen) return
     news = []
+    latest = null
     unseen = []
     questions = []
     requests = []
@@ -366,6 +368,10 @@ Item {
         var seqs = root.unseen.concat(root.news).map(function(n) { return n.seq })
         root.keep("news", doc.messages.filter(function(m) { return m.from === "agent" && m.kind !== "question" && seqs.indexOf(m.seq) !== -1 })
           .map(function(m) { return { seq: m.seq, text: String(m.text || "") } }))
+        var said = doc.messages.filter(function(m) { return m.from === "agent" }).pop()
+        // A question: its words, without the list of its choices.
+        root.keep("latest", said ? { seq: said.seq, text: said.questions && said.questions.length
+          ? said.questions.map(function(q) { return q.question }).join("\n\n") : String(said.text || "") } : null)
         root.loaded = true
       })
     })

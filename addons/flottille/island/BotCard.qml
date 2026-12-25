@@ -13,8 +13,9 @@ Rectangle {
   property bool opened: false
   property real maxHeight: 600
 
-  // Its last message not seen, null when there is none.
-  readonly property var fresh: service.news.length > 0 ? service.news[service.news.length - 1] : null
+  // What it said last: its last message not seen or, with nothing new, the last one, quieter.
+  readonly property bool isNew: service.news.length > 0
+  readonly property var fresh: isNew ? service.news[service.news.length - 1] : service.latest
   // What was shown whole is told seen, once laid out and a moment before the eyes.
   Timer {
     id: seen
@@ -142,7 +143,7 @@ Rectangle {
       x: 9
       width: body.width - 18
       spacing: 8
-      // Its last message not seen: whole when it is short, else its beginning.
+      // Its last message: whole when it is short, else its beginning.
       Item {
         id: last
         visible: !card.pending && card.fresh !== null
@@ -156,6 +157,7 @@ Rectangle {
           width: parent.width - 8
           host: card.host
           markdown: card.fresh ? card.fresh.text : ""
+          opacity: card.isNew ? 1 : 0.72
           onLinkOpened: card.service.close()
         }
         // The text fades where it is cut.
@@ -181,7 +183,7 @@ Rectangle {
         id: rest
         visible: text !== ""
         x: 4
-        readonly property int more: card.service.news.length - (last.visible ? 1 : 0)
+        readonly property int more: card.service.news.length - (last.visible && card.isNew ? 1 : 0)
         readonly property string count: more === 0 ? "" : more + (last.visible ? " more" : " new") + (more > 1 ? " messages" : " message")
         text: last.visible && last.cut ? "Read it in Flottille" + (more > 0 ? ", with " + count : "") : count === "" ? "" : count + " in Flottille"
         textFormat: Text.PlainText

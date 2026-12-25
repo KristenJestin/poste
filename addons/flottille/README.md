@@ -23,8 +23,8 @@ itself (`flottille update`); the add-on is plugged in once `flottille` is in the
     answered by the click, or by its number then Enter; several questions, or several choices, by Send;
   - a request, of the bot or of a session it leads: what would run, why it was held, Allow and
     Deny. Allow only when the request is whole on the card; otherwise it is read in Flottille;
-  - else its last message not seen, cut when it is long, and a line to answer it; with nothing new,
-    the line alone. Enter sends, Shift+Enter goes to the line. A message shown whole is
+  - else its last message, quieter when it was already seen, cut when it is long, and a line to
+    answer it. Enter sends, Shift+Enter goes to the line. A message shown whole is
     marked seen; one that is cut, or that only counts as "1 more", keeps the face calling until it is
     read in Flottille or answered.
   - Answered, the card closes. Escape or a click elsewhere closes it too, and what was being written
