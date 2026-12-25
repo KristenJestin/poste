@@ -59,16 +59,7 @@ Item {
           Behavior on opacity { NumberAnimation { duration: 120 } }
           scale: mouse.pressed ? 0.94 : mouse.containsMouse ? 1.08 : 1
           Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-          transform: Translate { id: hop }
-          // A new expression: one small hop. A bot that waits for the user moves again now and then.
-          onExpressionChanged: if (["unread", "asking", "done", "error"].indexOf(expression) !== -1) hopping.restart()
-          SequentialAnimation {
-            id: hopping
-            NumberAnimation { target: hop; property: "y"; to: -4; duration: 150; easing.type: Easing.OutQuad }
-            NumberAnimation { target: hop; property: "y"; to: 1; duration: 150; easing.type: Easing.InQuad }
-            NumberAnimation { target: hop; property: "y"; to: 0; duration: 120; easing.type: Easing.OutQuad }
-          }
-          Timer { interval: 6000; repeat: true; running: slot.calls && !slot.open && bots.visible; onTriggered: hopping.restart() }
+          moving: !slot.open && bots.visible && bots.host.motionScale > 0
         }
         MouseArea {
           id: mouse

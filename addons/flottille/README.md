@@ -13,7 +13,7 @@ itself (`flottille update`); the add-on is plugged in once `flottille` is in the
 - **The faces**, right after the clock on the main screen (or at its right edge, or on all of them:
   the island's settings, "Island"): the bots of every linked
   machine, except the ones hidden in Flottille (`flottille bot hide`, or the add-on's page in the island's settings). A face says its state by its
-  expression and a small hop; it grows a little when its bot has a message or waits for you. A light
+  expression and its moves; it grows a little when its bot has a message or waits for you. A light
   shadow sets it off from the wallpaper; nothing else is drawn beside or behind
   it, and nothing opens by itself.
 - **A click on a face** opens its card: the state in words, the last messages (from the first one
@@ -35,7 +35,7 @@ itself (`flottille update`); the add-on is plugged in once `flottille` is in the
 
 `island/Flottille.qml` (slot `beside` of the island) follows Flottille by its command, as its
 `docs/cli.md` says for "a program that follows Flottille": `watch --hello --no-start`, then
-`bot list --json`, then each `bot.*` event; `bot face --svg` draws each expression. An opened card
+`bot list --json`, then each `bot.*` event; `bot face` draws each expression. An opened card
 reads `agent messages`, `agent tree`, `approvals` and `notifications`, with `--machine` for a bot
 of another machine, whose events are watched while its card is open. The answers are `agent answer`,
 `approve --read`, `deny` and `bot send`.
@@ -43,7 +43,11 @@ of another machine, whose events are watched while its card is open. The answers
 `--no-start` everywhere: a Flottille you stopped stays stopped. Its faces leave, and come back
 within 30 seconds of its next start.
 
-The faces are still drawings for now: Flottille animates them in its own window.
+The faces are alive for the expressions that have moves (unread, asking, busy, awake, done, error),
+still for the others. Flottille gives the moves (`bot face --sheet`, from 0.7.5): the pictures and how
+long each one shows, played by `FacePlayer.qml`; nothing of them is written here. The sheets are kept in
+`$XDG_RUNTIME_DIR/poste-flottille/` until Flottille starts again. With an older Flottille, all the
+faces are still.
 
 ## Choose it on a machine
 

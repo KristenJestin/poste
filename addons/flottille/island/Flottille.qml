@@ -103,6 +103,8 @@ Item {
     if (ev.name === "watch.started") {
       retry.interval = 5000
       faces = ({})
+      sheets = ({})
+      sheetRun = Date.now()
       readList()
     } else if (ev.name === "bot.state") {
       setState(data)
@@ -135,8 +137,12 @@ Item {
   }
 
   Process {
-    id: watch
     running: true
+    command: ["sh", "-c", 'rm -rf -- "$1" && mkdir -p -- "$1"', "sh", root.sheetFolder]
+    onExited: watch.running = true
+  }
+  Process {
+    id: watch
     command: ["flottille", "--no-start", "watch", "--hello"]
     stdout: SplitParser { onRead: function(line) { root.handle(line) } }
     // No daemon (stopped by the user, or restarting on an update): no bots, and another look later.
@@ -155,19 +161,38 @@ Item {
   property var reactions: ({})
   function react(data) {
     var id = String(data.bot || "")
-    var now = Object.assign({}, reactions)
-    now[id] = { expression: String(data.reaction || ""), until: Date.now() + 3500 }
-    reactions = now
-    reactionEnd.restart()
+    var machine = String(data.machine || "")
+    var bot = bots.find(function(b) { return b.id === id && (machine === "" || b.machine === machine) })
+    if (!bot) return
+    var expression = String(data.reaction || "")
+    askSheet(bot, expression, function(sheet) {
+      var now = Object.assign({}, root.reactions)
+      now[id] = { expression: expression, until: Date.now() + (sheet ? root.onceLength(sheet) : 3500) }
+      root.reactions = now
+      reactionEnd.start()
+    })
+  }
+  // How long a sheet takes to play once: to its end or, when it loops, until it is first back at rest.
+  function onceLength(sheet) {
+    var ms = 0
+    for (var i = 0; i < sheet.play.length; i++) {
+      if (i > 0 && sheet.loops && sheet.play[i].image === 0) break
+      ms += sheet.play[i].ms
+    }
+    return ms
   }
   Timer {
     id: reactionEnd
-    interval: 3600
+    interval: 200
+    repeat: true
     onTriggered: {
-      var left = {}, more = false
-      for (var id in root.reactions) if (root.reactions[id].until > Date.now()) { left[id] = root.reactions[id]; more = true }
-      root.reactions = left
-      if (more) restart()
+      var left = {}, more = false, ended = false
+      for (var id in root.reactions) {
+        if (root.reactions[id].until > Date.now()) { left[id] = root.reactions[id]; more = true }
+        else ended = true
+      }
+      if (ended) root.reactions = left
+      if (!more) stop()
     }
   }
   function shownExpression(bot) {
@@ -197,6 +222,44 @@ Item {
       var next = Object.assign({}, root.faces)
       next[key] = "data:image/svg+xml;utf8," + encodeURIComponent(text)
       root.faces = next
+    })
+  }
+
+  // Their moves (`bot face --sheet`): { <face key>: { source, width, height, columns, loops, play } },
+  // null for an expression without moves. The pictures are files, in memory (runtime folder), under a
+  // new name at each start of Flottille: Qt keeps a picture by its name.
+  readonly property string sheetFolder: (Quickshell.env("XDG_RUNTIME_DIR") || "/nonexistent") + "/poste-flottille"
+  property var sheets: ({})
+  property real sheetRun: 0
+  // { key, name, args, done: [] }, the first one being drawn: one at a time, a start asks for all.
+  property var sheetQueue: []
+  function sheet(bot, expression) { return sheets[faceKey(bot, expression)] || null }
+  function askSheet(bot, expression, done) {
+    if (!bot || !bot.appearance || bot.appearance.kind !== "face") { if (done) done(null); return }
+    var key = faceKey(bot, expression)
+    if (sheets[key] !== undefined) { if (done) done(sheets[key]); return }
+    var waiting = sheetQueue.find(function(q) { return q.key === key && q.run === root.sheetRun })
+    if (waiting) { if (done) waiting.done.push(done); return }
+    var file = sheetFolder + "/" + sheetRun + "-" + Qt.md5(key) + ".png"
+    sheetQueue.push({ key: key, run: sheetRun, file: file, done: done ? [done] : [],
+      args: ["bot", "face", bot.id, "--sheet", file, "--size", "36", "--scale", "2", "--expression", expression, "--json"] })
+    if (sheetQueue.length === 1) drawSheet()
+  }
+  function drawSheet() {
+    var asked = sheetQueue[0]
+    call("", asked.args, function(ok, text) {
+      root.sheetQueue.shift()
+      // Asked before Flottille started again: its new version may draw another face.
+      if (asked.run === root.sheetRun) {
+        var doc = ok ? root.json(text) : null
+        var good = !!doc && Array.isArray(doc.play) && doc.play.length > 0 && doc.columns > 0 && doc.width > 0 && doc.height > 0
+        var next = Object.assign({}, root.sheets)
+        next[asked.key] = good ? { source: "file://" + asked.file, width: doc.width, height: doc.height, columns: doc.columns,
+                                   loops: doc.loops === true, play: doc.play } : null
+        root.sheets = next
+        asked.done.forEach(function(done) { done(next[asked.key]) })
+      }
+      if (root.sheetQueue.length > 0) root.drawSheet()
     })
   }
 

@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 
-// A bot's face, as Flottille draws it: the face alone, nothing added beside or behind it but a
+// A bot's face, as Flottille draws it, alive for the expressions it has moves for: the face alone, nothing added beside or behind it but a
 // light shadow, which sets it off from the wallpaper. The
 // last one stays until the next is drawn. A look that is not a face (an icon, a picture): the
 // first letter of its name on its color.
@@ -15,6 +15,9 @@ Item {
   readonly property string now: drawn ? service.face(bot, expression) : ""
   property string shown: ""
   onNowChanged: if (now !== "") shown = now
+  // Its moves, null for a face that stays still (or an older Flottille).
+  readonly property var sheet: drawn ? service.sheet(bot, expression) : null
+  property bool moving: true
   // Not drawn yet, or forgotten by a new start of Flottille.
   onExpressionChanged: ask()
   onBotChanged: ask()
@@ -31,17 +34,30 @@ Item {
     blurMax: 10
     shadowVerticalOffset: 1
   }
-  function ask() { if (bot && drawn) service.askFace(bot, expression) }
+  function ask() {
+    if (!bot || !drawn) return
+    service.askFace(bot, expression)
+    service.askSheet(bot, expression, null)
+  }
 
   Image {
     anchors.fill: parent
-    visible: face.drawn
+    visible: face.drawn && !player.ready
     source: face.shown
     sourceSize: Qt.size(96, 96)
     fillMode: Image.PreserveAspectFit
     smooth: true
     mipmap: true
     retainWhileLoading: true
+  }
+  // Every sheet starts and ends at rest, as the still face: one takes the place of the other unseen.
+  FacePlayer {
+    id: player
+    anchors.fill: parent
+    sheet: face.sheet
+    list: face.sheet ? face.sheet.play : []
+    running: face.moving
+    onFinished: if (face.sheet && face.sheet.loops) play()
   }
   Rectangle {
     anchors.fill: parent
