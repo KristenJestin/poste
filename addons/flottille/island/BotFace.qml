@@ -110,7 +110,26 @@ Item {
       }
     }
   }
+  // The wave around the dot of a wait: three, when the wait begins, then it rests, as in Flottille.
   Rectangle {
+    id: wave
+    property real t: 1
+    anchors.centerIn: dotEdge
+    width: 14 + 16 * t
+    height: width
+    radius: width / 2
+    color: "#f5a524"
+    opacity: 0.85 * (1 - t)
+    visible: t < 1 && face.dot && face.waits
+    SequentialAnimation {
+      running: face.dot && face.waits && face.moving
+      onStopped: wave.t = 1
+      PauseAnimation { duration: 200 }
+      NumberAnimation { target: wave; property: "t"; from: 0; to: 1; duration: 1800; loops: 3; easing.type: Easing.OutQuad }
+    }
+  }
+  Rectangle {
+    id: dotEdge
     readonly property real side: 10
     x: parent.width * 0.86 - width / 2
     y: parent.height * 0.17 - height / 2
