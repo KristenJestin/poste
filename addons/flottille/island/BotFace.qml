@@ -110,22 +110,26 @@ Item {
       }
     }
   }
-  // The wave around the dot of a wait: three, when the wait begins, then it rests, as in Flottille.
+  // The wave that goes out of the dot, again and again for as long as it is there.
   Rectangle {
     id: wave
-    property real t: 1
+    readonly property real t: 1 - late * late
     anchors.centerIn: dotEdge
     width: 14 + 16 * t
     height: width
     radius: width / 2
-    color: "#f5a524"
+    color: light.color
     opacity: 0.85 * (1 - t)
-    visible: t < 1 && face.dot && face.waits
-    SequentialAnimation {
-      running: face.dot && face.waits && face.moving
-      onStopped: wave.t = 1
-      PauseAnimation { duration: 200 }
-      NumberAnimation { target: wave; property: "t"; from: 0; to: 1; duration: 1800; loops: 3; easing.type: Easing.OutQuad }
+    visible: t < 1 && face.dot
+    // Twenty pictures a second are enough for so small a thing, and cost a third of the screen's pace.
+    property int step: 0
+    readonly property real late: 1 - step / 36
+    Timer {
+      interval: 50
+      repeat: true
+      running: face.dot && face.moving
+      onRunningChanged: wave.step = running ? 0 : 36
+      onTriggered: wave.step = (wave.step + 1) % 36
     }
   }
   Rectangle {

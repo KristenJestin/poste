@@ -16,7 +16,7 @@ itself (`flottille update`); the add-on is plugged in once `flottille` is in the
   always, only while it is awake, only when it has something for you, or never. A face says its state by its
   expression and its moves; it grows a little when its bot has a message or waits for you,
   with a dot at its top right, white for a message not seen, amber when it waits for you
-  (three waves go out of it when the wait begins), as in Flottille. A thin
+  (the colors of Flottille); waves go out of it for as long as it is there. A thin
   dark edge and a light shadow set it off from any wallpaper; nothing else is drawn beside or behind
   it, and nothing opens by itself.
 - **A click on a face** opens its card, to see and answer at once (to talk with it, there is
