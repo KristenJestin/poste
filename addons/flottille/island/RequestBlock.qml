@@ -30,7 +30,9 @@ Column {
   }
   Rectangle {
     width: parent.width
-    height: code.implicitHeight + 16
+    // Not whole: its beginning is enough, it is read in Flottille.
+    height: Math.min(code.implicitHeight + 16, block.whole ? Infinity : 134)
+    clip: true
     radius: 10
     color: Qt.rgba(0, 0, 0, 0.35)
     Text {

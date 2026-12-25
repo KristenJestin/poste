@@ -57,6 +57,11 @@ When each bot shows on this machine is in `~/.config/poste/flottille.json`, writ
 page and followed at once: `{ "show": { "<bot id>": "awake" } }`, or `"calls"` for only with a
 message not seen, a question or a request. A bot it does not name shows all the time.
 
+"Examples", on the same page, puts invented bots in place of yours (`island/examples.py`), one for
+each state or each thing a bot may ask, to see and try every card: nothing is sent anywhere, and a bot
+that was answered goes back to what it shows after a moment. Meanwhile the notifications of your bots
+show at the top left.
+
 ## Choose it on a machine
 
 `addons = ["flottille"]` in the `poste.toml` of its data repository, then `poste sys setup`.

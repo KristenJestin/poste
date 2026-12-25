@@ -25,10 +25,21 @@ Item {
   }
 
   // ---------------------------------------------------------------- the command
+  // Flottille, or the invented bots of examples.py ("asks" or "states"), turned on in the settings.
+  property string examples: ""
+  readonly property var program: examples === "" ? ["flottille"]
+    : ["python3", decodeURIComponent(String(Qt.resolvedUrl("examples.py")).replace("file://", "")), examples]
+  onExamplesChanged: {
+    close()
+    setBots([])
+    retry.interval = 300
+    if (watch.running) watch.running = false
+    else retry.restart()
+  }
   // Runs `flottille <args>` on a bot's machine ("" for this one); `done(ok, text)` gets its output,
   // or the sentence of its error.
   function call(machine, args, done) {
-    var full = ["timeout", "40", "flottille", "--no-start"]
+    var full = ["timeout", "40"].concat(program, ["--no-start"])
     if (machine) full.push("--machine", machine)
     callComponent.createObject(root, { command: full.concat(args), done: done, running: true })
   }
@@ -79,8 +90,12 @@ Item {
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: { var doc = root.json(text()); root.show = doc && doc.show || {} }
-    onLoadFailed: root.show = ({})
+    onLoaded: root.follow(root.json(text()) || {})
+    onLoadFailed: root.follow({})
+  }
+  function follow(doc) {
+    show = doc.show || {}
+    examples = doc.examples === "asks" || doc.examples === "states" ? doc.examples : ""
   }
   // Something for the user: a question or a request, or a message not seen yet, even if the bot went
   // back to work since.
@@ -165,7 +180,7 @@ Item {
   }
   Process {
     id: watch
-    command: ["flottille", "--no-start", "watch", "--hello"]
+    command: root.program.concat(["--no-start", "watch", "--hello"])
     stdout: SplitParser { onRead: function(line) { root.handle(line) } }
     // No daemon (stopped by the user, or restarting on an update): no bots, and another look later.
     onExited: {
@@ -335,7 +350,7 @@ Item {
   function watchFar(machine) {
     if (farWatch) farWatch.destroy()
     farWatch = machine === "" ? null
-      : farComponent.createObject(root, { command: ["flottille", "--no-start", "--machine", machine, "watch"], running: true })
+      : farComponent.createObject(root, { command: program.concat(["--no-start", "--machine", machine, "watch"]), running: true })
   }
   Component {
     id: farComponent
@@ -451,7 +466,7 @@ Item {
 
   // Its page in Flottille's window, of whichever machine it is.
   function openWindow(bot) {
-    Quickshell.execDetached(["sh", "-c", "command -v uwsm-app >/dev/null && exec uwsm-app -- flottille open \"$1\"; exec flottille open \"$1\"", "sh", bot.id])
+    if (examples === "") Quickshell.execDetached(["sh", "-c", "command -v uwsm-app >/dev/null && exec uwsm-app -- flottille open \"$1\"; exec flottille open \"$1\"", "sh", bot.id])
     close()
   }
 }

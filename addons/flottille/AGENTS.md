@@ -14,8 +14,9 @@
   marked seen.
 - What a bot writes is untrusted text: always through `BotText.markdown` and `BotWords.qml`, which
   leave Qt no tag and no picture to fetch. An Allow gives back the `words` of what was shown.
-- Never answer, write to or approve anything of the user's real bots to test: put a fake
-  `flottille` (invented bots) first in the `PATH` of a headless island. `bot list`, `bot face` and
+- Never answer, write to or approve anything of the user's real bots to test: turn on the
+  "Examples" of the settings page (`examples.py`, invented bots) in a headless island, and add there
+  each new state or card. `bot list`, `bot face` and
   `watch --no-start` are harmless.
 - The module knows the island only through `island/` (slot `beside`, contract in `Island.qml`).
 - `poste-flottille` stays a short shell script, without dependency.

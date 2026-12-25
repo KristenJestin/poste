@@ -1,12 +1,13 @@
 """The page of the add-on in the island's settings (island.json, key `settings`): when this machine
 shows each bot. Hidden is Flottille's own setting (`flottille bot hide`): its window hides them too.
 The rest is ours: ~/.config/poste/flottille.json, { "show": { <bot id>: "awake" or "calls" } }, read
-by Flottille.qml; a bot it does not name shows all the time."""
+by Flottille.qml; a bot it does not name shows all the time. "examples" in it: examples.py."""
 import json, os, subprocess, sys
 
 FILE = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "poste", "flottille.json")
 OPTIONS = [{"value": "always", "label": "Always"}, {"value": "awake", "label": "Awake"},
            {"value": "calls", "label": "For me"}, {"value": "hidden", "label": "Hidden"}]
+EXAMPLES = [{"value": "", "label": "Off"}, {"value": "asks", "label": "What they ask"}, {"value": "states", "label": "Their states"}]
 
 
 def flottille(*args):
@@ -41,6 +42,15 @@ def write(doc):
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == "set":
         bot, value = sys.argv[2], json.loads(sys.argv[3])
+        if bot == "examples":
+            if value not in [o["value"] for o in EXAMPLES]:
+                sys.exit("Unknown choice: %s" % value)
+            doc = read()
+            doc.pop("examples", None)
+            if value:
+                doc["examples"] = value
+            write(doc)
+            return
         if value not in [o["value"] for o in OPTIONS]:
             sys.exit("Unknown choice: %s" % value)
         if value == "hidden":
@@ -56,7 +66,8 @@ def main():
         if any(b["id"] == bot and b.get("hidden") for b in json.loads(flottille("bot", "list", "--json"))["bots"]):
             flottille("bot", "unhide", bot)
         return
-    show = read().get("show", {})
+    doc = read()
+    show = doc.get("show", {})
     rows = [{"id": b["id"], "type": "choice", "title": b["name"], "subtitle": b.get("machine") or "", "options": OPTIONS,
              "value": "hidden" if b.get("hidden") else show.get(b["id"], "always")}
             for b in json.loads(flottille("bot", "list", "--json"))["bots"]]
@@ -64,7 +75,9 @@ def main():
     if rows:
         note["subtitle"] = "Awake: not while it sleeps. For me: only with a message, a question or a request. " \
                            "Hidden: not here, nor in Flottille's window."
-    print(json.dumps({"saved": "~/.config/poste/flottille.json", "rows": [note] + rows}))
+    print(json.dumps({"saved": "~/.config/poste/flottille.json", "rows": [note] + rows + [
+        {"id": "examples", "type": "choice", "title": "Examples", "subtitle": "Invented bots in place of yours, to try each card",
+         "options": EXAMPLES, "value": doc.get("examples", "")}]}))
 
 
 main()
