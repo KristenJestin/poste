@@ -37,7 +37,7 @@ Item {
         readonly property string expression: bot ? bot.expression : ""
         readonly property bool calls: expression === "asking"
         readonly property bool present: open || bots.service.present(bot)
-        readonly property real size: calls ? 40 : expression === "unread" ? 38 : 36
+        readonly property real size: calls ? 46 : expression === "unread" ? 44 : 42
         readonly property real cardBottom: card.visible ? card.y + card.height : 0
 
         height: bots.area.rowHeight
@@ -53,7 +53,8 @@ Item {
           Behavior on side { NumberAnimation { duration: 320 * bots.host.motionScale; easing.type: Easing.OutBack } }
           width: side
           height: side
-          anchors.verticalCenter: parent.verticalCenter
+          // Taller than the row, which touches the top of the screen: the rest hangs below it.
+          y: Math.max(0, (parent.height - height) / 2)
           service: bots.service
           host: bots.host
           bot: slot.bot
