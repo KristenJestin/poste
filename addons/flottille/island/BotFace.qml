@@ -130,7 +130,7 @@ Item {
     onRunsChanged: if (runs) rest.restart(); else { rest.stop(); out.stop(); t = 1 }
     Component.onCompleted: if (runs) rest.restart()
     NumberAnimation { id: out; target: wave; property: "t"; from: 0; to: 1; duration: 1300; easing.type: Easing.OutCubic; onFinished: if (wave.runs) rest.restart() }
-    Timer { id: rest; interval: 300; onTriggered: { interval = 700 + Math.random() * 1500; out.start() } }
+    Timer { id: rest; interval: 300; onTriggered: { interval = 1000 + Math.random() * 4000; out.start() } }
   }
   Rectangle {
     id: dotEdge
