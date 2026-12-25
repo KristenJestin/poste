@@ -3,7 +3,7 @@ import "BotText.js" as BotText
 
 // What the mouse on a face shows: who it is, how it is, and the beginning of what it has to say.
 // Nothing to click, nothing marked seen: that is its card (BotCard.qml).
-Rectangle {
+Item {
   id: peek
   property var host
   property var service
@@ -32,17 +32,22 @@ Rectangle {
   onShownChanged: draw()
   Component.onCompleted: draw()
 
-  width: 300
-  height: column.implicitHeight + 24
-  radius: 22
-  color: host.cardColor
-  border.width: 1
-  border.color: host.withAlpha(host.colorText, 0.08)
+  // The island's own card, as under its other bubbles.
+  width: 320
+  height: column.implicitHeight + 30
+  Loader {
+    id: frame
+    anchors.fill: parent
+    source: peek.host.hoverCard
+    onLoaded: { item.host = peek.host; item.shown = Qt.binding(function() { return peek.shown }) }
+  }
 
   Column {
     id: column
-    x: 16; y: 12
-    width: parent.width - 32
+    parent: frame.item || peek
+    visible: !!frame.item
+    x: 18; y: 15
+    width: peek.width - 36
     spacing: 4
     Item {
       width: parent.width
@@ -55,7 +60,7 @@ Rectangle {
         elide: Text.ElideRight
         color: peek.host.colorText
         font.family: peek.host.uiFont
-        font.pixelSize: 14
+        font.pixelSize: 15
         font.weight: Font.DemiBold
       }
       Text {
@@ -66,7 +71,7 @@ Rectangle {
         text: peek.bot ? [BotText.words(peek.bot.expression), peek.bot.machine].filter(function(t) { return t !== "" }).join(" · ") : ""
         textFormat: Text.PlainText
         elide: Text.ElideRight
-        color: peek.bot && peek.bot.expression === "asking" ? peek.host.colorAccent : peek.host.withAlpha(peek.host.colorText, 0.62)
+        color: peek.bot && peek.bot.expression === "asking" ? peek.host.colorAccent : peek.host.colorMuted
         font.family: peek.host.uiFont
         font.pixelSize: 12
       }
@@ -78,14 +83,14 @@ Rectangle {
       wrapMode: Text.Wrap
       maximumLineCount: 3
       elide: Text.ElideRight
-      color: peek.host.withAlpha(peek.host.colorText, peek.dimmed ? 0.62 : 0.92)
+      color: peek.dimmed ? peek.host.colorMuted : peek.host.colorText
       font.family: peek.host.uiFont
       font.pixelSize: 13
     }
     Text {
       visible: peek.others > 0
       text: peek.others + (peek.others > 1 ? " more messages" : " more message")
-      color: peek.host.withAlpha(peek.host.colorText, 0.62)
+      color: peek.host.colorMuted
       font.family: peek.host.uiFont
       font.pixelSize: 12
     }

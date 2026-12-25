@@ -900,6 +900,8 @@ Item {
     return names.map(function(n, i) { return { name: n, at: place(n), i: i } })
       .sort(function(a, b) { return a.at - b.at || a.i - b.i }).map(function(o) { return o.name })
   }
+  // The card a module unfolds under what it shows there: the island's own (HoverCard.qml; set its `host` and `shown`).
+  readonly property url hoverCard: Qt.resolvedUrl("components/HoverCard.qml")
   function besideSide(name) {
     var set = besideSettings.places ? besideSettings.places[name] : ""
     if (set === "left" || set === "right" || set === "edge") return set

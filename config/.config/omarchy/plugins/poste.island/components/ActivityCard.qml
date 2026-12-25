@@ -11,9 +11,8 @@ import Quickshell.Widgets
 //   music: cover, title, artist, progress, previous / play / next; opened by a click, what
 //     plays next (UpNext.qml);
 //   remote: the other machine, what it is doing, the modes to start, or the mic and stop.
-Rectangle {
+HoverCard {
   id: card
-  required property var host
   required property var activity
   readonly property string kind: activity ? activity.kind : ""
   readonly property var timer: activity ? activity.timer || null : null
@@ -38,9 +37,7 @@ Rectangle {
   // Music without a known duration (YouTube…): no progress bar, shorter card.
   height: kind === "remote" ? remoteCol.implicitHeight + 36 : kind === "obs" ? 132 : kind === "timer" ? 132 : kind === "battery" || kind === "device" ? 64 : kind === "music" ? Math.max(100, musicCard.implicitHeight) : aiCol.implicitHeight + 28
   radius: kind === "battery" || kind === "device" ? height / 2 : 28
-  color: host.cardColor
   border.width: kind === "timer" ? 0 : 1
-  border.color: host.withAlpha(host.colorText, 0.08)
   HoverHandler { id: hover }
 
   component RoundButton: Rectangle {

@@ -90,14 +90,11 @@ Item {
         Loader {
           id: peek
           readonly property bool on: bots.peekKey === slot.modelData && bots.service.sayable
-          x: Math.min(0, bots.area.room - slot.x - width)
+          x: Math.min((slot.size - width) / 2, bots.area.room - slot.x - width)
           y: face.y + slot.size + 6
-          active: on || opacity > 0.01
-          opacity: on ? 1 : 0
-          scale: on ? 1 : 0.94
-          transformOrigin: bots.area.atEdge ? Item.TopRight : Item.TopLeft
-          Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-          Behavior on scale { NumberAnimation { duration: peek.on ? 260 * bots.host.motionScale : 120; easing.type: Easing.OutQuint } }
+          active: on || leaving.running   // kept while the card goes
+          onOnChanged: if (!on) leaving.restart()
+          Timer { id: leaving; interval: 300 }
           sourceComponent: BotPeek { host: bots.host; service: bots.service; bot: slot.bot; shown: peek.on }
         }
 

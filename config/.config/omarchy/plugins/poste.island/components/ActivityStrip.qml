@@ -295,12 +295,6 @@ Item {
     y: strip.h + 8
     width: card.width
     height: card.height
-    opacity: shownNow ? 1 : 0
-    scale: shownNow ? 1 : 0.94
-    transformOrigin: Item.Top
-    visible: opacity > 0.01
-    Behavior on opacity { NumberAnimation { duration: cardLoader.shownNow ? 180 : 130; easing.type: Easing.OutCubic } }
-    Behavior on scale { NumberAnimation { duration: cardLoader.shownNow ? 320 * strip.host.motionScale : 140; easing.type: cardLoader.shownNow ? Easing.OutBack : Easing.InCubic; easing.overshoot: 1.2 } }
     // Keeps the last activity during the animated closing.
     property var lastActivity: null
     Connections {
@@ -310,6 +304,7 @@ Item {
     ActivityCard {
       id: card
       host: strip.host
+      shown: cardLoader.shownNow
       activity: strip.openActivity || cardLoader.lastActivity || { kind: "" }
       expanded: strip.openPinned
       onOpenConversation: function(c) { strip.openConversation(c) }
@@ -319,8 +314,10 @@ Item {
   }
 
   // ------------------------------------------------ '+N' list
-  Rectangle {
+  HoverCard {
     id: moreCard
+    host: strip.host
+    shown: shownNow
     readonly property bool hovered: moreHover.hovered
     readonly property bool shownNow: strip.openKey === "more"
     x: Math.max(-strip.originX + 8, Math.min(strip.openX - width / 2, strip.screenWidth - strip.originX - width - 10))
@@ -328,15 +325,6 @@ Item {
     width: 320
     height: moreList.implicitHeight + 12
     radius: 16
-    color: strip.host.cardColor
-    border.width: 1
-    border.color: strip.host.withAlpha(strip.host.colorText, 0.08)
-    opacity: shownNow ? 1 : 0
-    scale: shownNow ? 1 : 0.94
-    transformOrigin: Item.Top
-    visible: opacity > 0.01
-    Behavior on opacity { NumberAnimation { duration: moreCard.shownNow ? 180 : 130; easing.type: Easing.OutCubic } }
-    Behavior on scale { NumberAnimation { duration: moreCard.shownNow ? 320 * strip.host.motionScale : 140; easing.type: moreCard.shownNow ? Easing.OutBack : Easing.InCubic; easing.overshoot: 1.2 } }
     HoverHandler { id: moreHover }
     Column {
       id: moreList

@@ -253,12 +253,7 @@ PanelWindow {
       x: Math.max(-capture.x + 8, (capture.width - width) / 2)
       y: capture.height + 8
       readonly property bool shownNow: capture.cardOpen && capture.shown
-      opacity: shownNow ? 1 : 0
-      scale: shownNow ? 1 : 0.94
-      transformOrigin: Item.Top
-      visible: opacity > 0.01
-      Behavior on opacity { NumberAnimation { duration: recCard.shownNow ? 180 : 130; easing.type: Easing.OutCubic } }
-      Behavior on scale { NumberAnimation { duration: recCard.shownNow ? 320 * window.host.motionScale : 140; easing.type: recCard.shownNow ? Easing.OutBack : Easing.InCubic; easing.overshoot: 1.2 } }
+      shown: shownNow
       onDone: capture.cardOpen = false
     }
   }
