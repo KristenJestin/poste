@@ -37,7 +37,7 @@ Item {
         readonly property string expression: bot ? bot.expression : ""
         readonly property bool calls: expression === "asking"
         readonly property bool present: open || bots.service.present(bot)
-        readonly property real size: calls ? 38 : expression === "unread" ? 36 : 32
+        readonly property real size: calls ? 40 : expression === "unread" ? 38 : 36
         readonly property real cardBottom: card.visible ? card.y + card.height : 0
 
         height: bots.area.rowHeight
