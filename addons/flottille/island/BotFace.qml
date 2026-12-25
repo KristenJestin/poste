@@ -110,27 +110,27 @@ Item {
       }
     }
   }
-  // The wave that goes out of the dot, again and again for as long as it is there.
+  // The wave that goes out of the dot, again and again for as long as it is there, after a rest that
+  // is never quite the same. It is scaled, not resized: its center stays where it is between two
+  // pixels, a size that grows would have it jump from side to side.
   Rectangle {
     id: wave
-    readonly property real t: 1 - late * late
-    anchors.centerIn: dotEdge
-    width: 14 + 16 * t
-    height: width
-    radius: width / 2
+    property real t: 1
+    x: dotEdge.x + dotEdge.width / 2 - width / 2
+    y: dotEdge.y + dotEdge.height / 2 - height / 2
+    width: 30
+    height: 30
+    radius: 15
+    antialiasing: true
     color: light.color
-    opacity: 0.85 * (1 - t)
+    scale: 0.45 + 0.55 * t
+    opacity: 0.7 * (1 - t)
     visible: t < 1 && face.dot
-    // Twenty pictures a second are enough for so small a thing, and cost a third of the screen's pace.
-    property int step: 0
-    readonly property real late: 1 - step / 36
-    Timer {
-      interval: 50
-      repeat: true
-      running: face.dot && face.moving
-      onRunningChanged: wave.step = running ? 0 : 36
-      onTriggered: wave.step = (wave.step + 1) % 36
-    }
+    readonly property bool runs: face.dot && face.moving
+    onRunsChanged: if (runs) rest.restart(); else { rest.stop(); out.stop(); t = 1 }
+    Component.onCompleted: if (runs) rest.restart()
+    NumberAnimation { id: out; target: wave; property: "t"; from: 0; to: 1; duration: 1300; easing.type: Easing.OutCubic; onFinished: if (wave.runs) rest.restart() }
+    Timer { id: rest; interval: 300; onTriggered: { interval = 700 + Math.random() * 1500; out.start() } }
   }
   Rectangle {
     id: dotEdge
@@ -156,6 +156,7 @@ Item {
       }
       Component.onCompleted: take()
       anchors.centerIn: parent
+      anchors.alignWhenCentered: false
       width: parent.side
       height: width
       radius: width / 2
