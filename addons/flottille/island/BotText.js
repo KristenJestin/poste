@@ -15,6 +15,12 @@ function markdown(text) {
   return String(text || "").replace(/</g, "<\u200b").replace(/!\[/g, "!\u200b[")
 }
 
+// Its beginning on a few lines, without the Markdown marks. For Text.PlainText only.
+function plain(text) {
+  return String(text || "").slice(0, 600).replace(/```\w*/g, "").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/^\s*(#+|>|[-*+])\s+/gm, "").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim()
+}
+
 // The call of a request, one argument a line.
 function call(request) {
   if (request.says && request.says.length) return request.says.join("\n")

@@ -304,6 +304,7 @@ Item {
   // One card at a time, on one screen.
   property string openKey: ""
   property string openScreen: ""
+  property bool peek: false      // only looked at, the mouse on its face (BotPeek.qml): not its card
   // What it said that was not seen when the card opened, or came since: { seq, text }, oldest first.
   // The card shows the last one; the conversation itself is read in Flottille.
   property var news: []
@@ -316,12 +317,18 @@ Item {
   property bool waitsRead: false // what it waits for is known: until then, nothing is written to a bot that asks
   // The bots an action is on its way to, by key: closing the card does not forget it.
   property var acting: ({})
+  // Enough is known to say in a line what it has to say.
+  readonly property bool sayable: loaded && (waitsRead || problem !== "" || (find(openKey) || {}).expression !== "asking")
   readonly property bool sending: acting[openKey] === true
   // What was being written, by field, kept while the card is closed.
   property var drafts: ({})
 
-  function open(key, screen) {
-    if (openKey === key && openScreen === screen) return
+  function open(key, screen) { turnTo(key, screen, false) }
+  function look(key, screen) { if (openKey === "" || peek) turnTo(key, screen, true) }
+  function lookAway(key) { if (peek && openKey === key) close() }
+  function turnTo(key, screen, only) {
+    // Looked at, then clicked: what was read is there already.
+    if (openKey === key && openScreen === screen) { peek = only; return }
     news = []
     latest = null
     unseen = []
@@ -330,6 +337,7 @@ Item {
     loaded = false
     problem = ""
     waitsRead = false
+    peek = only   // first: who sees the bot open knows how
     openScreen = screen
     openKey = key
     var bot = find(key)
@@ -339,6 +347,7 @@ Item {
   function close() {
     openKey = ""
     openScreen = ""
+    peek = false
     watchFar("")
   }
   function keep(name, value) { if (JSON.stringify(root[name]) !== JSON.stringify(value)) root[name] = value }

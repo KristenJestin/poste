@@ -2,14 +2,17 @@ import QtQuick
 
 // The bots beside the clock, on a screen: their faces alone, each when the settings say so
 // (`present` in Flottille.qml) or while its card is open. A face changes when its bot has something
-// to say, grows a little, and never opens by itself: a click unfolds its card (BotCard.qml).
+// to say, grows a little, and never opens by itself: the mouse on it shows what it has to say
+// (BotPeek.qml), a click unfolds its card (BotCard.qml).
 Item {
   id: bots
   property var host
   property var service
   property var area
 
-  readonly property string openKey: service.openScreen === area.screenName ? service.openKey : ""
+  readonly property string shownKey: service.openScreen === area.screenName ? service.openKey : ""
+  readonly property string openKey: service.peek ? "" : shownKey
+  readonly property string peekKey: service.peek ? shownKey : ""
   readonly property bool opened: openKey !== ""
   function close() { service.close() }
 
@@ -44,7 +47,7 @@ Item {
         // Out of the row once closed up: a bot that does not show leaves no gap.
         width: open ? bots.cardWidth : present ? size : 0
         visible: present || width > 0.5
-        z: open ? 1 : 0
+        z: open || peek.on ? 1 : 0
         Behavior on width { NumberAnimation { duration: 300 * bots.host.motionScale; easing.type: Easing.OutQuint } }
 
         BotFace {
@@ -73,7 +76,29 @@ Item {
           enabled: slot.present && !slot.open
           hoverEnabled: true
           cursorShape: Qt.PointingHandCursor
+          onContainsMouseChanged: if (!containsMouse) bots.service.lookAway(slot.modelData)
           onClicked: bots.service.open(slot.modelData, bots.area.screenName)
+          // As the island's own bubbles (ActivityStrip.qml).
+          Timer {
+            interval: 320
+            running: mouse.containsMouse
+            onTriggered: bots.service.look(slot.modelData, bots.area.screenName)
+          }
+        }
+
+        // Under the face, for the eyes only: the mouse goes through it.
+        Loader {
+          id: peek
+          readonly property bool on: bots.peekKey === slot.modelData && bots.service.sayable
+          x: Math.min(0, bots.area.room - slot.x - width)
+          y: face.y + slot.size + 6
+          active: on || opacity > 0.01
+          opacity: on ? 1 : 0
+          scale: on ? 1 : 0.94
+          transformOrigin: bots.area.atEdge ? Item.TopRight : Item.TopLeft
+          Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+          Behavior on scale { NumberAnimation { duration: peek.on ? 260 * bots.host.motionScale : 120; easing.type: Easing.OutQuint } }
+          sourceComponent: BotPeek { host: bots.host; service: bots.service; bot: slot.bot; shown: peek.on }
         }
 
         Item {

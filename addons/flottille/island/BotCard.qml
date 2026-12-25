@@ -64,7 +64,8 @@ Rectangle {
   }
   property bool typing: false
   Keys.onPressed: function(event) { if (asks && !typing && askItems.itemAt(0)) askItems.itemAt(0).key(event) }
-  Component.onCompleted: Qt.callLater(takeFocus)
+  // What it shows may have been read before it opened (Flottille.qml, `look`).
+  Component.onCompleted: { Qt.callLater(takeFocus); seen.restart() }
   onAsksChanged: { if (!asks) typing = false; Qt.callLater(takeFocus) }
   onUnsureChanged: if (!unsure) Qt.callLater(takeFocus)
 

@@ -19,6 +19,8 @@ itself (`flottille update`); the add-on is plugged in once `flottille` is in the
   (the colors of Flottille); waves go out of it for as long as it is there. A thin
   dark edge and a light shadow set it off from any wallpaper; nothing else is drawn beside or behind
   it, and nothing opens by itself.
+- **The mouse on a face** shows its name, its state and the first lines of what it has to say, without
+  marking anything seen.
 - **A click on a face** opens its card, to see and answer at once (to talk with it, there is
   Flottille's window). It shows one thing:
   - a question: its choices as buttons, and a line for another answer. A single choice is
