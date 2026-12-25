@@ -124,7 +124,8 @@ def watch(group):
         state.doc = {"bots": [], "events": [], "later": [], "seq": 0}
         state.doc["bots"] = [fresh(group, i, state.seq()) for i in range(len(CASES[group]))]
     print(json.dumps({"name": "watch.started", "data": {}}), flush=True)
-    while True:
+    island = os.getppid()
+    while os.getppid() == island:   # an island that was killed leaves nothing running
         time.sleep(0.2)
         with State() as state:
             now = time.time()
@@ -154,6 +155,7 @@ def main(group, args):
         args = args[2:]
     if args[0] == "watch":
         watch(group)
+        return
     if args[:2] == ["bot", "face"]:
         with State() as state:
             look = state.bot(args[2])["look"]
