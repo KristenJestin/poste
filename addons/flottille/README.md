@@ -1,7 +1,7 @@
 # poste flottille
 
 Shows the bots of [Flottille](https://github.com/KristenJestin/flottille) (someone you talk to,
-always on, who works in your projects) beside the clock: a face each, and nothing else. Flottille
+always on, who works in your projects) right of the clock: a face each, and nothing else. Flottille
 itself (its bots, its daemon, its window) is not in poste, and neither needs the other: without
 this add-on, a bot's notification shows at the top left as any other.
 
@@ -10,10 +10,12 @@ itself (`flottille update`); the add-on is plugged in once `flottille` is in the
 
 ## What it brings
 
-- **The faces**, right of the clock, before the timers, on every screen: the bots of every linked
-  machine, except the ones hidden in Flottille (`flottille bot hide`). A face says its state by its
-  expression and a small hop; it grows a little when its bot has a message or waits for you.
-  Nothing is drawn beside or behind it, and nothing opens by itself.
+- **The faces**, right after the clock on the main screen (or at its right edge, or on all of them:
+  the island's settings, "Island"): the bots of every linked
+  machine, except the ones hidden in Flottille (`flottille bot hide`, or the add-on's page in the island's settings). A face says its state by its
+  expression and a small hop; it grows a little when its bot has a message or waits for you. A light
+  shadow sets it off from the wallpaper; nothing else is drawn beside or behind
+  it, and nothing opens by itself.
 - **A click on a face** opens its card: the state in words, the last messages (from the first one
   not seen, which marks them seen), and what the bot waits for:
   - a question: its choices as buttons, and a line for another answer. A single choice is
@@ -25,7 +27,7 @@ itself (`flottille update`); the add-on is plugged in once `flottille` is in the
   - **Open** brings Flottille's window forward on that bot.
 - **Its notifications**: a message, a question or a request of a bot shown here is told by its
   face: no card at the top left, no history. Its other news (a pull request, a failure), a session
-  without a bot, a hidden bot, a hidden bar or a fullscreen window on every screen: the ordinary
+  without a bot, a hidden bot, a hidden bar or a fullscreen window over the faces: the ordinary
   notification. The sound is Flottille's.
 - **Command**: `poste flottille <arguments>` passes them as is to `flottille`.
 

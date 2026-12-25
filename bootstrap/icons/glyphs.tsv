@@ -161,9 +161,10 @@ F00EC	calculator	0		md-calculator	poste.island
 F00ED	calendar	0		md-calendar	panels/clock
 F0100	camera	0		md-camera	panels/audio
 F012C	check	0		md-check	io.github.grichard99.omaproton-vpn,menu,panels/monitor,panels/network,poste.island
-F0140	chevron-down	0		md-chevron_down	Ui
+F0140	chevron-down	0		md-chevron_down	Ui,poste.island
 F0141	chevron-left	0		md-chevron_left	panels/clock,poste.island
 F0142	chevron-right	0		md-chevron_right	panels/clock,poste.island
+F0143	-	0	chevron-up	md-chevron_up	poste.island
 F014C	clipboard	0		md-clipboard_outline	clipboard
 F014D	clipboard-text	0	clipboard	md-clipboard_text	poste.island
 F0156	x	0		md-close	menu,poste.island
@@ -238,6 +239,7 @@ F0453	reload	0		md-reload	menu
 F045F	player-track-prev	1		md-rewind	poste.island
 F0483	shield-half	0	shield-x	md-security	panels/tailscale,poste.island
 F048A	send	0		md-send	panels/tailscale,poste.island
+F0493	-	0	settings	md-cog	poste.island
 F0497	share	0		md-share_variant	io.github.grichard99.omaproton-vpn
 F0498	shield	0	shield-check	md-shield	poste.island
 F04AD	player-skip-forward	1		md-skip_next	crmne.mpris,osd,poste.island,services

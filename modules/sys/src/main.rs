@@ -120,7 +120,10 @@ enum Cmd {
         action: Option<ModuleCmd>,
     },
     /// Add-ons of the repository and their state here (key addons, in poste.toml of the data repository)
-    Addons,
+    Addons {
+        #[command(subcommand)]
+        action: Option<AddonCmd>,
+    },
     /// Bootstrap packages and steps ignored on this machine (config.toml, key skip)
     Skip {
         #[command(subcommand)]
@@ -199,10 +202,28 @@ enum OverrideCmd {
 #[derive(Subcommand)]
 enum ModuleCmd {
     /// Lists the modules of the repository and their state here
-    List,
+    List {
+        /// Output for the island's settings
+        #[arg(long)]
+        json: bool,
+    },
     /// Enables a module again (installed at the next setup)
     Enable { name: String },
     /// Disables a module (removed at the next setup, with a preview)
+    Disable { name: String },
+}
+
+#[derive(Subcommand)]
+enum AddonCmd {
+    /// Lists the add-ons of the repository and their state here
+    List {
+        /// Output for the island's settings
+        #[arg(long)]
+        json: bool,
+    },
+    /// Chooses an add-on (plugged in at the next setup)
+    Enable { name: String },
+    /// Gives an add-on up (removed at the next setup, with a preview)
     Disable { name: String },
 }
 
@@ -437,16 +458,32 @@ fn run(cli: Cli) -> Result<ExitCode> {
         }
         Cmd::Module { action } => {
             let repo = versions::root(&env, &cfg)?;
-            match action.unwrap_or(ModuleCmd::List) {
-                ModuleCmd::List => machine::module_list(&env, &repo)?,
+            match action.unwrap_or(ModuleCmd::List { json: false }) {
+                ModuleCmd::List { json: true } => {
+                    let mods = plan::repo_modules(&repo)?;
+                    machine::print_json(&env, &mods, |c, name| {
+                        name == "sys" || !c.is_disabled(name)
+                    })?
+                }
+                ModuleCmd::List { json: false } => machine::module_list(&env, &repo)?,
                 ModuleCmd::Enable { name } => machine::module_set(&env, &repo, &name, true)?,
                 ModuleCmd::Disable { name } => machine::module_set(&env, &repo, &name, false)?,
             }
             Ok(ExitCode::SUCCESS)
         }
-        Cmd::Addons => {
+        Cmd::Addons { action } => {
             let repo = versions::root(&env, &cfg)?;
-            machine::addon_list(&env, &repo)?;
+            match action.unwrap_or(AddonCmd::List { json: false }) {
+                AddonCmd::List { json: true } => {
+                    let addons = plan::repo_addons(&repo)?;
+                    machine::print_json(&env, &addons, |c, name| {
+                        c.addons.iter().any(|a| a == name)
+                    })?
+                }
+                AddonCmd::List { json: false } => machine::addon_list(&env, &repo)?,
+                AddonCmd::Enable { name } => machine::addon_set(&env, &repo, &name, true)?,
+                AddonCmd::Disable { name } => machine::addon_set(&env, &repo, &name, false)?,
+            }
             Ok(ExitCode::SUCCESS)
         }
         Cmd::Skip { action } => {

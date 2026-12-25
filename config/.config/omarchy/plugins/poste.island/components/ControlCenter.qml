@@ -357,6 +357,10 @@ Item {
           onActivated: cc.monthOffset++
         }
         IconButton {
+          glyph: "󰒓"
+          onActivated: cc.moduleRequested("settings")
+        }
+        IconButton {
           glyph: "󰅀"
           rotation: cc.monthOpen ? 180 : 0
           Behavior on rotation { NumberAnimation { duration: 320 * cc.host.motionScale; easing.type: Easing.OutQuint } }

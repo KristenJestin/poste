@@ -19,6 +19,8 @@ Item {
   // "right": the strip goes from the island to the right; "left": to the left
   // (the most important one stays stuck to the island).
   property string side: "right"
+  // Where the strip starts on the screen (its cards stay on it).
+  property real originX: x
   property bool hidden: false
   signal openConversation(var conv)
   signal openPlayer()
@@ -120,10 +122,12 @@ Item {
   }
   // Few activities: all as capsules. Otherwise the first as a capsule, the
   // others as circles, the surplus in '+N'.
-  readonly property bool allCapsules: {
+  readonly property bool allCapsules: fullWidth <= roomRight
+  // The width it would take with all as capsules, whatever the room.
+  readonly property real fullWidth: {
     var w = 0
     for (var i = 0; i < activities.length; i++) w += capsuleWidthOf(activities[i]) + (i > 0 ? 8 : 0)
-    return w <= roomRight
+    return w
   }
   readonly property int maxShown: allCapsules ? activities.length
     : Math.max(1, Math.floor((roomRight - (capsuleFits ? capsuleWidth + 8 : 0)) / circle) + (capsuleFits ? 1 : 0))
@@ -287,7 +291,7 @@ Item {
     id: cardLoader
     readonly property bool hovered: card.hovered
     readonly property bool shownNow: strip.openKey !== "" && strip.openKey !== "more" && !!strip.openActivity
-    x: Math.max(-strip.x + 8, Math.min(strip.openX - width / 2, strip.screenWidth - strip.x - width - 10))
+    x: Math.max(-strip.originX + 8, Math.min(strip.openX - width / 2, strip.screenWidth - strip.originX - width - 10))
     y: strip.h + 8
     width: card.width
     height: card.height
@@ -319,7 +323,7 @@ Item {
     id: moreCard
     readonly property bool hovered: moreHover.hovered
     readonly property bool shownNow: strip.openKey === "more"
-    x: Math.max(-strip.x + 8, Math.min(strip.openX - width / 2, strip.screenWidth - strip.x - width - 10))
+    x: Math.max(-strip.originX + 8, Math.min(strip.openX - width / 2, strip.screenWidth - strip.originX - width - 10))
     y: strip.h + 8
     width: 320
     height: moreList.implicitHeight + 12

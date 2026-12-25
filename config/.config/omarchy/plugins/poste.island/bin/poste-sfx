@@ -13,6 +13,8 @@ Settings in ~/.config/poste-island/sounds/sounds.json:
               (case-insensitive, "*" = all) or if its urgency is
               listed; "appSounds" gives an app its own sound (it
               then always rings).
+~/.config/poste-island/settings.json (written by the island's settings, key "sounds") goes over it:
+enabled, volume, and muted, the events turned off.
 Sounds: uisfx (CC0), see sounds/SOURCE.txt. Blocks for the duration of the sound."""
 import json, os, subprocess, sys
 
@@ -52,6 +54,12 @@ def config():
                 cfg[k] = v
     except (OSError, ValueError):
         pass
+    try:
+        with open(os.path.join(HOME, ".config/poste-island/settings.json")) as f:
+            mine = json.load(f).get("sounds") or {}
+        cfg.update({k: mine[k] for k in ("enabled", "volume", "muted") if k in mine})
+    except (OSError, ValueError, AttributeError):
+        pass
     return cfg
 
 
@@ -65,7 +73,7 @@ def main():
     if "--urgency" in args:
         urgency = args[args.index("--urgency") + 1] if args.index("--urgency") + 1 < len(args) else ""
     cfg = config()
-    if not cfg.get("enabled", True):
+    if not cfg.get("enabled", True) or event in (cfg.get("muted") or []):
         return
     spec = (cfg.get("events") or {}).get(event, "")
     if event == "notification":

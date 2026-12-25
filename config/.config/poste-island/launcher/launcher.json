@@ -30,6 +30,19 @@
       "cwd": "~"
     },
     {
+      "name": "Island settings",
+      "subtitle": "Add-ons, notifications, sounds",
+      "icon": "󰒓",
+      "keywords": [
+        "settings",
+        "preferences",
+        "reglages",
+        "poste"
+      ],
+      "type": "command",
+      "command": "omarchy-shell poste.island settings"
+    },
+    {
       "name": "Proton VPN",
       "subtitle": "Open the VPN panel",
       "icon": "network-vpn",

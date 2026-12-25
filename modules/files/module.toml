@@ -1,5 +1,7 @@
 name = "files"
 description = "Fast file search in the launcher: index on disk rebuilt at each SUPER+D, no daemon"
+title = "File search"
+summary = "SUPER+D"
 commands = [
   { name = "search", description = "search for a file or folder (--json for the launcher, --limit N)" },
   { name = "home", description = "recent files, shown before anything is typed (--json)" },

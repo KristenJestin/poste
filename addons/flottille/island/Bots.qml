@@ -1,7 +1,8 @@
 import QtQuick
 
-// The bots beside the clock, on one screen: their faces alone. A face changes when its bot has
-// something to say, grows a little, and never opens by itself: a click unfolds its card (BotCard.qml).
+// The bots beside the clock, on a screen: their faces alone. A face changes when its
+// bot has something to say, grows a little, and never opens by itself: a click unfolds its card
+// (BotCard.qml).
 Item {
   id: bots
   property var host
@@ -86,7 +87,7 @@ Item {
           y: 5
           width: bots.cardWidth
           height: content.item ? content.item.height : 0
-          transformOrigin: Item.TopLeft
+          transformOrigin: bots.area.atEdge ? Item.TopRight : Item.TopLeft
           opacity: slot.open ? 1 : 0
           scale: slot.open ? 1 : 0.9
           visible: opacity > 0.01

@@ -40,7 +40,7 @@ root `~/.local/share/poste/current`, which points to the clone (dev mode) or to 
 - `poste sys local [list|add <path>|remove <path>]`: files of `config/` that THIS machine keeps
   for itself (see "Machine-specific settings").
 - `poste sys module [list|enable <name>|disable <name>]`: modules of the repository not installed here.
-- `poste sys addons`: the add-ons of the repository, chosen here or not (key `addons`), program installed or not, plugged in or not.
+- `poste sys addons [list|enable <name>|disable <name>]`: the add-ons of the repository, chosen here or not (key `addons`), program installed or not, plugged in or not.
 - `poste sys skip [list|add <id>…|remove <id>…]`: bootstrap packages and steps ignored here.
 - `poste sys override [list|set <path> <key> <value>|unset <path> <key>]`: JSON overrides per machine.
 - `poste sys use dev|release|<commit>` `[--yes] [--dry-run]`: switches the machine (see "Versions and root").

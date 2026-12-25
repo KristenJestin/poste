@@ -19,6 +19,7 @@ poste-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
+toml_edit = "0.22"
 zbus = "5"
 
 [dev-dependencies]

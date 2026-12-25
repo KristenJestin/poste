@@ -53,8 +53,10 @@ var icons = {
   "󰂲": "bluetooth-off",             // F00B2 md-bluetooth_off
   "󰃬": "calculator",                // F00EC md-calculator
   "󰄬": "check",                     // F012C md-check
+  "󰅀": "chevron-down",              // F0140 md-chevron_down
   "󰅁": "chevron-left",              // F0141 md-chevron_left
   "󰅂": "chevron-right",             // F0142 md-chevron_right
+  "󰅃": "chevron-up",                // F0143 md-chevron_up
   "󰅌": "clipboard",                 // F014C md-clipboard_outline
   "󰅍": "clipboard",                 // F014D md-clipboard_text
   "󰅖": "x",                         // F0156 md-close
@@ -101,6 +103,7 @@ var icons = {
   "󰑟": "player-track-prev",         // F045F md-rewind
   "󰒃": "shield-x",                  // F0483 md-security
   "󰒊": "send",                      // F048A md-send
+  "󰒓": "settings",                  // F0493 md-cog
   "󰒘": "shield-check",              // F0498 md-shield
   "󰒭": "player-skip-forward",       // F04AD md-skip_next
   "󰒮": "player-skip-back",          // F04AE md-skip_previous

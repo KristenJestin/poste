@@ -1,6 +1,8 @@
 import QtQuick
+import QtQuick.Effects
 
-// A bot's face, as Flottille draws it: the face alone, nothing added beside or behind it. The
+// A bot's face, as Flottille draws it: the face alone, nothing added beside or behind it but a
+// light shadow, which sets it off from the wallpaper. The
 // last one stays until the next is drawn. A look that is not a face (an icon, a picture): the
 // first letter of its name on its color.
 Item {
@@ -18,6 +20,17 @@ Item {
   onBotChanged: ask()
   Connections { target: face.service; function onFacesChanged() { face.ask() } }
   Component.onCompleted: { ask(); if (now !== "") shown = now }
+  layer.enabled: true
+  layer.smooth: true
+  layer.textureSize: Qt.size(Math.ceil(width * 3), Math.ceil(height * 3))
+  layer.effect: MultiEffect {
+    shadowEnabled: true
+    shadowColor: "#000000"
+    shadowOpacity: 0.4
+    shadowBlur: 1
+    blurMax: 10
+    shadowVerticalOffset: 1
+  }
   function ask() { if (bot && drawn) service.askFace(bot, expression) }
 
   Image {

@@ -4,5 +4,12 @@
       "slot": "beside",
       "file": "Flottille.qml"
     }
-  ]
+  ],
+  "settings": {
+    "title": "Flottille",
+    "command": [
+      "python3",
+      "./settings.py"
+    ]
+  }
 }

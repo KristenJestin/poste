@@ -19,12 +19,15 @@ import "ModulePlayers.js" as ModulePlayers
 // [{ "title", "artist", "cover" }] }) and "queuePlay" (command that plays a track, its position
 // from 1 appended): the music card opened by a click lists what plays next (UpNext.qml);
 // "coverFile" (a track's cover when the queue gives none, `%s` for its `cover_id`).
+// "settings": { "title", "command": [...] } gives the module a page in the island's settings
+// (SettingsView.qml); an argument starting with "./" is a file of the module's island folder.
 // Slots that the island loads (see Island.qml): 'capture'
 // (recording source for the capture pill), 'dictation' (dictation source for
 // the dictation pill at the bottom of the screen, with the dictated text in it), 'remote' (a
 // machine this desk drives), 'beside' (a module's own things beside the clock).
 //
 // Exposed: launcherDocs [{ module, data }], slots { <slot>: [file url, …] },
+// settings [{ title, command }],
 // players [{ module, bus, quality, starred, like, launcher }].
 // Read again at startup, then at each change under the modules folder (inotifywait,
 // with a short delay). Module absent: nothing is added, no trace.
@@ -35,6 +38,7 @@ Item {
   property var launcherDocs: []
   property var slots: ({})
   property var players: []
+  property var settings: []
   property string signature: ""
 
   // Reads the files and prints them as a single JSON document (read errors are ignored).
@@ -67,12 +71,15 @@ Item {
     var sig = JSON.stringify(list)
     if (sig === signature) return
     signature = sig
-    var docs = [], map = {}, players = []
+    var docs = [], map = {}, players = [], pages = []
     for (var i = 0; i < list.length; i++) {
       var m = list[i]
       if (m.launcher && typeof m.launcher === "object") docs.push({ module: m.module, data: m.launcher })
       var pl = ModulePlayers.declaration(m.module, m.island && m.island.player)
       if (pl) players.push(pl)
+      var page = m.island && m.island.settings
+      if (page && page.title && Array.isArray(page.command) && page.command.length)
+        pages.push({ title: String(page.title), command: page.command.map(function(a) { return String(a).replace(/^\.\//, m.dir + "/") }) })
       var declared = m.island && Array.isArray(m.island.slots) ? m.island.slots : []
       for (var k = 0; k < declared.length; k++) {
         var s = declared[k]
@@ -84,6 +91,7 @@ Item {
     }
     slots = map
     reg.players = players
+    reg.settings = pages
     launcherDocs = docs
   }
 

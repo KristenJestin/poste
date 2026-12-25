@@ -8,6 +8,7 @@ mod index;
 mod item;
 mod recent;
 mod rules;
+mod settings;
 mod store;
 
 use anyhow::Result;
@@ -71,6 +72,17 @@ enum Cmd {
     Reveal { path: PathBuf },
     /// State of the index
     Status,
+    /// The page of this module in the island's settings (JSON), or a change made there
+    Settings {
+        #[command(subcommand)]
+        action: Option<SettingsCmd>,
+    },
+}
+
+#[derive(Subcommand)]
+enum SettingsCmd {
+    /// Sets a setting (`roots`, a JSON list of folders)
+    Set { key: String, value: String },
 }
 
 fn main() -> ExitCode {
@@ -207,6 +219,14 @@ fn run(env: &Env, cmd: Cmd) -> Result<()> {
                 eprintln!("poste files: {e:#}");
                 detach("xdg-open", path.parent().unwrap_or(&path))?;
             }
+        }
+        Cmd::Settings { action: None } => println!("{}", settings::page(env)?),
+        Cmd::Settings {
+            action: Some(SettingsCmd::Set { key, value }),
+        } => {
+            settings::set(env, &key, &value)?;
+            // The new folders are searched at once.
+            store::refresh(env, true)?;
         }
         Cmd::Status => {
             let cfg = Config::load(env)?;

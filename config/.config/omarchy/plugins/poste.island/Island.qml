@@ -864,20 +864,60 @@ Item {
     return null
   }
 
-  // 'beside' slot: a module's own things beside the clock, right of the island, before the timers.
+  // 'beside' slot: a module's own things right of the clock.
   // Contract of the loaded element (one for the whole island): `view`, the url of what is drawn on
-  // each screen, and `claims(hints)`, optional: true when the notification with these hints is
+  // each screen of the slot, and `claims(hints)`, optional: true when the notification with these hints is
   // shown there, so it neither shows at the left nor enters the list.
   // The view is created with `host` (this object: colors, fonts), `service` (the element) and
   // `area` (its place: `screenName`, `room`, `maxHeight`, `rowHeight`). It gives its own size, and
   // `opened` (a card it unfolded, which gets the keyboard) with `close()`. A view that does not
   // load leaves the rest of the island alone.
-  property var besideItems: []
+  property var besideItems: []   // [{ name, item }]
+  // What shows around the clock: the elements above, by the name of their module, and the island's
+  // own activities (ActivityStrip.qml), by the names below. Settings of this machine
+  // (settings.json, key "beside", Bandeau.qml):
+  //   "order"    their names, from left to right (the ones it does not name: after, in this order);
+  //   "places"   { <name>: "left" or "right" of the clock, or "edge", the right edge of the screen };
+  //              by default "left" for "remote", "music" and "battery", "right" for the rest;
+  //   "screens"  { <name>: "main" (the middle one), "all" or an output's name (one that is not
+  //              plugged in: the main one) }; by default "main" for a module, "all" for the rest.
+  readonly property var besideKinds: ({ remote: ["remote"], music: ["music"], battery: ["battery", "device"], timers: ["timer"] })
+  readonly property var besideSettings: Bandeau.section("beside")
+  readonly property var besideNames: {
+    var order = Array.isArray(besideSettings.order) ? besideSettings.order : []
+    var place = function(n) { var i = order.indexOf(n); return i === -1 ? order.length : i }
+    var names = ["remote", "music", "battery"].concat(besideItems.map(function(b) { return b.name }), ["timers"])
+    return names.map(function(n, i) { return { name: n, at: place(n), i: i } })
+      .sort(function(a, b) { return a.at - b.at || a.i - b.i }).map(function(o) { return o.name })
+  }
+  function besideSide(name) {
+    var set = besideSettings.places ? besideSettings.places[name] : ""
+    if (set === "left" || set === "right" || set === "edge") return set
+    return ["remote", "music", "battery"].indexOf(name) !== -1 ? "left" : "right"
+  }
+  function besideOn(name, screenName) {
+    var set = besideSettings.screens ? besideSettings.screens[name] : null
+    if (!set) set = besideKinds[name] ? "all" : "main"
+    if (set === "all") return true
+    return String(screenName) === (Quickshell.screens.some(function(s) { return String(s.name) === set }) ? set : primaryScreenName)
+  }
+  // The names on a side ("left", "right", "edge") of a screen, as a text: a binding on it changes
+  // only when they do.
+  function besideLine(side, screenName) {
+    return besideNames.filter(function(n) { return besideSide(n) === side && besideOn(n, screenName) }).join("\n")
+  }
+  function besideItem(name) {
+    for (var i = 0; i < besideItems.length; i++) if (besideItems[i].name === name) return besideItems[i].item
+    return null
+  }
+  // The pages modules add to the settings (SettingsView.qml).
+  readonly property var settingsPages: moduleRegistry.settings
   function collectBeside() {
     var list = []
     for (var i = 0; i < besideLoaders.count; i++) {
       var ld = besideLoaders.itemAt(i)
-      if (ld && ld.item) list.push(ld.item)
+      // The module's name, from the place of its file: …/modules/<name>/island/<file>.
+      if (ld && ld.item) list.push({ name: String(ld.modelData).split("/").slice(-3)[0], item: ld.item })
     }
     besideItems = list
   }
@@ -893,12 +933,12 @@ Item {
     onItemRemoved: Qt.callLater(root.collectBeside)
   }
   // Asked by the notification service (through the banner). No bar to see it on (hidden, or a
-  // fullscreen window on every screen): nobody claims, the notification shows as any other.
+  // fullscreen window on every screen of the slot): nobody claims, the notification shows as any other.
   function claimsNotification(hints) {
     if (barHidden) return false
-    var seen = Quickshell.screens.some(function(s) { return fullscreenScreens[String(s.name)] !== true })
-    if (!seen) return false
-    return besideItems.some(function(item) {
+    return besideItems.some(function(b) {
+      var item = b.item
+      if (!Quickshell.screens.some(function(s) { return besideOn(b.name, s.name) && fullscreenScreens[String(s.name)] !== true })) return false
       try { return !!item && typeof item.claims === "function" && item.claims(hints) === true }
       catch (e) { console.warn("poste-island: beside.claims:", e); return false }
     })
@@ -1329,6 +1369,7 @@ Item {
     }
     function usage(): string { root.usageProvider = "claude"; root.openModuleOn(root.focusedScreen, "usage"); return "ok" }
     function usageOf(provider: string): string { root.usageProvider = provider || "claude"; root.openModuleOn(root.focusedScreen, "usage"); return "ok" }
+    function settings(): string { root.openModuleOn(root.focusedScreen, "settings"); return "ok" }
     function menu(): string { root.toggleMenuOn(root.focusedScreen); return "ok" }
     function notifications(): string { root.toggleNotificationsOn(root.focusedScreen); return "ok" }
     function unread(): string { return String(root.unreadCount) }

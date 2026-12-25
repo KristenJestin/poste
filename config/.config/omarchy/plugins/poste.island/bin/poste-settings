@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""The island's own pages in its settings (SettingsView.qml).
+
+    poste-settings PAGE                    the page, as JSON
+    poste-settings PAGE set ID VALUE       a change, VALUE in JSON; an error is a sentence on stderr
+
+Pages: addons, modules (poste sys), island, notifications, sounds
+(~/.config/poste-island/settings.json, this machine's). The page of a module is a command of its
+own with the same two forms (key "settings" of its island.json, root README)."""
+import fcntl, json, os, shutil, subprocess, sys
+
+HOME = os.path.expanduser("~")
+FILE = os.path.join(HOME, ".config/poste-island/settings.json")
+SOUNDS = os.path.join(HOME, ".config/poste-island/sounds/sounds.json")
+TIMES = [  # seconds; the same defaults as Bandeau.qml
+    ("normal", 8, "Normal", "How long the banner stays"),
+    ("low", 5, "Low priority", ""),
+    ("critical", 30, "Critical", ""),
+    ("request", 30, "Questions", "A notification that waits for an answer"),
+]
+EVENTS = [
+    ("notification", ["notification"], "Notification", "Critical ones and the apps chosen in sounds.json"),
+    ("timer", ["timer-done"], "Timer done", ""),
+    ("ai", ["ai-done"], "AI answer ready", ""),
+    ("dictation", ["dictation-start", "dictation-stop", "dictation-paste"], "Dictation", "Start, stop, paste"),
+    ("screenshot", ["screenshot"], "Screenshot", ""),
+    ("lock", ["lock", "unlock"], "Lock and unlock", ""),
+]
+
+
+def fail(text):
+    sys.exit(text)
+
+
+def short(path):
+    path = os.path.realpath(path)
+    return "~" + path[len(HOME):] if path.startswith(HOME + "/") else path
+
+
+def read(path):
+    try:
+        with open(path) as f:
+            doc = json.load(f)
+    except FileNotFoundError:
+        return {}
+    except ValueError:
+        fail(short(path) + " is not valid JSON")
+    return doc if isinstance(doc, dict) else {}
+
+
+def section(doc, name):
+    if not isinstance(doc.get(name), dict):
+        doc[name] = {}
+    return doc[name]
+
+
+def write(doc):
+    path = os.path.realpath(FILE)  # linked: the link stays
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w") as f:
+        json.dump(doc, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    os.replace(path + ".tmp", path)
+
+
+# ---------------------------------------------------------------- add-ons and modules
+
+def poste(*args):
+    program = shutil.which("poste") or os.path.join(HOME, ".local/bin/poste")
+    done = subprocess.run([program, "sys", *args], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    return done
+
+
+def last_line(done):
+    lines = [l.strip() for l in (done.stderr or done.stdout).splitlines() if l.strip()]
+    return lines[-1] if lines else "poste sys failed (%d)" % done.returncode
+
+
+def listed(kind):
+    done = poste(kind, "list", "--json")
+    if done.returncode:
+        fail(last_line(done))
+    return [m for m in json.loads(done.stdout) if m["name"] != "sys"]
+
+
+def plugged_page(kind):
+    rows = []
+    for m in listed(kind):
+        text = m["summary"]
+        if m["missing"]:
+            text = ("Waits for %s to be installed" if m["on"] else "%s is not installed") % m["missing"]
+        rows.append({"id": m["name"], "type": "switch", "title": m["title"], "subtitle": text, "value": m["on"],
+                     "slow": True, "disabled": bool(m["missing"]) and not m["on"]})
+    return {"rows": rows}
+
+
+def plugged_set(kind, name, on):
+    """The choice, then the setup that applies it: one at a time."""
+    os.makedirs(os.path.join(HOME, ".cache/poste"), exist_ok=True)
+    with open(os.path.join(HOME, ".cache/poste/settings.lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        done = poste(kind, "enable" if on else "disable", name)
+        if done.returncode:
+            fail(last_line(done))
+        done = poste("setup", "--yes")
+        # The setup may end in error for something else (a config file in conflict, left as it is):
+        # what counts is whether this one is where it was asked to be.
+        now = next((m for m in listed(kind) if m["name"] == name), None)
+        if now is None or (now["installed"] != on and not (on and now["missing"])):
+            fail(last_line(done))
+        if now["hypr"] and shutil.which("hyprctl"):
+            subprocess.run(["hyprctl", "reload"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+# ---------------------------------------------------------------- settings.json
+
+LEFT = ("remote", "music", "battery")  # left of the clock by default (Island.qml, besideSide)
+
+
+def around_clock(slot):
+    """What shows around the clock, in order, as Island.qml (besideNames): [(name, title, side, default screen)]."""
+    root = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share"), "poste/modules")
+    remote, modules = [], []
+    for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        card = read(os.path.join(root, name, "island/island.json"))
+        title = (card.get("settings") or {}).get("title") or name.capitalize()
+        slots = [s.get("slot") for s in card.get("slots") or [] if isinstance(s, dict)]
+        if "beside" in slots:
+            modules.append((name, title, "main"))
+        if "remote" in slots:
+            remote = [("remote", title, "all")]
+    found = remote + [("music", "Music", "all"), ("battery", "Batteries", "all")] + modules + [("timers", "Timers", "all")]
+    order = slot.get("order") if isinstance(slot.get("order"), list) else []
+    found.sort(key=lambda f: order.index(f[0]) if f[0] in order else len(order))
+    places = section(slot, "places")
+    return [(n, t, places.get(n) or ("left" if n in LEFT else "right"), s) for n, t, s in found]
+
+
+def island_page(doc):
+    slot = section(doc, "beside")
+    screens = section(slot, "screens")
+    rows, found = [], around_clock(slot)
+    for side, title in (("left", "Left of the clock"), ("right", "Right of the clock"), ("edge", "Right edge of the screen")):
+        mine = [f for f in found if f[2] == side]
+        if mine:
+            rows.append({"id": "note:" + side, "type": "note", "title": title})
+        for i, (name, title, _, default) in enumerate(mine):
+            screen = screens.get(name) or default
+            options = [{"value": "main", "label": "Main"}, {"value": "all", "label": "All"}]
+            if screen not in ("main", "all"):
+                options.append({"value": screen, "label": "Other"})  # an output named by hand
+            rows.append({"id": "at:" + name, "type": "choice", "title": title, "value": side,
+                         "options": [{"value": "left", "label": "Left"}, {"value": "right", "label": "Right"},
+                                     {"value": "edge", "label": "Edge"}],
+                         "also": {"id": "screen:" + name, "value": screen, "options": options},
+                         "move": {"id": "move:" + name, "up": i > 0, "down": i < len(mine) - 1}})
+    return rows
+
+
+def island_set(slot, key, value):
+    what, _, name = key.partition(":")
+    found = around_clock(slot)
+    names = [f[0] for f in found]
+    if name not in names:
+        fail("unknown setting %s of island" % key)
+    if what == "screen" and isinstance(value, str):
+        section(slot, "screens")[name] = value
+    elif what == "at" and value in ("left", "right", "edge"):
+        section(slot, "places")[name] = value
+        slot.pop("edge", None)
+    elif what == "move" and value in (-1, 1):
+        # Its neighbour is the next one on the same side.
+        side = next(f[2] for f in found if f[0] == name)
+        mine = [f[0] for f in found if f[2] == side]
+        k = mine.index(name) + value
+        if 0 <= k < len(mine):
+            i, j = names.index(name), names.index(mine[k])
+            names[i], names[j] = names[j], names[i]
+            slot["order"] = names
+    else:
+        fail("unknown setting %s of island" % key)
+
+
+def notifications_page(doc):
+    mine = section(doc, "notifications")
+    return [{"id": key, "type": "seconds", "title": title, "subtitle": text, "value": mine.get(key, default),
+             "min": 1, "max": 120} for key, default, title, text in TIMES]
+
+
+def sounds_page(doc):
+    mine, base = section(doc, "sounds"), read(SOUNDS)
+    muted = mine.get("muted") or []
+    volume = float(mine.get("volume", base.get("volume", 1)))
+    return [
+        {"id": "enabled", "type": "switch", "title": "Sounds", "value": bool(mine.get("enabled", base.get("enabled", True)))},
+        {"id": "volume", "type": "level", "title": "Volume", "value": max(0, min(1, volume))},
+    ] + [{"id": key, "type": "switch", "title": title, "subtitle": text, "value": not all(e in muted for e in events)}
+         for key, events, title, text in EVENTS]
+
+
+def settings_set(page, key, value):
+    doc = read(FILE)
+    if page == "island":
+        island_set(section(doc, "beside"), key, value)
+    elif page == "notifications" and key in [t[0] for t in TIMES] and isinstance(value, (int, float)):
+        section(doc, page)[key] = max(1, min(120, value))
+    elif page == "sounds" and key == "enabled":
+        section(doc, page)[key] = value is True
+    elif page == "sounds" and key == "volume" and isinstance(value, (int, float)):
+        section(doc, page)[key] = round(max(0, min(1, value)), 2)
+    elif page == "sounds" and key in [e[0] for e in EVENTS]:
+        events = next(e[1] for e in EVENTS if e[0] == key)
+        mine = section(doc, page)
+        kept = [e for e in mine.get("muted") or [] if e not in events]
+        mine["muted"] = kept if value is True else kept + events
+    else:
+        fail("unknown setting %s of %s" % (key, page))
+    write(doc)
+
+
+PAGES = {"island": island_page, "notifications": notifications_page, "sounds": sounds_page}
+KINDS = {"addons": "addons", "modules": "module"}
+
+
+def main():
+    args = sys.argv[1:]
+    page = args[0] if args else ""
+    if page not in PAGES and page not in KINDS:
+        fail(__doc__)
+    if len(args) == 4 and args[1] == "set":
+        value = json.loads(args[3])
+        if page in KINDS:
+            plugged_set(KINDS[page], args[2], value is True)
+        else:
+            settings_set(page, args[2], value)
+    elif page in KINDS:
+        print(json.dumps(plugged_page(KINDS[page])))
+    else:
+        print(json.dumps({"saved": short(FILE), "rows": PAGES[page](read(FILE))}))
+
+
+if __name__ == "__main__":
+    main()

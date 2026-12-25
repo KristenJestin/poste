@@ -82,10 +82,10 @@ Item {
   // many `showHistory` can replay.
   readonly property int historyLimit: 10
 
-  readonly property int lowPopupDuration: 5000
-  readonly property int normalPopupDuration: 8000
+  readonly property int lowPopupDuration: Bandeau.notificationTime("low", 5)
+  readonly property int normalPopupDuration: Bandeau.notificationTime("normal", 8)
   readonly property int maxPopupDuration: 30000
-  readonly property int criticalPopupDuration: 30000
+  readonly property int criticalPopupDuration: Bandeau.notificationTime("critical", 30)
 
   function durationFor(urgency, expireTimeout) {
     switch (urgency) {
@@ -94,9 +94,9 @@ Item {
     case NotificationUrgency.Critical:
       return criticalPopupDuration
     case NotificationUrgency.Low:
-      return Math.min(maxPopupDuration, Math.max(lowPopupDuration, requestedDuration(expireTimeout)))
+      return Math.max(lowPopupDuration, Math.min(maxPopupDuration, requestedDuration(expireTimeout)))
     default:
-      return Math.min(maxPopupDuration, Math.max(normalPopupDuration, requestedDuration(expireTimeout)))
+      return Math.max(normalPopupDuration, Math.min(maxPopupDuration, requestedDuration(expireTimeout)))
     }
   }
 

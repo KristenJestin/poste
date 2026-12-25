@@ -1,5 +1,7 @@
 name = "power"
 description = "Alerts (battery, almost full or failing disk, stopped poste service) and the history of the hardware, through a light user daemon"
+title = "Hardware alerts and history"
+summary = "Low battery, full or failing disk, history"
 commands = [
   { name = "status", description = "battery, mains, disks, thresholds and alerts already sent" },
   { name = "test", description = "sends a sample notification (same style as the real alerts)" },

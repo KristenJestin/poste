@@ -1,5 +1,7 @@
 name = "tool"
 description = "Command line tools declared in tool.toml files of the data repository: commands, probes, launcher entries, island tiles, MCP server"
+title = "Command line tools"
+summary = "The ones declared in the data repository"
 commands = [
   { name = "<tool> <command> [args]", description = "runs a declared command (--json, --dry-run, --yes)" },
   { name = "list", description = "the tools of this machine and their commands" },

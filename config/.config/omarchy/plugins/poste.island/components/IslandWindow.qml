@@ -35,8 +35,9 @@ PanelWindow {
   readonly property bool tailscaleOpen: view === "tailscale"
   readonly property bool askOpen: view === "ask"
   readonly property bool usageOpen: view === "usage"
+  readonly property bool settingsOpen: view === "settings"
   // Control-center modules grown inside the island (level 2).
-  readonly property bool moduleOpen: wifiOpen || bluetoothOpen || audioOpen || vpnOpen || tailscaleOpen
+  readonly property bool moduleOpen: wifiOpen || bluetoothOpen || audioOpen || vpnOpen || tailscaleOpen || settingsOpen
   readonly property bool surfaceOpen: playerOpen || controlsOpen || notificationsOpen || launcherOpen || menuOpen || moduleOpen || askOpen || usageOpen
   readonly property bool restPill: !surfaceOpen
   // A bar OSD (volume, brightness) on this screen: the resting island turns into it for a moment.
@@ -101,8 +102,8 @@ PanelWindow {
   // then 'on demand' under the focus grab: it keeps the keyboard on the island
   // and closes on an outside click on any screen (exclusive blocks
   // clicks everywhere and disables the grab).
-  WlrLayershell.keyboardFocus: (exclusiveOpen && !focusGrab.armed) || (beside.opened && !besideGrab.armed) ? WlrKeyboardFocus.Exclusive
-    : surfaceOpen || beside.opened ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+  WlrLayershell.keyboardFocus: (exclusiveOpen && !focusGrab.armed) || (besideOpened && !besideGrab.armed) ? WlrKeyboardFocus.Exclusive
+    : surfaceOpen || besideOpened ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
   // Views with exclusive keyboard (to type right at opening): Hyprland then
   // gives the mouse to no other surface, neither window nor veil, and does not
   // report the outside click to the focus grab. The island therefore captures
@@ -116,13 +117,14 @@ PanelWindow {
   Region {
     id: islandRegion
     item: island
-    Region { item: activities }
-    Region { item: ambient }
-    Region { item: beside }
+    Region { item: besideLeft }
+    Region { item: besideClock }
+    Region { item: besideEdge }
     Region { item: capture }
     Region { x: capture.x + recCard.x; y: capture.y + recCard.y; width: recCard.visible ? recCard.width : 0; height: recCard.visible ? recCard.height : 0 }
-    Region { x: activities.x + activities.cardRect.x; y: activities.y + activities.cardRect.y; width: activities.cardRect.width; height: activities.cardRect.height }
-    Region { x: ambient.x + ambient.cardRect.x; y: ambient.y + ambient.cardRect.y; width: ambient.cardRect.width; height: ambient.cardRect.height }
+    Region { x: besideClock.cardRect.x; y: besideClock.cardRect.y; width: besideClock.cardRect.width; height: besideClock.cardRect.height }
+    Region { x: besideEdge.cardRect.x; y: besideEdge.cardRect.y; width: besideEdge.cardRect.width; height: besideEdge.cardRect.height }
+    Region { x: besideLeft.cardRect.x; y: besideLeft.cardRect.y; width: besideLeft.cardRect.width; height: besideLeft.cardRect.height }
   }
   Region { id: screenRegion; item: catcher }
   mask: exclusiveOpen ? screenRegion : islandRegion
@@ -150,11 +152,11 @@ PanelWindow {
   }
   onSurfaceOpenChanged: if (!surfaceOpen) focusGrab.armed = false
   // A bubble's card opened by a click (music, battery…): a click elsewhere, on any screen, closes it.
-  readonly property bool stripCardPinned: (activities.openKey !== "" && activities.openPinned) || (ambient.openKey !== "" && ambient.openPinned)
+  readonly property bool stripCardPinned: besideLeft.cardPinned || besideClock.cardPinned || besideEdge.cardPinned
   HyprlandFocusGrab {
     windows: [window]
     active: window.stripCardPinned && !window.surfaceOpen
-    onCleared: { activities.close(); ambient.close() }
+    onCleared: { besideClock.closeCard(); besideEdge.closeCard(); besideLeft.closeCard() }
   }
 
   // A card opened beside the clock (slot 'beside'): the keyboard, then a click elsewhere closes it.
@@ -162,10 +164,10 @@ PanelWindow {
     id: besideGrab
     windows: [window]
     property bool armed: false
-    active: beside.opened && armed
-    onCleared: beside.close()
+    active: window.besideOpened && armed
+    onCleared: window.closeBeside()
   }
-  Timer { interval: 120; running: beside.opened; onTriggered: besideGrab.armed = true }
+  Timer { interval: 120; running: window.besideOpened; onTriggered: besideGrab.armed = true }
 
   // Screen recording (OBS): a
   // separate pill, just to the left of the island, within the height of the bar (does not
@@ -270,7 +272,7 @@ PanelWindow {
 
     readonly property real targetWidth: window.menuOpen ? 520
       : window.askOpen ? 620
-      : window.usageOpen ? 600
+      : window.usageOpen || window.settingsOpen ? 600
       : window.launcherOpen ? 580
       : window.notificationsOpen ? 440
       : window.controlsOpen ? 400
@@ -291,6 +293,7 @@ PanelWindow {
       : window.audioOpen ? audioView.implicitHeight + 36
       : window.vpnOpen ? vpnView.implicitHeight + 36
       : window.tailscaleOpen ? tailscaleView.implicitHeight + 36
+      : window.settingsOpen ? settingsView.implicitHeight + 32
       : window.playerOpen ? playerView.implicitHeight + 44
       : window.host.restHeight
 
@@ -570,6 +573,27 @@ PanelWindow {
       onAdvancedRequested: window.openNative(window.host.tsId)
     }
 
+    SettingsView {
+      id: settingsView
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.top: parent.top
+      anchors.margins: 18
+      height: Math.max(0, island.height - 32)
+      clip: true
+      pageHeight: Math.min(420, (window.screen ? window.screen.height * 0.62 : 600) - 90)
+      host: window.host
+      active: window.settingsOpen
+      opacity: window.settingsOpen ? 1 : 0
+      visible: opacity > 0.01
+      Behavior on opacity { NumberAnimation { duration: opacity > 0.5 ? 90 : 200 * window.host.motionScale; easing.type: Easing.InOutQuad } }
+      transform: Translate {
+        x: window.settingsOpen ? 0 : 40
+        Behavior on x { NumberAnimation { duration: 300 * window.host.motionScale; easing.type: Easing.OutQuint } }
+      }
+      onBackRequested: window.view = "controls"
+    }
+
     // ---------------------------------------------------------------- Omarchy menu
     MenuView {
       id: menuView
@@ -723,87 +747,131 @@ PanelWindow {
     }
   }
 
-  // What the modules put beside the clock (slot 'beside', Island.qml), before the timers.
-  Item {
-    id: beside
-    readonly property string screenName: window.screenName
-    readonly property real rowHeight: window.host.restHeight
-    readonly property real room: window.width - x - 12
-    readonly property real maxHeight: window.height * 0.7
+  // What shows left or right of the clock, or at the right edge of the screen (Island.qml, besideNames).
+  component BesideRow: Item {
+    id: group
+    required property string side
     readonly property bool hidden: window.surfaceOpen || island.tucked
+    readonly property string line: window.host.besideLine(side, window.screenName)
+    readonly property var names: line === "" ? [] : line.split("\n")
+    // A module's card, and the card of an activity (its rectangle on the screen).
     property bool opened: false
-    // Clear of the island's ears (16 px).
-    x: island.x + island.width + 22
+    property var cardStrip: null
+    readonly property rect cardRect: cardStrip ? Qt.rect(cardStrip.originX + cardStrip.cardRect.x, y + 3 + cardStrip.cardRect.y,
+      cardStrip.cardRect.width, cardStrip.cardRect.height) : Qt.rect(0, 0, 0, 0)
+    readonly property bool cardPinned: !!cardStrip && cardStrip.openPinned
+    // The width the modules take, and what is kept for the strips of activities that share the rest.
+    property real modulesWidth: 0
+    property real stripsWidth: 0
     y: island.y
     width: besideRow.width
     height: besideRow.height
     opacity: hidden ? 0 : 1
     visible: opacity > 0.01
     Behavior on opacity { NumberAnimation { duration: 200 } }
+    function each(f) { for (var i = 0; i < places.count; i++) { var it = places.itemAt(i); if (it) f(it) } }
     function refresh() {
-      var any = false
-      for (var i = 0; i < besideViews.count; i++) {
-        var ld = besideViews.itemAt(i)
-        if (ld && ld.item && ld.item.opened === true) any = true
-      }
+      var any = false, w = 0, kept = 0, card = null
+      each(function(p) {
+        if (p.kinds) { kept += p.kept; if (p.view && p.view.cardOpen) card = p.view; return }
+        if (p.view && p.view.opened === true) any = true
+        if (p.width > 0) w += p.width + besideRow.spacing
+      })
       opened = any
+      modulesWidth = w
+      stripsWidth = kept
+      cardStrip = card
     }
-    function close() {
-      for (var i = 0; i < besideViews.count; i++) {
-        var ld = besideViews.itemAt(i)
-        if (ld && ld.item && ld.item.opened === true) ld.item.close()
-      }
-    }
+    function close() { each(function(p) { if (!p.kinds && p.view && p.view.opened === true) p.view.close() }) }
+    function closeCard() { if (cardStrip) cardStrip.close() }
     onHiddenChanged: if (hidden) close()
-    onOpenedChanged: if (!opened) besideGrab.armed = false
     Row {
       id: besideRow
-      spacing: 8
+      spacing: 10
       Repeater {
-        id: besideViews
-        model: window.host.besideItems
-        delegate: Loader {
-          id: besideView
-          required property var modelData
-          Component.onCompleted: if (modelData && modelData.view)
-            setSource(modelData.view, { host: window.host, service: modelData, area: beside })
+        id: places
+        model: group.names
+        // One place; for a module, the `area` its view is given.
+        delegate: Item {
+          id: place
+          required property string modelData
+          readonly property var kinds: window.host.besideKinds[modelData] || null
+          readonly property var view: loader.item
+          // What the other strips leave to this one: all it shows, up to one short bubble or two.
+          readonly property real kept: kinds && view && view.fullWidth > 0 ? Math.min(200, view.fullWidth + besideRow.spacing) : 0
+          onKeptChanged: group.refresh()
+          readonly property string screenName: window.screenName
+          readonly property real rowHeight: window.host.restHeight
+          readonly property bool atEdge: group.side !== "right"   // the row grows to the left
+          readonly property real room: window.width - 12 - group.x - x
+          readonly property real maxHeight: window.height * 0.7
+          width: loader.width
+          height: kinds ? rowHeight : loader.height
+          z: group.cardStrip && group.cardStrip === view ? 1 : 0
+          onWidthChanged: group.refresh()
+          Component.onCompleted: draw()
+          property var service: null
+          function draw() {
+            if (kinds) { loader.sourceComponent = strip; return }
+            var item = window.host.besideItem(modelData)
+            if (item === service) return
+            service = item
+            loader.source = ""
+            if (item && item.view) loader.setSource(item.view, { host: window.host, service: item, area: place })
+          }
+          Loader { id: loader; y: place.kinds ? 3 : 0 }
+          Component {
+            id: strip
+            ActivityStrip {
+              host: window.host
+              kinds: place.kinds
+              side: group.side === "left" ? "left" : "right"
+              originX: group.x + place.x
+              screenWidth: window.width
+              // Between the clock and the edge, less the modules and what the other strips keep.
+              roomRight: Math.max(0, place.kept + (group.side === "left"
+                ? window.besideLeftEnd - 8 - besideLeft.modulesWidth - besideLeft.stripsWidth
+                : window.width - besideClock.x - besideClock.modulesWidth - besideEdge.modulesWidth - 24
+                - besideClock.stripsWidth - besideEdge.stripsWidth))
+              hidden: group.hidden
+              onCardOpenChanged: group.refresh()
+              onOpenConversation: function(c) { askView.resume(c); window.view = "ask" }
+              onOpenPlayer: if (window.host.player) window.view = "player"
+            }
+          }
+          // The module was put in place again: its element is another one.
           Connections {
-            target: besideView.item
+            target: place.kinds ? null : window.host
+            function onBesideItemsChanged() { place.draw() }
+          }
+          Connections {
+            target: loader.item
             ignoreUnknownSignals: true
-            function onOpenedChanged() { beside.refresh() }
+            function onOpenedChanged() { group.refresh() }
           }
         }
-        onItemRemoved: Qt.callLater(beside.refresh)
+        onItemRemoved: Qt.callLater(group.refresh)
       }
     }
   }
-
-  ActivityStrip {
-    id: activities
-    host: window.host
-    // No AI activity at rest any more (the island's own answers open from the launcher).
-    kinds: ["timer"]
-    side: "right"
-    // Clear of the island's ears (16 px), a little below the top edge, after what is beside the clock.
-    x: beside.width > 0 ? beside.x + beside.width + 10 : island.x + island.width + 26
-    y: island.y + 3
-    screenWidth: window.width
-    roomRight: Math.max(0, window.width - x - 12)
-    hidden: window.surfaceOpen || island.tucked
-    onOpenConversation: function(c) { askView.resume(c); window.view = "ask" }
-    onOpenPlayer: if (window.host.player) window.view = "player"
-  }
-  ActivityStrip {
-    id: ambient
-    host: window.host
-    kinds: ["remote", "music", "battery", "device"]
+  readonly property real besideLeftEnd: capture.visible ? capture.x - 8 : island.x - 24
+  BesideRow {
+    id: besideLeft
     side: "left"
-    x: (capture.visible ? capture.x - 8 : island.x - 26) - width
-    y: island.y + 3
-    screenWidth: window.width
-    roomRight: Math.max(0, island.x - 20)
-    hidden: window.surfaceOpen || island.tucked
-    onOpenConversation: function(c) { askView.resume(c); window.view = "ask" }
-    onOpenPlayer: if (window.host.player) window.view = "player"
+    x: window.besideLeftEnd - width
   }
+  BesideRow {
+    id: besideClock
+    side: "right"
+    // Clear of the island's ears (16 px).
+    x: island.x + island.width + 24
+  }
+  BesideRow {
+    id: besideEdge
+    side: "edge"
+    x: window.width - width - 12
+  }
+  readonly property bool besideOpened: besideLeft.opened || besideClock.opened || besideEdge.opened
+  onBesideOpenedChanged: if (!besideOpened) besideGrab.armed = false
+  function closeBeside() { besideLeft.close(); besideClock.close(); besideEdge.close() }
 }
