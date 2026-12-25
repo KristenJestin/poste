@@ -58,6 +58,7 @@ Item {
           service: bots.service
           host: bots.host
           bot: slot.bot
+          dotted: true
           opacity: slot.present && !slot.open ? 1 : 0
           visible: opacity > 0.01
           Behavior on opacity { NumberAnimation { duration: 120 } }

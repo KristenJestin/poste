@@ -10,6 +10,11 @@ Item {
   required property var service
   required property var host
   property var bot: null
+  // A dot at its top right, in the colors of Flottille's window: it waits for the user, or it said
+  // something not seen, even if it went back to work since.
+  property bool dotted: false
+  readonly property bool waits: !!bot && bot.expression === "asking"
+  readonly property bool dot: dotted && !!bot && service.calls(bot)
   readonly property string expression: bot ? service.shownExpression(bot) : ""
   readonly property bool drawn: !!bot && !!bot.appearance && bot.appearance.kind === "face"
   readonly property string now: drawn ? service.face(bot, expression) : ""
@@ -103,6 +108,36 @@ Item {
         font.pixelSize: parent.height * 0.5
         font.weight: Font.DemiBold
       }
+    }
+  }
+  Rectangle {
+    readonly property real side: 10
+    x: parent.width * 0.86 - width / 2
+    y: parent.height * 0.17 - height / 2
+    width: side + 4
+    height: side + 4
+    radius: width / 2
+    color: "#c0000000"
+    scale: face.dot ? 1 : 0
+    visible: scale > 0.01
+    Behavior on scale { NumberAnimation { duration: 260 * face.host.motionScale; easing.type: face.dot ? Easing.OutBack : Easing.InCubic } }
+    Rectangle {
+      id: light
+      // Its last color while it leaves.
+      property color last: "#ececec"
+      function take() { if (face.dot) last = face.waits ? "#f5a524" : "#ececec" }
+      Connections {
+        target: face
+        function onWaitsChanged() { light.take() }
+        function onDotChanged() { light.take() }
+      }
+      Component.onCompleted: take()
+      anchors.centerIn: parent
+      width: parent.side
+      height: width
+      radius: width / 2
+      color: last
+      Behavior on color { ColorAnimation { duration: 180 } }
     }
   }
 }

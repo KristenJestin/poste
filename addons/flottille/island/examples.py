@@ -49,9 +49,11 @@ CASES = {
         ("Seen in Flottille only", "asking", [], [], []),
     ],
     "states": [
+        ("Question", "asking", [], [SHIPYARD], []),
         ("Message", "unread", [FIRST], [], []),
         ("Long message", "unread", [LONG], [], []),
         ("Three messages", "unread", [FIRST, "The cook is back.", "We can sail tomorrow."], [], []),
+        ("Working, a message not seen", "busy", [FIRST], [], []),
         ("At rest", "awake", [], [], []),
         ("Working", "busy", [], [], []),
         ("Waiting for its sessions", "waiting", [], [], []),
@@ -74,6 +76,10 @@ def fresh(group, at, seq):
             "unread": [m["seq"] for m in messages if news or m["kind"] == "question"],
             "questions": [{"seq": ask, "questions": questions}] if questions else [],
             "requests": [{**r, "number": seq + i} for i, r in enumerate(requests)]}
+
+
+def since(bot):
+    return 1 if any(m["seq"] in bot["unread"] and m["kind"] == "message" for m in bot["messages"]) else None
 
 
 class State:
@@ -105,7 +111,7 @@ class State:
 
     def turn(self, bot, expression):
         bot["expression"] = expression
-        self.doc["events"].append({"name": "bot.state", "data": {"bot": bot["id"], "expression": expression}})
+        self.doc["events"].append({"name": "bot.state", "data": {"bot": bot["id"], "expression": expression, "unread_since": since(bot)}})
 
     def later(self, bot, seconds, what, text=""):
         self.doc["later"] = [o for o in self.doc["later"] if o["bot"] != bot["id"]]
@@ -162,7 +168,7 @@ def main(group, args):
         sys.exit(subprocess.run(["flottille", "--no-start", "bot", "face", "--look", look, *args[3:]]).returncode)
     with State() as state:
         if args[:2] == ["bot", "list"]:
-            print(json.dumps({"bots": [{"id": b["id"], "name": b["name"], "expression": b["expression"],
+            print(json.dumps({"bots": [{"id": b["id"], "name": b["name"], "expression": b["expression"], "unread_since": since(b),
                                         "appearance": {"kind": "face", "look": b["look"]}} for b in state.doc["bots"]]}))
         elif args[:2] == ["bot", "send"]:
             bot = state.bot(args[3])
@@ -174,8 +180,8 @@ def main(group, args):
             for bot in state.doc["bots"]:
                 if seq in bot["unread"]:
                     bot["unread"].remove(seq)
-                    if bot["expression"] == "unread" and not bot["unread"]:
-                        state.turn(bot, "awake")
+                    if bot["expression"] in ("unread", "busy") and not bot["unread"]:
+                        state.turn(bot, "awake" if bot["expression"] == "unread" else "busy")
                         state.later(bot, 12, "again")
         elif args[0] == "notifications":
             print(json.dumps({"notifications": [
