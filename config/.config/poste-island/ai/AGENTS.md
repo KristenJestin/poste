@@ -39,6 +39,10 @@ Background player (MPRIS 'Mélodie'), also shown by the island. Playback command
 - File manager: Strata, always by its full path (`~/.local/bin/strata <folder>`; a `strata` in `/usr/bin` may be an old package). SUPER+E opens it on the active terminal's folder. A single instance: never kill it, never start it to test something.
 - Its context menu sends files to a device of the tailnet with Taildrop ('Send to <device>', or a 'Send with Taildrop' submenu), from the provider in `~/.config/strata/providers/taildrop/`.
 
+## Hardware
+- `poste power status`: battery and disks now. `poste power history [battery|wear|ssd|temp|disk] [--since "3 days ago"] [--json]`: what the daemon recorded (levels of the peripherals included, SSD errors and wear, temperatures).
+- `poste power services`: whether poste's own systemd units work.
+
 ## AI agent quotas
 - `poste usage`: Claude Code quotas (5 h session, week), as a percentage, with the reset time. `poste usage codex`, `poste usage --all`, `--refresh` to redo the reading, `--json` for the raw data.
 - The source is Omarchy's collector (`~/.local/state/omarchy/agents/usage/<agent>.json`, the same as the control center), never `~/.claude`: Claude Code's logs say nothing about quotas.

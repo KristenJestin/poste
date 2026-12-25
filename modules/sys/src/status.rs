@@ -67,6 +67,11 @@ fn print_lines_and_orphans(
             if let crate::units::Op::Conflict(why) = &s.op {
                 println!("                {why}");
             }
+            for u in std::iter::once(s.unit.clone()).chain(crate::units::companion(&s.unit)) {
+                if runner.is_failed(&u) {
+                    println!("                FAILED: systemctl --user status {u}");
+                }
+            }
         }
     }
     println!("\nOrphans");

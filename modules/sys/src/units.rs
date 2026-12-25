@@ -56,6 +56,11 @@ impl Runner {
             .unwrap_or(false)
     }
 
+    /// `is-failed` answers 0 when the unit is in failure.
+    pub fn is_failed(&self, unit: &str) -> bool {
+        self.run(&["is-failed", "--quiet", unit])
+    }
+
     fn is_enabled(&self, unit: &str) -> bool {
         self.run(&["is-enabled", "--quiet", unit])
     }
@@ -415,6 +420,7 @@ case "$1" in
   link) f="$2"; mkdir -p '{home}/.config/systemd/user'; ln -sfn "$f" "{home}/.config/systemd/user/$(basename "$f")" ;;
   disable) rm -f '{home}/.config/systemd/user'/"$last" '{marks}'/"$last" ;;
   is-enabled) [ -e '{marks}'/"$3" ] ;;
+  is-failed) exit 1 ;;
 esac
 "#,
                 log = log.display(),

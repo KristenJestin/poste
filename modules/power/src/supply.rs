@@ -78,7 +78,7 @@ fn read_u64(dir: &Path, file: &str) -> Option<u64> {
     read(dir, file)?.parse().ok()
 }
 
-fn energy_uwh(dir: &Path) -> Option<u64> {
+pub(crate) fn energy_uwh(dir: &Path) -> Option<u64> {
     if let Some(e) = read_u64(dir, "energy_now") {
         return Some(e);
     }

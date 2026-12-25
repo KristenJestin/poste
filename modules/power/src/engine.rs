@@ -36,6 +36,10 @@ pub enum Key {
     Critical,
     Drain,
     Disk(String),
+    /// An SSD whose errors go up; remembered in the history, not here.
+    Drive(String),
+    /// A systemd unit; remembered by `units::Watch`, not here.
+    Unit(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,6 +80,7 @@ impl State {
             Key::Disk(p) => {
                 self.disks.remove(p);
             }
+            Key::Drive(_) | Key::Unit(_) => {}
         }
     }
 }

@@ -1,6 +1,6 @@
 # poste power
 
-Battery and disk alerts through a small user daemon (`poste-power watch`, started by the systemd
+Battery, disk and service alerts, and the history of the hardware, through a small user daemon (`poste-power watch`, started by the systemd
 unit `poste-power.service` that `poste sys setup` enables). It replaces the hasty waybar scripts of
 the old work laptop (`waybar-battery-ac-warn`, `waybar-disk-warn`, `omarchy-battery-monitor-plus` and
 its systemd drop-in). Meant for the laptop; on a machine without a battery it only does the disk
@@ -16,6 +16,9 @@ through `omarchy-notification-send` (island style, application 'Power').
 | Low battery | level <= 20 % and the battery is not charging | normal | it charges, or level > 20 % |
 | Critical battery | level <= 10 % and the battery is not charging | urgent | it charges, or level > 10 % |
 | Plugged in, but the battery is draining | mains plugged in AND (status 'Discharging' OR real loss > 12 W) for 2 passes in a row | urgent | the loss stops |
+| Drive errors | an SSD counts more errors than last time (NVMe media errors, SATA bad sectors) | urgent | at the next rise |
+| Drive failing | the drive says so (SMART), or its spare blocks reach the maker's floor | urgent | the condition stops |
+| A poste service is down | a unit enabled by `poste sys setup` failed, stopped or is no longer enabled, twice in a row (3 min after the session opens, then every 10 min) | normal | it works again |
 | Disk almost full | usage >= 90 % on `/` and `/home` (ignored if `/home` is on the same disk as `/`) | normal | usage < threshold - 2 points (hysteresis) |
 
 - 'Not charging' = status other than `Charging` and `Full` (`Not charging` counts: a laptop's USB-C
@@ -30,12 +33,34 @@ through `omarchy-notification-send` (island style, application 'Power').
 - Without a battery: only the disk alert.
 - No plug / unplug alert: the references had none (the noise is useless).
 
+- Errors a drive already has at the first reading are reported once.
+- The services are never repaired: systemd already restarts what crashes. `poste power` cannot say
+  that it is itself stopped: `poste sys status` does.
+
+## History
+
+The daemon writes to `~/.local/state/poste/power/history/YYYY-MM.jsonl` (month in UTC), a few MB a
+year, without root:
+
+| Kind | What | When |
+| --- | --- | --- |
+| `battery` | level, status, of the machine and of the peripherals (mouse, keyboard) | when it changes |
+| `wear` | capacity left of the machine's battery against its capacity when new, cycles | when it changes |
+| `ssd` | errors, spare blocks, wear, TB written, hours, firmware (UDisks2) | when it changes, else once a day |
+| `temp` | processor, graphics card, hottest SSD | every 5 min |
+| `disk` | space used on the watched `paths` | every hour |
+
+- A sleeping NVIDIA card is not asked (it would wake up). No serial number is ever written.
+- `poste power history ssd --since '3 months ago'`; `--json` for `jq`.
+
 ## Commands
 
 - `poste power status`: battery, mains, disks, thresholds, alerts already sent.
 - `poste power test`: sends a sample notification.
 - `poste power check`: one pass (what the daemon does every minute).
 - `poste power watch`: the daemon.
+- `poste power history [battery|wear|ssd|temp|disk] [--since <date>] [--json]`: what was recorded.
+- `poste power services`: state of poste's own units (exit code 1 if one has a problem).
 
 ## Settings: `~/.config/poste/power.toml`
 
@@ -61,7 +86,7 @@ paths = ["/", "/home"]
 One pass every 60 s: a few reads of `/sys/class/power_supply/*` and one `statvfs` per disk, then
 `sleep`. No udev (the 60 s polling is enough and stays simple). The 'already alerted' state is in
 `$XDG_RUNTIME_DIR/poste-power/state.json` (lost at the machine's restart, kept when the daemon
-restarts). The unit (`systemd/poste-power.service`) runs with `Nice=19` and `MemoryMax=64M`.
+restarts). The unit (`systemd/poste-power.service`) runs with `Nice=19` and `MemoryMax=128M`.
 
 ## Not installing it on a machine
 
@@ -71,6 +96,6 @@ In this machine's `~/.config/poste/config.toml`: `poste sys module disable power
 ## Development
 
 Variables RESERVED FOR TESTS: `POSTE_POWER_SUPPLY_DIR` (fake `power_supply` in a temporary folder) and
-`POSTE_POWER_NOTIFY` (replaces `omarchy-notification-send`). The tests (`cargo test -p poste-power`):
+`POSTE_POWER_NOTIFY` (replaces `omarchy-notification-send`), `POSTE_POWER_SYSTEMCTL`. The tests (`cargo test -p poste-power`):
 thresholds and re-arming (`src/engine.rs`), reading of a fake tree (`src/supply.rs`), successive
 passes (`src/lib.rs`), complete binary with fake notifications (`tests/cli.rs`).

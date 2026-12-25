@@ -1,24 +1,33 @@
-//! Power module of poste: battery and disk alerts, through a light user daemon.
+//! Power module of poste: battery, disk and service alerts, and the hardware history, through a
+//! light user daemon.
 //! Run with `poste power <command>` (help: `USAGE`).
 
 pub mod config;
 pub mod disk;
 pub mod engine;
+pub mod hardware;
+pub mod history;
 pub mod notify;
 pub mod supply;
+pub mod units;
 
 use config::Config;
 use engine::{Alert, Key, State, Urgency};
 use poste_core::Env;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-pub const USAGE: &str = "Power module of poste: battery and disk alerts.
+pub const USAGE: &str = "Power module of poste: battery, disk and service alerts, hardware history.
 
     poste power status    battery, mains, disks, thresholds and alerts already sent
     poste power test      sends a sample notification
     poste power check     one pass: sends the alerts that are due
     poste power watch     the daemon (one pass every 60 s; unit poste-power.service)
+    poste power history [battery|wear|ssd|temp|disk] [--since <date>] [--json]
+                          what the daemon recorded (last 7 days by default); date: anything
+                          date -d understands ('3 days ago', '2026-01-01'...)
+    poste power services  state of poste's own systemd units
 
 Thresholds: ~/.config/poste/power.toml (see the module's README).";
 
@@ -46,6 +55,11 @@ fn save_state(file: &Path, st: &State) {
     if std::fs::write(&tmp, serde_json::to_string(st).unwrap_or_default()).is_ok() {
         let _ = std::fs::rename(&tmp, file);
     }
+}
+
+/// Folder of the hardware history.
+pub fn history_dir(env: &Env) -> PathBuf {
+    env.state_dir().join("power")
 }
 
 fn now_secs() -> f64 {
@@ -156,6 +170,92 @@ fn cmd_status(env: &Env, cfg: &Config) -> i32 {
     0
 }
 
+fn user_date(s: &str) -> Option<u64> {
+    hardware::output(&"date".into(), &["-d", s, "+%s"])?
+        .trim()
+        .parse()
+        .ok()
+}
+
+/// `25/12 14:05`, local time, of an RFC 3339 date in UTC.
+fn local(t: &str) -> String {
+    let n = |r: std::ops::Range<usize>| t.get(r).and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
+    let days = poste_core::time::days_from_civil(n(0..4), n(5..7), n(8..10));
+    let secs: libc::time_t = days * 86_400 + n(11..13) * 3600 + n(14..16) * 60 + n(17..19);
+    // SAFETY: both pointers are valid local variables; localtime_r fills `tm`.
+    let tm = unsafe {
+        let mut tm: libc::tm = std::mem::zeroed();
+        libc::localtime_r(&secs, &mut tm);
+        tm
+    };
+    format!(
+        "{:02}/{:02} {:02}:{:02}",
+        tm.tm_mday,
+        tm.tm_mon + 1,
+        tm.tm_hour,
+        tm.tm_min
+    )
+}
+
+fn cmd_history(env: &Env, args: &[String]) -> i32 {
+    let (mut kind, mut since, mut json) = (None, "7 days ago", false);
+    let mut it = args.iter().map(String::as_str);
+    while let Some(a) = it.next() {
+        match a {
+            "--json" => json = true,
+            "--since" => match it.next() {
+                Some(v) => since = v,
+                None => {
+                    eprintln!("poste power history: --since needs a date");
+                    return 2;
+                }
+            },
+            k if history::KINDS.contains(&k) => kind = Some(k),
+            _ => {
+                eprintln!(
+                    "poste power history: unknown {a} (expected: {})",
+                    history::KINDS.join(", ")
+                );
+                return 2;
+            }
+        }
+    }
+    let Some(from) = user_date(since) else {
+        eprintln!("poste power history: unreadable date: {since}");
+        return 2;
+    };
+    let mut buf = String::new();
+    for v in history::load(&history_dir(env), kind, from) {
+        if json {
+            buf.push_str(&v.to_string());
+        } else {
+            buf.push_str(&history::render(&v, &local(v["t"].as_str().unwrap_or(""))));
+        }
+        buf.push('\n');
+    }
+    if buf.is_empty() {
+        eprintln!("poste power history: nothing recorded in this period");
+    }
+    // A closed pipe (`| head`) is not an error.
+    let _ = std::io::stdout().write_all(buf.as_bytes());
+    0
+}
+
+/// Exit code 1 if a unit has a problem.
+fn cmd_services(env: &Env) -> i32 {
+    let list = units::installed(&env.manifest_file());
+    let bad = units::problems(&units::systemctl(), &list);
+    for u in &list {
+        if !bad.contains_key(u) {
+            println!("  ok       {u}");
+        }
+    }
+    for (u, why) in &bad {
+        println!("  PROBLEM  {u}: {why}");
+    }
+    i32::from(!bad.is_empty())
+}
+
 fn cmd_test() -> i32 {
     let a = Alert {
         key: Key::Low,
@@ -206,21 +306,46 @@ pub fn run(argv: &[String]) -> i32 {
             println!("{} alert(s) sent.", sent.len());
             0
         }
-        "watch" => loop {
-            // Reloaded at each pass: editing power.toml does not require a restart.
-            let cfg = Config::load(&env).unwrap_or_else(|e| {
-                eprintln!("poste power: {e:#} (previous settings kept)");
-                cfg.clone()
-            });
-            pass(
-                &cfg,
-                &supply::supply_dir(),
-                &state_file(&env),
-                now_secs(),
-                &notify::send,
-            );
-            std::thread::sleep(Duration::from_secs(cfg.interval));
-        },
+        "history" => cmd_history(&env, &argv[1..]),
+        "services" => cmd_services(&env),
+        "watch" => {
+            let started = Instant::now();
+            let mut watch = units::Watch::default();
+            loop {
+                // Reloaded at each pass: editing power.toml does not require a restart.
+                let cfg = Config::load(&env).unwrap_or_else(|e| {
+                    eprintln!("poste power: {e:#} (previous settings kept)");
+                    cfg.clone()
+                });
+                pass(
+                    &cfg,
+                    &supply::supply_dir(),
+                    &state_file(&env),
+                    now_secs(),
+                    &notify::send,
+                );
+                if let Err(e) = history::record(
+                    &history_dir(&env),
+                    &hardware::Sources::system(),
+                    &cfg.disk.paths,
+                    now_secs() as u64,
+                    &notify::send,
+                ) {
+                    eprintln!("poste power: history: {e:#}");
+                }
+                watch.step(
+                    started.elapsed().as_secs(),
+                    || {
+                        units::problems(
+                            &units::systemctl(),
+                            &units::installed(&env.manifest_file()),
+                        )
+                    },
+                    &notify::send,
+                );
+                std::thread::sleep(Duration::from_secs(cfg.interval));
+            }
+        }
         _ => {
             println!("{USAGE}");
             2
