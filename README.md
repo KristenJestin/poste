@@ -363,7 +363,8 @@ poste-data/
     `"rest": { "others": "line" }` leaves on every screen but the main one its workspaces alone, a
     line against the top edge that takes no room from the windows (`"island"`, the default: the
     whole island; an output's name instead of `others` is for that one); the launcher, the
-    settings, the volume still come there;
+    settings, the volume still come there. `"bottom": true` in `rest` puts that line against the
+    bottom edge too, on every screen;
   - one page per module that declares one (`settings` in its `island.json`).
 - `repo`, `data` and `source` stay in `config.toml`, never in `poste.toml`.
 

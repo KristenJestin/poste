@@ -12,8 +12,10 @@ Row {
   required property var host
   required property string screenName
   required property int offset
-  // Alone against the top edge of the screen, over any wallpaper or window (IslandWindow.qml, topLine).
-  property bool atTop: false
+  // Alone against an edge of the screen, "top" or "bottom", over any wallpaper or window
+  // (IslandWindow.qml, EdgeLine): flat against it, round on the other side.
+  property string edge: ""
+  readonly property bool alone: edge !== ""
   spacing: 4
   height: 9
 
@@ -36,23 +38,30 @@ Row {
 
       // A thin dark edge sets it off from what is under it.
       Rectangle {
-        visible: line.atTop && !cell.divider
-        y: 0
+        visible: line.alone && !cell.divider
+        y: line.edge === "bottom" ? parent.height - height : 0
         x: -1
         width: parent.width + 2
-        height: 5
-        radius: 2.5
+        height: 4
+        topLeftRadius: line.edge === "bottom" ? 3 : 0
+        topRightRadius: topLeftRadius
+        bottomLeftRadius: line.edge === "top" ? 3 : 0
+        bottomRightRadius: bottomLeftRadius
         color: Qt.rgba(0, 0, 0, 0.35)
       }
       Rectangle {
         visible: !cell.divider
-        // Against the bottom of the hit area, itself against the bottom edge of the island; or its top.
-        y: line.atTop ? 1 : parent.height - height - 1
+        // Against the bottom of the hit area, itself against the bottom edge of the island; alone,
+        // against the edge of the screen.
+        y: line.edge === "top" ? 0 : parent.height - height - (line.alone ? 0 : 1)
         width: parent.width
         height: 3
-        radius: 1.5
+        topLeftRadius: line.edge === "top" ? 0 : line.alone ? 2 : 1.5
+        topRightRadius: topLeftRadius
+        bottomLeftRadius: line.edge === "bottom" ? 0 : line.alone ? 2 : 1.5
+        bottomRightRadius: bottomLeftRadius
         color: cell.active ? line.host.colorAccent : line.host.colorText
-        opacity: cell.active ? 1 : mouse.containsMouse ? 0.9 : cell.occupied ? (line.atTop ? 0.75 : 0.5) : line.atTop ? 0.3 : 0.16
+        opacity: cell.active ? 1 : mouse.containsMouse ? 0.9 : cell.occupied ? (line.alone ? 0.75 : 0.5) : line.alone ? 0.3 : 0.16
         Behavior on color { ColorAnimation { duration: 300 * line.host.motionScale } }
         Behavior on opacity { NumberAnimation { duration: 200 * line.host.motionScale } }
       }

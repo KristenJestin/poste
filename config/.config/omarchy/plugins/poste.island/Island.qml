@@ -45,7 +45,8 @@ Item {
   // What a screen shows at rest: "island", or "line", its workspaces alone against the top edge,
   // over the windows. The views open the same way on both. Setting of this machine (settings.json,
   // key "rest", Bandeau.qml): { "others": "line" }, every screen but the main one; an output's name
-  // instead of "others" is for that one.
+  // instead of "others" is for that one. "bottom": true, the workspaces against the bottom edge too,
+  // on every screen.
   readonly property var restSettings: Bandeau.section("rest")
   function lineOnly(screenName) {
     var name = String(screenName)

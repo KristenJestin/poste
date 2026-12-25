@@ -126,6 +126,7 @@ PanelWindow {
     Region { item: besideEdge }
     Region { item: capture }
     Region { item: topLine }
+    Region { item: bottomLine }
     Region { x: capture.x + recCard.x; y: capture.y + recCard.y; width: recCard.visible ? recCard.width : 0; height: recCard.visible ? recCard.height : 0 }
     Region { x: besideClock.cardRect.x; y: besideClock.cardRect.y; width: besideClock.cardRect.width; height: besideClock.cardRect.height }
     Region { x: besideEdge.cardRect.x; y: besideEdge.cardRect.y; width: besideEdge.cardRect.width; height: besideEdge.cardRect.height }
@@ -258,25 +259,29 @@ PanelWindow {
     }
   }
 
-  // The workspaces alone, where the screen shows nothing else.
-  Item {
-    id: topLine
-    readonly property bool shown: window.lineOnly && island.tucked && !window.covered
+  // The workspaces alone, against an edge of the screen.
+  component EdgeLine: Item {
+    id: edgeLine
+    required property string edge
+    property bool shown: false
     x: (parent.width - width) / 2
-    width: shown ? topWorkspaces.implicitWidth : 0
-    height: shown ? topWorkspaces.height : 0
+    y: edge === "bottom" ? parent.height - height : 0
+    width: shown ? workspaces.implicitWidth : 0
+    height: shown ? workspaces.height : 0
     WorkspaceLine {
-      id: topWorkspaces
+      id: workspaces
       anchors.horizontalCenter: parent.horizontalCenter
-      atTop: true
+      edge: edgeLine.edge
       host: window.host
       screenName: window.screenName
       offset: window.offset
-      opacity: topLine.shown ? 1 : 0
+      opacity: edgeLine.shown ? 1 : 0
       visible: opacity > 0.01
       Behavior on opacity { NumberAnimation { duration: 200 * window.host.motionScale; easing.type: Easing.InOutQuad } }
     }
   }
+  EdgeLine { id: topLine; edge: "top"; shown: window.lineOnly && island.tucked && !window.covered }
+  EdgeLine { id: bottomLine; edge: "bottom"; shown: window.host.restSettings.bottom === true && !window.surfaceOpen && !window.covered }
 
   Rectangle {
     id: island

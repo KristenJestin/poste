@@ -173,6 +173,8 @@ def island_page(doc):
                     "subtitle": "Beside the main one. Workspaces: their line alone, no room taken from the windows",
                     "value": "line" if section(doc, "rest").get("others") == "line" else "island",
                     "options": [{"value": "island", "label": "Island"}, {"value": "line", "label": "Workspaces"}]})
+    rows.insert(1, {"id": "rest:bottom", "type": "switch", "title": "Workspaces at the bottom too",
+                    "subtitle": "On every screen", "value": section(doc, "rest").get("bottom") is True})
     shown = section(doc, "shown")
     rows.append({"id": "note:shown", "type": "note", "title": "On which screen", "subtitle": "Active: the one you are using"})
     for name, title, text, default in SHOWN:
@@ -231,6 +233,8 @@ def settings_set(page, key, value):
         section(doc, "shown")[key.partition(":")[2]] = value
     elif page == "island" and key == "rest:others" and value in ("island", "line"):
         section(doc, "rest")["others"] = value
+    elif page == "island" and key == "rest:bottom":
+        section(doc, "rest")["bottom"] = value is True
     elif page == "island":
         island_set(section(doc, "beside"), key, value)
     elif page == "notifications" and key in [t[0] for t in TIMES] and isinstance(value, (int, float)):
