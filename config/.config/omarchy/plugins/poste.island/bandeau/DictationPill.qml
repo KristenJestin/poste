@@ -1,7 +1,7 @@
 import QtQuick
 import "../components"
 
-// The dictation pill, alone at the bottom of the active screen, the same for all the sources
+// The dictation pill, alone at the bottom of the screen, the same for all the sources
 // (SUPER+A Vocaline or voxtype, or any source of the island's 'dictation' slot). All the dictation
 // is in it: the red microphone, then the red voice wave (the most recent level on the right)
 // while listening, or three pulsing dots during the transcription, then the dictated text when the

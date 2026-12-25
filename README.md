@@ -347,16 +347,19 @@ poste-data/
 - **The island's settings** (the gear of the control center, "Island settings" in the launcher,
   `omarchy-shell poste.island settings`) change what a machine chooses, without a file to edit:
   - add-ons and modules: `poste sys addons|module enable|disable`, then `poste sys setup --yes`;
-  - what shows around the clock, how long notifications stay, the sounds:
+  - what shows around the clock, what passes on which screen, how long notifications stay, the sounds:
     `~/.config/poste-island/settings.json`, this machine's, read again as soon as it changes. By
     hand: `{ "beside": { "order": ["flottille", "timers"], "places": { "flottille": "edge" }, "screens": { "music":
-    "main" } }, "notifications": { "normal": 8, "low": 5, "critical": 30, "request": 30 }, "sounds":
+    "main" } }, "shown": { "volume": "all" }, "notifications": { "normal": 8, "low": 5, "critical": 30, "request": 30 }, "sounds":
     { "enabled": true, "volume": 1, "muted": ["lock"] } }`, every key optional. `beside` is about what
     shows around the clock: `remote`, `music`, `battery`, `timers`, and a module by its name.
     `places` puts one at the `"left"` of the clock (the default of the first three), at its
     `"right"` or at the right `"edge"` of the screen; `order` goes from left to right;
     `screens` gives one its own: `"main"` (the middle one, from left to right; the
-    default of a module), `"all"` (of the rest) or an output's name;
+    default of a module), `"all"` (of the rest) or an output's name.
+    `shown` says where what passes shows (`volume`, `brightness`, `messages`, `dictation`,
+    `notifications`): `"active"` (the screen in use, the default), `"main"` (that of the
+    notifications), `"all"` or an output's name;
   - one page per module that declares one (`settings` in its `island.json`).
 - `repo`, `data` and `source` stay in `config.toml`, never in `poste.toml`.
 

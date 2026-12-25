@@ -40,9 +40,9 @@ PanelWindow {
   readonly property bool moduleOpen: wifiOpen || bluetoothOpen || audioOpen || vpnOpen || tailscaleOpen || settingsOpen
   readonly property bool surfaceOpen: playerOpen || controlsOpen || notificationsOpen || launcherOpen || menuOpen || moduleOpen || askOpen || usageOpen
   readonly property bool restPill: !surfaceOpen
-  // A bar OSD (volume, brightness) on this screen: the resting island turns into it for a moment.
+  // A bar OSD (volume, brightness), when this screen is one that shows it: the resting island turns into it for a moment.
   readonly property var osd: host.bandeau.osd
-  readonly property bool osdIn: restPill && focusedScreen && host.bandeau.osdOpen && !!osd.hasProgress
+  readonly property bool osdIn: restPill && host.bandeau.osdOpen && !!osd.hasProgress && host.bandeau.showsOn(host.bandeau.osdKind, screenName)
 
   Connections {
     target: window.host

@@ -18,6 +18,13 @@ TIMES = [  # seconds; the same defaults as Bandeau.qml
     ("critical", 30, "Critical", ""),
     ("request", 30, "Questions", "A notification that waits for an answer"),
 ]
+SHOWN = [  # what passes; the same defaults as Bandeau.qml (shownScreen)
+    ("volume", "Volume", "", "active"),
+    ("brightness", "Brightness", "", "active"),
+    ("messages", "Messages", "Music, power profile", "active"),
+    ("dictation", "Dictation", "", "active"),
+    ("notifications", "Notifications", "", "main"),
+]
 EVENTS = [
     ("notification", ["notification"], "Notification", "Critical ones and the apps chosen in sounds.json"),
     ("timer", ["timer-done"], "Timer done", ""),
@@ -154,6 +161,14 @@ def island_page(doc):
                                      {"value": "edge", "label": "Edge"}],
                          "also": {"id": "screen:" + name, "value": screen, "options": options},
                          "move": {"id": "move:" + name, "up": i > 0, "down": i < len(mine) - 1}})
+    shown = section(doc, "shown")
+    rows.append({"id": "note:shown", "type": "note", "title": "On which screen", "subtitle": "Active: the one you are using"})
+    for name, title, text, default in SHOWN:
+        screen = shown.get(name) or default
+        options = [{"value": "active", "label": "Active"}, {"value": "main", "label": "Main"}, {"value": "all", "label": "All"}]
+        if screen not in ("active", "main", "all"):
+            options.append({"value": screen, "label": "Other"})  # an output named by hand
+        rows.append({"id": "shown:" + name, "type": "choice", "title": title, "subtitle": text, "value": screen, "options": options})
     return rows
 
 
@@ -200,7 +215,9 @@ def sounds_page(doc):
 
 def settings_set(page, key, value):
     doc = read(FILE)
-    if page == "island":
+    if page == "island" and key in ["shown:" + s[0] for s in SHOWN] and isinstance(value, str):
+        section(doc, "shown")[key.partition(":")[2]] = value
+    elif page == "island":
         island_set(section(doc, "beside"), key, value)
     elif page == "notifications" and key in [t[0] for t in TIMES] and isinstance(value, (int, float)):
         section(doc, page)[key] = max(1, min(120, value))

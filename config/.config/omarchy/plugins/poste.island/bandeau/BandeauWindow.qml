@@ -10,19 +10,19 @@ import Quickshell.Hyprland
 //
 // At the top, the stack, just under the bottom edge of the island as it is drawn: it follows its
 // spring frame by frame, so it goes down under a view that opens and goes up when it
-// closes, without ever covering it: the OSD, on the active screen.
+// closes, without ever covering it: the OSD. Which screens show it, the notifications and the
+// dictation is a setting (Bandeau.qml, showsOn).
 //
 // At the top left, the notifications: they come from outside, they have nothing to do with the
 // island. Against the top of the screen, at the margin of the windows (Hyprland's gaps_out). A
 // notification stays on the screen where it appeared (rule of the service).
 //
-// At the bottom of the active screen, alone: the dictation pill (microphone, wave, dictated text).
+// At the bottom of the screen, alone: the dictation pill (microphone, wave, dictated text).
 PanelWindow {
   id: win
   required property var bandeau
 
   readonly property string screenName: screen ? String(screen.name) : ""
-  readonly property bool focused: bandeau.focusedScreen === "" || bandeau.focusedScreen === screenName
 
   // Top of the stack: a gap under this screen's island (the top of the screen without an island).
   readonly property real stackTop: (bandeau.islandEdges[screenName] || 0) + bandeau.islandGap
@@ -70,7 +70,7 @@ PanelWindow {
     bandeau: win.bandeau
     // An OSD with a bar (volume, brightness) shows in the island itself (IslandWindow.qml, osdRow);
     // only the message ones (music) stay here.
-    active: win.focused && win.bandeau.osdOpen && !win.bandeau.osd.hasProgress
+    active: win.bandeau.showsOn("messages", win.screenName) && win.bandeau.osdOpen && !win.bandeau.osd.hasProgress
     anchors.horizontalCenter: parent.horizontalCenter
     y: win.stackTop
   }
@@ -91,7 +91,7 @@ PanelWindow {
   DictationPill {
     id: pill
     bandeau: win.bandeau
-    active: win.focused && win.bandeau.dictActive
+    active: win.bandeau.showsOn("dictation", win.screenName) && win.bandeau.dictActive
     maxTextWidth: Math.max(200, Math.min(640, win.width * 0.5))
     anchors.horizontalCenter: parent.horizontalCenter
     y: win.height - win.bandeau.bottomMargin - height

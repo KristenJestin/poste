@@ -282,7 +282,10 @@ Item {
   }
 
   HoverHandler { id: columnHover }
-  readonly property bool paused: columnHover.hovered || writing
+  readonly property bool holds: columnHover.hovered || writing
+  onHoldsChanged: bandeau.holdNotifications(screenName, holds)
+  Component.onDestruction: bandeau.holdNotifications(screenName, false)
+  readonly property bool paused: holds || bandeau.notificationsHeld
 
   // The place of each card that is not leaving (uid -> { y, w, h }), and the size of the whole.
   readonly property var layout: placeCards(cardsRev, sizesRev)

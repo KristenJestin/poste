@@ -1280,8 +1280,8 @@ Item {
   // the island, with the OSD and the dictated text. The service registers its model there and keeps all the
   // logic: which screen a toast goes to, how long it stays, what a click does.
 
-  // The toasts all go to one screen, whatever has the focus, with no screen to
-  // name per machine: the middle one from left to right, the laptop's included
+  // The toasts all go to one screen, whatever has the focus, unless the island's settings say
+  // otherwise (Bandeau.qml, shownScreen): the middle one from left to right, the laptop's included
   // (a laptop between two screens is the primary one); of two, the external one.
   // Virtual screens (HEADLESS, Navette's) never.
   readonly property string primaryScreenName: {
@@ -1303,11 +1303,12 @@ Item {
   function popupKey(row) { return String(row.originalId) + ":" + String(row.timestamp) }
   function claimScreen(row) {
     if (popupModel.count === 0) popupScreens = ({})
-    popupScreens[popupKey(row)] = primaryScreenName
+    popupScreens[popupKey(row)] = Bandeau.shownScreen("notifications") || "*"
     popupScreensRev++
   }
   function popupOnScreen(key, screenName) {
     var owner = popupScreens[key]
+    if (owner === "*") return true
     var known = false
     for (var i = 0; i < Quickshell.screens.length; i++)
       if (String(Quickshell.screens[i].name) === owner) known = true

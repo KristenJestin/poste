@@ -686,7 +686,7 @@ Item {
   // `transcribing` (ending in progress), `level` (current level from 0 to 1;
   // the source updates it at its own pace and smooths it if it is slow), `finals` (frozen text
   // of the dictation) and `partial` (sentence in progress). The microphone, the wave and the text, if any,
-  // go in the pill at the bottom of the active screen (the banner, bandeau/).
+  // go in the pill at the bottom of the screen (the banner, bandeau/).
   property var dictationItems: []
   function collectDictations() {
     var list = []

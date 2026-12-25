@@ -21,7 +21,7 @@ import "file:///usr/share/omarchy/shell/plugins/osd/OsdModel.js" as OsdModel
 //   the OSD. The island is never covered or enlarged.
 // - At the top left, against the top of the screen, the notifications (three at most, in a
 //   column that grows downward, see NotificationView.qml).
-// - At the bottom of the active screen, alone, the dictation pill: the microphone and the wave while
+// - At the bottom of the screen, alone, the dictation pill: the microphone and the wave while
 //   listening, the dots during the transcription, then the dictated text when the source gives some.
 //
 // Who feeds it:
@@ -66,7 +66,7 @@ Singleton {
 
   // ---------------------------------------------------------------- settings
   // ~/.config/poste-island/settings.json, this machine's, written by the island's settings
-  // (bin/poste-settings): { "beside": { "order", "places", "screens" }, "notifications": { "normal", "low",
+  // (bin/poste-settings): { "beside": { "order", "places", "screens" }, "shown": (showsOn), "notifications": { "normal", "low",
   // "critical", "request" } (seconds), "sounds": … (bin/poste-sfx) }. Missing or malformed: the defaults.
   property var settings: ({})
   function section(name) { var s = settings[name]; return s && typeof s === "object" ? s : ({}) }
@@ -118,6 +118,35 @@ Singleton {
     // An even count: of the two middle ones, the one that is not the laptop's.
     if (list.length % 2 === 0 && String(list[mid].name).startsWith("eDP")) mid++
     return String(list[mid].name)
+  }
+
+  // Where each thing that passes shows, by its name in settings.json (key "shown"): "volume",
+  // "brightness" (and the keyboard's light), "messages" (music, power profile…), "dictation",
+  // "notifications". "active": the screen in use (the default), "main": the primary one (the default of
+  // the notifications), "all", or an output's name (one that is not plugged in: the primary one).
+  // "" when it is every screen.
+  function shownScreen(what) {
+    var set = String(section("shown")[what] || (what === "notifications" ? "main" : "active"))
+    if (set === "all") return ""
+    if (set === "active") return focusedScreen || primaryScreen
+    return Quickshell.screens.some(function(s) { return String(s.name) === set }) ? set : primaryScreen
+  }
+  function showsOn(what, screenName) {
+    var where = shownScreen(what)
+    return where === "" || where === String(screenName)
+  }
+  readonly property string osdKind: !osd.hasProgress ? "messages" : /^(volume|mute)/.test(osd.iconKey) ? "volume" : "brightness"
+
+  // The screens where the pointer or the writing holds the notifications: shown on several screens,
+  // they stay on all of them.
+  property var holding: ({})
+  readonly property bool notificationsHeld: Object.keys(holding).length > 0
+  function holdNotifications(screenName, on) {
+    if ((holding[screenName] === true) === on) return
+    var next = Object.assign({}, holding)
+    if (on) next[screenName] = true
+    else delete next[screenName]
+    holding = next
   }
 
   // ---------------------------------------------------------------- OSD
@@ -297,8 +326,7 @@ Singleton {
     // Unique key from one run to the next (the time, like the service): a card still
     // leaving cannot be mistaken for a new one.
     function popupKey(row) { return String(row.originalId) + ":" + String(row.timestamp) }
-    // Like the service: the notifications on the primary screen (the OSD and the dictation follow the focus).
-    function popupOnScreen(key, screenName) { return root.primaryScreen === "" || root.primaryScreen === String(screenName) }
+    function popupOnScreen(key, screenName) { return root.showsOn("notifications", screenName) }
     function durationFor(urgency, expireTimeout) { return 6000 }
     function present(row) {
       return { title: row.summary, body: row.body, icon: "", crop: false, glyph: row.glyph,
