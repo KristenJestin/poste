@@ -352,7 +352,8 @@ poste-data/
     hand: `{ "beside": { "order": ["flottille", "timers"], "places": { "flottille": "edge" }, "screens": { "music":
     "main" } }, "shown": { "volume": "all" }, "notifications": { "normal": 8, "low": 5, "critical": 30, "request": 30 }, "sounds":
     { "enabled": true, "volume": 1, "muted": ["lock"] } }`, every key optional. `beside` is about what
-    shows around the clock: `remote`, `music`, `battery`, `timers`, and a module by its name.
+    shows around the clock: `remote`, `music`, `battery`, `transfers` (files being sent with
+    Taildrop for more than 3 s), `timers`, and a module by its name.
     `places` puts one at the `"left"` of the clock (the default of the first three), at its
     `"right"` or at the right `"edge"` of the screen; `order` goes from left to right;
     `screens` gives one its own: `"main"` (the middle one, from left to right; the
@@ -389,7 +390,8 @@ poste's file manager is [Strata](https://github.com/lgse/strata), its upstream r
   service ('Show in folder' of browsers and GTK apps) and the file chooser of the portal (Open and
   Save dialogs, through `strata --install-portal`; `--uninstall-portal` goes back);
 - Taildrop in its context menu, an external file provider (`~/.config/strata/providers/taildrop/`):
-  'Send to <device>' with one device online, a 'Send with Taildrop' submenu with several. A folder goes as a zip of it; the
+  'Send to <device>' with one device online, a 'Send with Taildrop' submenu with several. A folder goes as a zip of it; the island
+  shows how far a long one is; the
   send runs detached and ends in a notification. Real files, not links (Strata refuses them).
   Needs the user to be a Tailscale operator (`sudo tailscale set --operator=$USER`, once).
 

@@ -53,6 +53,8 @@ Item {
     // Wireless devices below 15 % (DevicesState.qml).
     var lows = host.devices ? host.devices.low : []
     for (var d = 0; d < lows.length; d++) out.push({ kind: "device", key: "device:" + lows[d].key, device: lows[d], rank: 0.5, order: d })
+    // Files being sent with Taildrop (TransferState.qml).
+    if (host.transfer && host.transfer.shown) out.push({ kind: "transfer", key: "transfer", rank: 2.5, order: 0 })
     var ts = host.allTimers || []
     for (var i = 0; i < ts.length; i++) {
       var t = ts[i]
@@ -109,6 +111,7 @@ Item {
     else if (a.kind === "battery" && host.battery.profileGlyph !== "") t = "100 %   "
     else if (a.kind === "battery" || a.kind === "device") t = "100 %"
     else if (a.kind === "music") return 96
+    else if (a.kind === "transfer") t = host.transfer.zipping ? "Zipping…" : "100 %"
     else if (a.kind === "obs") return 120
     else if (a.kind === "remote") {
       // The text the bubble shows (ActivityBubble.qml), plus the mic while a mode runs on the desk.
@@ -359,6 +362,7 @@ Item {
             elide: Text.ElideMiddle
             text: moreRow.modelData.kind === "timer" ? (moreRow.modelData.timer.label || "Timer") + "  ·  " + (moreRow.modelData.timer.done ? "Done" : strip.host.formatLeft(strip.host.timerLeft(moreRow.modelData.timer)))
               : moreRow.modelData.kind === "ai" ? moreRow.modelData.conv.question
+              : moreRow.modelData.kind === "transfer" ? strip.host.transfer.name
               : moreRow.modelData.kind === "remote" ? (strip.host.remote ? strip.host.remote.peer : "")
               : moreRow.modelData.kind === "music" ? (strip.host.player ? String(strip.host.player.trackTitle || "Music") : "Music")
               : "Battery"

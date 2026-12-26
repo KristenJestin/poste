@@ -892,12 +892,12 @@ Item {
   //              by default "left" for "remote", "music" and "battery", "right" for the rest;
   //   "screens"  { <name>: "main" (the middle one), "all" or an output's name (one that is not
   //              plugged in: the main one) }; by default "main" for a module, "all" for the rest.
-  readonly property var besideKinds: ({ remote: ["remote"], music: ["music"], battery: ["battery", "device"], timers: ["timer"] })
+  readonly property var besideKinds: ({ remote: ["remote"], music: ["music"], battery: ["battery", "device"], transfers: ["transfer"], timers: ["timer"] })
   readonly property var besideSettings: Bandeau.section("beside")
   readonly property var besideNames: {
     var order = Array.isArray(besideSettings.order) ? besideSettings.order : []
     var place = function(n) { var i = order.indexOf(n); return i === -1 ? order.length : i }
-    var names = ["remote", "music", "battery"].concat(besideItems.map(function(b) { return b.name }), ["timers"])
+    var names = ["remote", "music", "battery"].concat(besideItems.map(function(b) { return b.name }), ["transfers", "timers"])
     return names.map(function(n, i) { return { name: n, at: place(n), i: i } })
       .sort(function(a, b) { return a.at - b.at || a.i - b.i }).map(function(o) { return o.name })
   }
@@ -965,6 +965,9 @@ Item {
   // The battery (island activity, laptops only): BatteryState.qml.
   BatteryState { id: batteryState; profile: powerProfileState }
   readonly property var battery: batteryState
+  // The files being sent with Taildrop (island activity): TransferState.qml.
+  TransferState { id: transferState; watching: root.tsConnected }
+  readonly property var transfer: transferState
   // Processor and memory (control center): SystemStats.qml.
   SystemStats { id: systemStats }
   readonly property var stats: systemStats
@@ -1348,6 +1351,8 @@ Item {
       return "ok"
     }
     // omarchy-shell poste.island usage: detail of Claude Code consumption.
+    // omarchy-shell poste.island zipping <folder> <pid>: a folder being zipped to be sent, until <pid> ends.
+    function zipping(folder: string, pid: string): string { return root.transfer.zip(folder, pid) }
     // omarchy-shell poste.island batterySim "charging 75" | "low 15" | "critical 6" | "off":
     // simulates a battery (to see its activity on a PC that has none).
     function batterySim(spec: string): string { return root.battery.simulate(spec) }

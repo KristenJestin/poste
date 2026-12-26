@@ -7,6 +7,7 @@ import Quickshell.Widgets
 //     the progress that goes around the edge;
 //   AI: the question, where it stands (or the start of the answer), Open and
 //     stop / unpin;
+//   transfer: the file being sent, to which device, how far and how fast;
 //   battery: the gauge, the percentage and the estimated time;
 //   music: cover, title, artist, progress, previous / play / next; opened by a click, what
 //     plays next (UpNext.qml);
@@ -22,6 +23,7 @@ HoverCard {
   readonly property var device: activity ? activity.device || null : null
   readonly property var obs: host.obs
   readonly property var remote: kind === "remote" ? host.remote : null
+  readonly property var transfer: host.transfer
   // Source of the 'battery' block: the laptop's battery or a device.
   readonly property var batSrc: kind === "device" && device
     ? { percent: device.percent, charging: device.charging, color: device.color, glyph: device.glyph, label: device.name }
@@ -35,7 +37,7 @@ HoverCard {
 
   width: kind === "ai" ? 360 : kind === "music" ? 360 : kind === "obs" ? 330 : 320
   // Music without a known duration (YouTube…): no progress bar, shorter card.
-  height: kind === "remote" ? remoteCol.implicitHeight + 36 : kind === "obs" ? 132 : kind === "timer" ? 132 : kind === "battery" || kind === "device" ? 64 : kind === "music" ? Math.max(100, musicCard.implicitHeight) : aiCol.implicitHeight + 28
+  height: kind === "remote" ? remoteCol.implicitHeight + 36 : kind === "obs" ? 132 : kind === "transfer" ? transferCol.implicitHeight + 36 : kind === "timer" ? 132 : kind === "battery" || kind === "device" ? 64 : kind === "music" ? Math.max(100, musicCard.implicitHeight) : aiCol.implicitHeight + 28
   radius: kind === "battery" || kind === "device" ? height / 2 : 28
   border.width: kind === "timer" ? 0 : 1
   HoverHandler { id: hover }
@@ -237,6 +239,75 @@ HoverCard {
           else { card.conv.pinned = false; card.conv.unseen = false; card.done() }
         }
       }
+    }
+  }
+
+  // ================================================ files being sent
+  Column {
+    id: transferCol
+    visible: card.kind === "transfer"
+    x: 22
+    anchors.verticalCenter: parent.verticalCenter
+    width: parent.width - 44
+    spacing: 9
+    component Line: Item {
+      id: line
+      property string said: ""
+      property string aside: ""
+      property bool strong: false
+      width: transferCol.width
+      height: leftText.implicitHeight
+      Text {
+        id: leftText
+        width: parent.width - rightText.implicitWidth - 12
+        elide: Text.ElideMiddle
+        text: line.said
+        textFormat: Text.PlainText
+        color: line.strong ? card.host.colorText : card.host.colorMuted
+        font.family: card.host.uiFont
+        font.pixelSize: line.strong ? 14 : 12
+        font.weight: line.strong ? Font.DemiBold : Font.Normal
+        font.features: { "tnum": 1 }
+      }
+      Text {
+        id: rightText
+        anchors.right: parent.right
+        text: line.aside
+        textFormat: Text.PlainText
+        color: leftText.color
+        font: leftText.font
+      }
+    }
+    Line {
+      strong: true
+      said: card.transfer.name
+      aside: card.transfer.zipping ? "" : Math.floor(card.transfer.progress * 100) + " %"
+    }
+    Rectangle {
+      width: parent.width
+      height: 6
+      radius: 3
+      color: card.host.withAlpha(card.host.colorText, 0.12)
+      Rectangle {
+        width: parent.width * Math.max(0, Math.min(1, card.transfer.progress))
+        height: parent.height
+        radius: 3
+        color: card.transfer.stalled ? "#ff9f0a" : card.host.colorAccent
+        Behavior on width { NumberAnimation { duration: 900 } }
+      }
+    }
+    Line {
+      said: {
+        var t = card.transfer
+        if (t.zipping) return "Zipping the folder…"
+        return "To " + (t.peer || "a device") + (t.count > 1 ? "  ·  file " + t.position + " of " + t.count : "")
+      }
+      aside: card.transfer.stalled ? "Stalled" : card.transfer.msLeft > 0 ? card.host.formatLeft(card.transfer.msLeft) + " left" : ""
+    }
+    Line {
+      visible: !card.transfer.zipping
+      said: card.transfer.sizeText(card.transfer.sent) + " of " + card.transfer.sizeText(card.transfer.size)
+      aside: card.transfer.rate > 0 ? card.transfer.sizeText(card.transfer.rate) + "/s" : ""
     }
   }
 

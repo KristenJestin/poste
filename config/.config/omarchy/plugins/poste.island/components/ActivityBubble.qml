@@ -21,16 +21,18 @@ Rectangle {
   readonly property var device: activity.device || null
   readonly property var obs: host.obs
   readonly property var remote: kind === "remote" ? host.remote : null
+  readonly property var transfer: host.transfer
   readonly property bool remoteBusy: !!remote && (remote.phase === "starting" || remote.phase === "stopping")
 
   // ------------------------------------------------ state of the activity
   readonly property real timerLeft: timer ? host.timerLeft(timer) : 0
   readonly property real progress: kind === "timer" ? (timer.done ? 1 : timer.duration > 0 ? timerLeft / timer.duration : 0)
-    : kind === "battery" ? battery.percent : kind === "device" ? device.percent : 0
+    : kind === "battery" ? battery.percent : kind === "device" ? device.percent : kind === "transfer" ? transfer.progress : 0
   readonly property bool aiReady: !!conv && conv.unseen && !conv.busy
   readonly property color tint: kind === "battery" ? battery.color
     : kind === "device" ? device.color
     : kind === "obs" ? (obs.paused ? "#ffd60a" : "#ff453a")
+    : kind === "transfer" ? (transfer.stalled ? "#ff9f0a" : host.colorAccent)
     : kind === "remote" ? (!remote ? host.colorText : remote.phase === "incompatible" ? "#ff9f0a" : remote.phase === "mode" ? host.colorAccent : host.colorText)
     : kind === "music" ? host.mediaTint
     : kind === "timer" ? (timer.paused ? host.colorMuted : host.colorAccent)
@@ -39,6 +41,7 @@ Rectangle {
     if (kind === "music") return ""
     if (kind === "remote") return !remote ? "" : remote.phase === "starting" ? "Starting…" : remote.phase === "stopping" ? "Stopping…" : remote.phase === "incompatible" ? "Update" : remote.peer
     if (kind === "timer") return timer.done ? "Done" : host.formatLeft(timerLeft)
+    if (kind === "transfer") return transfer.zipping ? "Zipping…" : Math.floor(transfer.progress * 100) + " %"
     if (kind === "battery") return Math.round(battery.percent * 100) + " %"
     if (kind === "device") return Math.round(device.percent * 100) + " %"
     if (kind === "obs") return obs.recording ? (obs.paused ? "Paused" : host.formatLeft(obs.recordElapsed)) : "LIVE " + host.formatLeft(obs.streamElapsed)
@@ -103,7 +106,7 @@ Rectangle {
     ProgressRing {
       anchors.fill: parent
       // Battery as a capsule: its icon rather than the ring.
-      visible: bubble.kind === "timer" || ((bubble.kind === "battery" || bubble.kind === "device") && !bubble.compact)
+      visible: bubble.kind === "timer" || bubble.kind === "transfer" || ((bubble.kind === "battery" || bubble.kind === "device") && !bubble.compact)
       progress: bubble.progress
       color: bubble.tint
       track: bubble.host.withAlpha(bubble.tint, 0.22)
@@ -122,6 +125,23 @@ Rectangle {
         onRunningChanged: if (!running) recDot.opacity = 1
         NumberAnimation { to: 0.3; duration: 650; easing.type: Easing.InOutSine }
         NumberAnimation { to: 1; duration: 650; easing.type: Easing.InOutSine }
+      }
+    }
+    // Files being sent: a paper plane in the ring, breathing while a folder is zipped.
+    Glyph {
+      id: transferGlyph
+      anchors.centerIn: parent
+      visible: bubble.kind === "transfer"
+      glyph: "󰒊"
+      color: bubble.tint
+      fontFamily: bubble.host.fontFamily
+      pixelSize: 9
+      SequentialAnimation on opacity {
+        running: transferGlyph.visible && bubble.transfer.zipping
+        loops: Animation.Infinite
+        onRunningChanged: if (!running) transferGlyph.opacity = 1
+        NumberAnimation { to: 0.35; duration: 700; easing.type: Easing.InOutSine }
+        NumberAnimation { to: 1; duration: 700; easing.type: Easing.InOutSine }
       }
     }
     // Device: its icon (mouse, keyboard, headset), in the ring as a circle.

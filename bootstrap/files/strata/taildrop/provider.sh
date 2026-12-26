@@ -35,8 +35,12 @@ if [ "${1:-}" = --send ]; then
       exit 1
     fi
     # './': a name that starts with '@' or '-' means something else to bsdtar.
-    if ! err=$(bsdtar -cf "$dir/$name.zip" --format zip -H -s '|^\./||' -C "$(dirname -- "$p")" "./$name" 2>&1); then
-      notify-send -a Taildrop -u critical "Taildrop: $name not sent" "Its zip failed: ${err:0:300}"
+    bsdtar -cf "$dir/$name.zip" --format zip -H -s '|^\./||' -C "$(dirname -- "$p")" "./$name" 2>"$dir/error" &
+    zip=$!
+    # poste's island, when it runs, shows a long one.
+    omarchy-shell poste.island zipping "$name" "$zip" >/dev/null 2>&1 &
+    if ! wait "$zip"; then
+      notify-send -a Taildrop -u critical "Taildrop: $name not sent" "Its zip failed: $(head -c 300 "$dir/error")"
       exit 1
     fi
     send+=("$dir/$name.zip")
