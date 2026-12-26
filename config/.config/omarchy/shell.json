@@ -72,6 +72,9 @@
           "id": "omarchy.tailscale"
         },
         {
+          "id": "io.github.grichard99.omaproton-vpn"
+        },
+        {
           "appearance": "System",
           "contentDirection": "Auto",
           "defaultQuery": "in:inbox",
