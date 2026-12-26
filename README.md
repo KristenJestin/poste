@@ -389,7 +389,7 @@ poste's file manager is [Strata](https://github.com/lgse/strata), its upstream r
   service ('Show in folder' of browsers and GTK apps) and the file chooser of the portal (Open and
   Save dialogs, through `strata --install-portal`; `--uninstall-portal` goes back);
 - Taildrop in its context menu, an external file provider (`~/.config/strata/providers/taildrop/`):
-  'Send to <device>' with one device online, a 'Send with Taildrop' submenu with several; the
+  'Send to <device>' with one device online, a 'Send with Taildrop' submenu with several. A folder goes as a zip of it; the
   send runs detached and ends in a notification. Real files, not links (Strata refuses them).
   Needs the user to be a Tailscale operator (`sudo tailscale set --operator=$USER`, once).
 
