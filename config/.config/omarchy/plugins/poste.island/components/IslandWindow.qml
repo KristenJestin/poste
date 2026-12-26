@@ -472,6 +472,7 @@ PanelWindow {
       host: window.host
       screenName: window.screenName
       active: window.controlsOpen
+      trayMenu: trayMenuLayer
       opacity: window.controlsOpen ? 1 : 0
       visible: opacity > 0.01
       Behavior on opacity { NumberAnimation { duration: opacity > 0.5 ? 70 : 180 * window.host.motionScale; easing.type: Easing.InOutQuad } }
@@ -907,4 +908,14 @@ PanelWindow {
   readonly property bool besideOpened: besideLeft.opened || besideClock.opened || besideEdge.opened
   onBesideOpenedChanged: if (!besideOpened) besideGrab.armed = false
   function closeBeside() { besideLeft.close(); besideClock.close(); besideEdge.close() }
+
+  // The menu of a tray item, over everything: the island is only as tall as its panel.
+  TrayMenu {
+    id: trayMenuLayer
+    anchors.fill: parent
+    z: 10
+    host: window.host
+    onClosed: if (window.controlsOpen) controlCenter.forceActiveFocus()
+  }
+  onControlsOpenChanged: if (!controlsOpen) trayMenuLayer.close()
 }
