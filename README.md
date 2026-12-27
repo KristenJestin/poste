@@ -342,6 +342,10 @@ poste-data/
   excludes, for instance) goes in `<module>/` at the root of the data repository; the module
   reads it there through the `data` key, nothing is linked in `~`. Settings stay in `config/`.
 - `poste sys sync` does `git pull --ff-only` in the data repository in both modes (and in the clone in dev, or the latest version in release), then `setup`, then reloads the island and Hyprland if the pull or the version change touched them.
+- **Several tabs playing in Firefox or its family** (Zen, LibreWolf…): the browser announces a single
+  one to the system. The others show under it, on the music card and in the player view, from their
+  own sound streams: title, volume, mute, a click brings the window up. No pause for them: only the
+  browser could do it.
 - The island's launcher also reads `~/.config/poste-island/launcher/machine.json` (same format as
   `launcher.json`): the machine's own entries go there, put in place by `poste-data`.
 - **The island's settings** (the gear of the control center, "Island settings" in the launcher,

@@ -212,7 +212,8 @@ Rectangle {
     Image {
       id: cover
       anchors.fill: parent
-      source: bubble.kind === "music" ? bubble.host.mediaArt : ""
+      // The cover is the player's: none when only another tab of the browser plays.
+      source: bubble.kind === "music" && !bubble.host.onlyTabsPlay ? bubble.host.mediaArt : ""
       sourceSize.width: 48
       sourceSize.height: 48
       fillMode: Image.PreserveAspectCrop
@@ -229,9 +230,9 @@ Rectangle {
       pixelSize: 11
     }
   }
-  // Other players playing at the same time: their count on the cover's corner.
+  // Other players (or browser tabs) playing at the same time: their count on the cover's corner.
   Rectangle {
-    visible: bubble.kind === "music" && bubble.host.otherPlayingCount > 0
+    visible: bubble.kind === "music" && bubble.host.otherSoundCount > 0
     x: musicCover.x + musicCover.width - width / 2 - 1
     y: musicCover.y - height / 2 + 1
     width: Math.max(12, otherCount.implicitWidth + 6)
@@ -243,7 +244,7 @@ Rectangle {
     Text {
       id: otherCount
       anchors.centerIn: parent
-      text: "+" + bubble.host.otherPlayingCount
+      text: "+" + bubble.host.otherSoundCount
       color: bubble.host.colorAccentText
       font.family: bubble.host.uiFont
       font.pixelSize: 8
@@ -256,7 +257,7 @@ Rectangle {
     x: 9 + 20 + 10
     anchors.verticalCenter: parent.verticalCenter
     color: bubble.host.mediaTint
-    playing: bubble.kind === "music" && bubble.host.mediaPlaying
+    playing: bubble.kind === "music" && (bubble.host.mediaPlaying || bubble.host.onlyTabsPlay)
     bars: 4
     barWidth: 2.5
     maxHeight: 14

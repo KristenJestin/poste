@@ -185,8 +185,14 @@ Item {
     }
     return false
   }
+  // A browser has one stream per tab (BrowserTabs.qml): its player only gets its own tab's.
+  // A stream given for a player stands for itself.
   function streamsOf(p) {
     if (!p) return []
+    if (p.isStream) return p.audio ? [p] : []
+    return browserTabs.isFamily(p) ? browserTabs.streamsOf(p) : appStreamsOf(p)
+  }
+  function appStreamsOf(p) {
     return pwAllStreams.filter(function(n) { return n.audio && streamMatchesPlayer(n, p) })
   }
   function mprisVolumeOf(p) { return !!p && !!p.canControl && !!p.volumeSupported }
@@ -208,7 +214,11 @@ Item {
     v = Math.max(0, Math.min(1, v))
     var s = streamsOf(p)
     if (s.length > 0) {
-      for (var i = 0; i < s.length; i++) s[i].audio.volume = v
+      for (var i = 0; i < s.length; i++) {
+        s[i].audio.volume = v
+        // A muted tab can become the one its browser announces: its card has no mute button.
+        if (v > 0 && s[i].audio.muted) { s[i].audio.muted = false; browserTabs.forget(s[i]) }
+      }
     } else if (mprisVolumeOf(p)) {
       p.volume = v
     }
@@ -229,9 +239,18 @@ Item {
     return true
   }
 
-  // The shown player (the island's pill).
-  readonly property real playerVolume: volumeOf(player)
-  function wheelPlayerVolume(dy) { if (wheelVolumeOf(player, dy)) playerVolumeHint.restart() }
+  // Browser tabs that play beside the players: the browser only announces one of its tabs.
+  BrowserTabs { id: browserTabsState; host: root; players: root.mediaPlayers }
+  readonly property var browserTabs: browserTabsState
+  readonly property var playingTabs: browserTabs.tabs
+  readonly property bool onlyTabsPlay: !mediaPlaying && otherPlayingCount === 0 && playingTabs.length > 0
+  // What else plays than what the pill shows.
+  readonly property int otherSoundCount: otherPlayingCount + playingTabs.length - (onlyTabsPlay ? 1 : 0)
+
+  // What the pill shows: the player, or the tab that plays while it is paused.
+  readonly property var pillSound: onlyTabsPlay ? playingTabs[0] : player
+  readonly property real playerVolume: volumeOf(pillSound)
+  function wheelPlayerVolume(dy) { if (wheelVolumeOf(pillSound, dy)) playerVolumeHint.restart() }
   // Brief 'NN %' pill after a wheel notch (pill and card).
   readonly property bool playerVolumeHintShown: playerVolumeHint.running
   Timer { id: playerVolumeHint; interval: 1200 }

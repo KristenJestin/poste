@@ -68,5 +68,29 @@ Item {
         }
       }
     }
+    // Then the browser tabs that play beside the one it announces.
+    Repeater {
+      model: ScriptModel { values: view.host.playingTabs }
+      delegate: ColumnLayout {
+        id: tabEntry
+        required property var modelData
+        Layout.fillWidth: true
+        spacing: 0
+        Rectangle {
+          Layout.fillWidth: true
+          Layout.topMargin: 18
+          Layout.bottomMargin: 6
+          implicitHeight: 1
+          color: view.host.withAlpha(view.host.colorText, 0.08)
+        }
+        TabRow {
+          Layout.fillWidth: true
+          host: view.host
+          node: tabEntry.modelData
+          slider: true
+          onCloseRequested: view.closeRequested()
+        }
+      }
+    }
   }
 }

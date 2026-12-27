@@ -44,8 +44,8 @@ Item {
     if (rm) out.push({ kind: "remote", key: "remote", rank: rm.phase === "linked" ? 5.5 : -1, order: 0 })
     // Music: during playback, and 30 s after a pause (then it leaves).
     var p = host.player
-    if (p && String(p.trackTitle || "") !== "" && (host.mediaPlaying || musicLinger))
-      out.push({ kind: "music", key: "music", rank: host.mediaPlaying ? 3.5 : 6.5, order: 0 })
+    if (p && String(p.trackTitle || "") !== "" && (host.mediaPlaying || host.onlyTabsPlay || musicLinger))
+      out.push({ kind: "music", key: "music", rank: host.mediaPlaying || host.onlyTabsPlay ? 3.5 : 6.5, order: 0 })
     var b = host.battery
     // Battery: only low (below 30 %) or just after an unplug;
     // otherwise it is in the control center.

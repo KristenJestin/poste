@@ -508,6 +508,31 @@ HoverCard {
         }
       }
     }
+    // Then the browser tabs that play beside the one it announces.
+    Repeater {
+      model: ScriptModel { values: card.kind === "music" ? card.host.playingTabs : [] }
+      delegate: Item {
+        required property var modelData
+        required property int index
+        width: musicCard.width
+        height: tabRow.implicitHeight + (index === card.host.playingTabs.length - 1 ? 4 : 0)
+        Rectangle {
+          x: 18
+          width: parent.width - 36
+          height: 1
+          color: card.host.withAlpha(card.host.colorText, 0.08)
+        }
+        TabRow {
+          id: tabRow
+          x: 18
+          width: parent.width - 32
+          height: implicitHeight
+          host: card.host
+          node: modelData
+          onCloseRequested: card.done()
+        }
+      }
+    }
   }
 
   // ================================================ battery
