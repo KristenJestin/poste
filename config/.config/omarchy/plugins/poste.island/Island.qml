@@ -157,6 +157,34 @@ Item {
   // components/ModuleRegistry.qml): the quality line, the heart and the launcher extension of
   // the player whose MPRIS bus name matches. Without such a module, the card stays generic.
   function extrasOf(p) { return ModulePlayers.extras(moduleRegistry.players, p ? String(p.dbusName || "") : "", p ? p.metadata : null) }
+  // Brings to the front the window a player's sound comes from (its launcher extension for a player
+  // without a window). A browser selects the tab it announces first: its window then bears its title.
+  function goToPlayer(p) {
+    if (!p) return
+    var e = extrasOf(p), app = e.app !== "" ? e.app : String(p.desktopEntry || "")
+    if (app === "" && e.launcher !== "") { openLauncherExtOn(focusedScreen, e.launcher); return }
+    var tab = browserTabs.isFamily(p) && p.canRaise
+    if (tab) p.raise()
+    focusPlayerProc.player = p
+    focusPlayerProc.app = app
+    focusPlayerProc.command = ["sh", "-c", 'sleep "$1"; shift; exec "$@"', "sh", tab ? "0.3" : "0",
+      Quickshell.env("HOME") + "/.config/omarchy/plugins/poste.island/bin/poste-focus-player",
+      app || String(p.identity || ""), String(p.trackTitle || ""), String((p.metadata || {})["xesam:url"] || "")]
+    focusPlayerProc.running = true
+  }
+  // No window (minimized to the task bar, for example a desktop player):
+  // the player is asked to show itself again, otherwise the app is relaunched.
+  Process {
+    id: focusPlayerProc
+    property var player: null
+    property string app: ""
+    onExited: function(code) {
+      if (code !== 3) return
+      var entry = app !== "" ? DesktopEntries.heuristicLookup(app) : null
+      if (player && player.canRaise) player.raise()
+      else if (entry) entry.execute()
+    }
+  }
   function actionGlyph(extras) { return extras.hasAction ? (extras.actionOn ? "󰋑" : "󰋕") : "" }
   function playerActionOf(p) { var e = extrasOf(p); if (e.hasAction) Quickshell.execDetached(e.like) }
 

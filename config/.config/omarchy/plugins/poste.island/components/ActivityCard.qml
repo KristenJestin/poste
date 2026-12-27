@@ -497,6 +497,7 @@ HoverCard {
           mpris: modelData
           shown: musicCard.visible && card.visible
           onOpenPlayer: { card.openPlayer(); card.done() }
+          onCloseRequested: card.done()
         }
         UpNext {
           id: upNext

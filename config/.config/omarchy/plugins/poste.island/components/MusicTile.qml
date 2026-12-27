@@ -10,6 +10,7 @@ Item {
   required property var mpris
   property bool shown: false
   signal openPlayer()
+  signal closeRequested()
 
   readonly property real length: mpris && mpris.lengthSupported ? mpris.length : 0
   readonly property var extras: host.extrasOf(mpris)
@@ -76,6 +77,7 @@ Item {
     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: tile.openPlayer() }
   }
   Column {
+    id: said
     anchors.left: bigCover.right
     anchors.leftMargin: 14
     anchors.right: parent.right
@@ -110,6 +112,15 @@ Item {
       font.family: tile.host.uiFont
       font.pixelSize: 11
     }
+  }
+  // Click on the title: where the sound comes from (the cover opens the player view).
+  MouseArea {
+    x: said.x
+    y: bigCover.y
+    width: said.width - (tile.extras.hasAction ? 28 : 0)
+    height: 40
+    cursorShape: Qt.PointingHandCursor
+    onClicked: { tile.host.goToPlayer(tile.mpris); tile.closeRequested() }
   }
   // Action button of a module (favorites heart), at the top right: the title leaves it room.
   Glyph {

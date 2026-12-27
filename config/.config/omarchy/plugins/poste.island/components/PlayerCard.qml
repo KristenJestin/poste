@@ -3,7 +3,6 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Io
 import Quickshell.Widgets
 
 // One player of the player view: cover, title and artist, the live sound wave,
@@ -197,23 +196,8 @@ Item {
                 card.host.openLauncherExtOn(card.host.focusedScreen, card.extras.launcher)
                 return
               }
-              var m = card.mpris
-              focusProc.command = [Quickshell.env("HOME") + "/.config/omarchy/plugins/poste.island/bin/poste-focus-player",
-                String(sourceChip.app || m.identity || ""), String(m.trackTitle || ""),
-                String((m.metadata || {})["xesam:url"] || "")]
-              focusProc.running = true
+              card.host.goToPlayer(card.mpris)
               card.closeRequested()
-            }
-          }
-          // No window (minimized to the task bar, for example a desktop player):
-          // the player is asked to show itself again, otherwise the app is relaunched.
-          Process {
-            id: focusProc
-            onExited: function(code) {
-              if (code !== 3) return
-              var m = card.mpris
-              if (m && m.canRaise) m.raise()
-              else if (sourceChip.entry) sourceChip.entry.execute()
             }
           }
         }
