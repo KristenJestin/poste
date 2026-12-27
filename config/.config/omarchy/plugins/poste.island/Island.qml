@@ -36,18 +36,21 @@ Item {
 
   // ---------------------------------------------------------------- bar API
   // Other plugins (notification placement, panels) read these off shell.bar.
-  readonly property int restHeight: 38
-  // The pills beside the island: a little lower than it, 3 px under the top edge.
-  readonly property int pillHeight: 32
+  // Less tall when it only holds the clock, without the workspace line under it.
+  readonly property int restHeight: workspacesBelow ? 32 : 38
+  // The pills beside the island: a little lower than it, `pillTop` under the top edge.
+  readonly property int pillHeight: workspacesBelow ? 28 : 32
+  readonly property int pillTop: workspacesBelow ? 2 : 3
   // 0: the island is stuck to the top edge of the screen (its ears join it there).
   readonly property int restTop: 0
   readonly property int barSize: barHidden ? 0 : restHeight + restTop - 1
   // What a screen shows at rest: "island", or "line", its workspaces alone against the top edge,
   // over the windows. The views open the same way on both. Setting of this machine (settings.json,
   // key "rest", Bandeau.qml): { "others": "line" }, every screen but the main one; an output's name
-  // instead of "others" is for that one. "bottom": true, the workspaces against the bottom edge too,
-  // on every screen.
+  // instead of "others" is for that one. "bottom": true, the workspaces against the bottom
+  // edge instead, on every screen: under the clock and against the top edge, nothing.
   readonly property var restSettings: Bandeau.section("rest")
+  readonly property bool workspacesBelow: restSettings.bottom === true
   function lineOnly(screenName) {
     var name = String(screenName)
     var set = restSettings[name] || (name === primaryScreenName ? "island" : restSettings.others)

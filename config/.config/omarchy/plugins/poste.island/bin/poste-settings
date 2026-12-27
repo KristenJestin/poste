@@ -174,8 +174,8 @@ def island_page(doc):
                     "subtitle": "Beside the main one. Workspaces: their line alone, no room taken from the windows",
                     "value": "line" if section(doc, "rest").get("others") == "line" else "island",
                     "options": [{"value": "island", "label": "Island"}, {"value": "line", "label": "Workspaces"}]})
-    rows.insert(1, {"id": "rest:bottom", "type": "switch", "title": "Workspaces at the bottom too",
-                    "subtitle": "On every screen", "value": section(doc, "rest").get("bottom") is True})
+    rows.insert(1, {"id": "rest:bottom", "type": "switch", "title": "Workspaces at the bottom",
+                    "subtitle": "Of every screen, instead of the top", "value": section(doc, "rest").get("bottom") is True})
     shown = section(doc, "shown")
     rows.append({"id": "note:shown", "type": "note", "title": "On which screen", "subtitle": "Active: the one you are using"})
     for name, title, text, default in SHOWN:

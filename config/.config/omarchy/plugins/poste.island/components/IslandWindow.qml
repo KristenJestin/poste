@@ -185,7 +185,7 @@ PanelWindow {
     readonly property bool shown: rec && !window.surfaceOpen && !island.tucked && !window.lineOnly
     readonly property real overlap: 0
     x: island.x - width - (shown ? 26 : 0)
-    y: island.y + 3
+    y: island.y + window.host.pillTop
     height: window.host.pillHeight
     width: shown ? captureRow.implicitWidth + 26 : 0
     opacity: shown ? 1 : 0
@@ -280,8 +280,8 @@ PanelWindow {
       Behavior on opacity { NumberAnimation { duration: 200 * window.host.motionScale; easing.type: Easing.InOutQuad } }
     }
   }
-  EdgeLine { id: topLine; edge: "top"; shown: window.lineOnly && island.tucked && !window.covered }
-  EdgeLine { id: bottomLine; edge: "bottom"; shown: window.host.restSettings.bottom === true && !window.surfaceOpen && !window.covered }
+  EdgeLine { id: topLine; edge: "top"; shown: window.lineOnly && !window.host.workspacesBelow && island.tucked && !window.covered }
+  EdgeLine { id: bottomLine; edge: "bottom"; shown: window.host.workspacesBelow && !window.surfaceOpen && !window.covered }
 
   Rectangle {
     id: island
@@ -304,7 +304,7 @@ PanelWindow {
       : window.audioOpen ? 420
       : window.playerOpen ? 420
       : window.osdIn ? osdRow.implicitWidth + 36
-      : Math.max(restRow.implicitWidth + 60, workspaceLine.implicitWidth + 48, 150)
+      : Math.max(restRow.implicitWidth + 60, window.host.workspacesBelow ? 0 : workspaceLine.implicitWidth + 48, window.host.workspacesBelow ? 130 : 150)
     // 16 px above the launcher, 12 px below its footer.
     readonly property real targetHeight: window.menuOpen ? menuView.implicitHeight + 32
       : window.askOpen ? askView.implicitHeight + 16
@@ -365,8 +365,8 @@ PanelWindow {
       // Pinned to the resting strip (not the island's center) and faded out
       // in every unfolded view, so it never shows through a panel.
       anchors.horizontalCenter: parent.horizontalCenter
-      // A little above the middle: the workspace line runs under it.
-      y: (window.host.restHeight - height) / 2 - 1
+      // A little above the middle when the workspace line runs under it.
+      y: (window.host.restHeight - height) / 2 - (window.host.workspacesBelow ? 0 : 1)
       spacing: 14
       opacity: window.restPill && !window.osdIn && !window.lineOnly ? 1 : 0
       visible: opacity > 0.01
@@ -459,7 +459,7 @@ PanelWindow {
       screenName: window.screenName
       offset: window.offset
       opacity: restRow.opacity
-      visible: restRow.visible
+      visible: restRow.visible && !window.host.workspacesBelow
     }
 
     // ---------------------------------------------------------------- controls
@@ -782,7 +782,7 @@ PanelWindow {
     // A module's card, and the card of an activity (its rectangle on the screen).
     property bool opened: false
     property var cardStrip: null
-    readonly property rect cardRect: cardStrip ? Qt.rect(cardStrip.originX + cardStrip.cardRect.x, y + 3 + cardStrip.cardRect.y,
+    readonly property rect cardRect: cardStrip ? Qt.rect(cardStrip.originX + cardStrip.cardRect.x, y + window.host.pillTop + cardStrip.cardRect.y,
       cardStrip.cardRect.width, cardStrip.cardRect.height) : Qt.rect(0, 0, 0, 0)
     readonly property bool cardPinned: !!cardStrip && cardStrip.openPinned
     // The width the modules take, and what is kept for the strips of activities that share the rest.
@@ -852,7 +852,7 @@ PanelWindow {
             loader.source = ""
             if (item && item.view) loader.setSource(item.view, { host: window.host, service: item, area: place })
           }
-          Loader { id: loader; y: place.kinds ? 3 : 0 }
+          Loader { id: loader; y: place.kinds ? window.host.pillTop : 0 }
           Component {
             id: strip
             ActivityStrip {

@@ -40,7 +40,8 @@ Item {
         readonly property string expression: bot ? bot.expression : ""
         readonly property bool calls: expression === "asking"
         readonly property bool present: open || bots.service.present(bot)
-        readonly property real size: calls ? 46 : expression === "unread" ? 44 : 42
+        // Smaller beside a lower island, not to hang over the windows.
+        readonly property real size: (calls ? 46 : expression === "unread" ? 44 : 42) - (bots.area.rowHeight < 36 ? 4 : 0)
         readonly property real cardBottom: card.visible ? card.y + card.height : 0
 
         height: bots.area.rowHeight
@@ -72,7 +73,7 @@ Item {
         MouseArea {
           id: mouse
           width: slot.size
-          height: parent.height
+          height: Math.max(parent.height, face.y + face.height)
           enabled: slot.present && !slot.open
           hoverEnabled: true
           cursorShape: Qt.PointingHandCursor
