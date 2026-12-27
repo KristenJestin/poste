@@ -185,7 +185,7 @@ PanelWindow {
     readonly property bool shown: rec && !window.surfaceOpen && !island.tucked && !window.lineOnly
     readonly property real overlap: 0
     x: island.x - width - (shown ? 26 : 0)
-    y: island.y + 3
+    y: island.y + window.host.pillTop
     height: window.host.pillHeight
     width: shown ? captureRow.implicitWidth + 26 : 0
     opacity: shown ? 1 : 0
@@ -304,7 +304,7 @@ PanelWindow {
       : window.audioOpen ? 420
       : window.playerOpen ? 420
       : window.osdIn ? osdRow.implicitWidth + 36
-      : Math.max(restRow.implicitWidth + 60, window.host.workspacesBelow ? 0 : workspaceLine.implicitWidth + 48, window.host.workspacesBelow ? 120 : 150)
+      : Math.max(restRow.implicitWidth + 60, window.host.workspacesBelow ? 0 : workspaceLine.implicitWidth + 48, window.host.workspacesBelow ? 140 : 150)
     // 16 px above the launcher, 12 px below its footer.
     readonly property real targetHeight: window.menuOpen ? menuView.implicitHeight + 32
       : window.askOpen ? askView.implicitHeight + 16
@@ -327,7 +327,7 @@ PanelWindow {
     Behavior on springWidth { SpringAnimation { spring: island.springStiffness; damping: 0.4; mass: 1; epsilon: 0.2 } }
     Behavior on springHeight { SpringAnimation { spring: island.springStiffness; damping: 0.4; mass: 1; epsilon: 0.2 } }
     width: Math.max(40, springWidth)
-    height: Math.max(26, springHeight)
+    height: Math.max(24, springHeight)
 
     property real radiusCap: window.surfaceOpen ? window.host.viewRadius : window.host.islandRadius
     Behavior on radiusCap { NumberAnimation { duration: 390 * window.host.motionScale; easing.type: Easing.OutQuint } }
@@ -395,7 +395,7 @@ PanelWindow {
         text: Qt.formatDateTime(window.host.clockDate, "HH:mm")
         color: window.host.colorText
         font.family: window.host.uiFont
-        font.pixelSize: 15
+        font.pixelSize: window.host.workspacesBelow ? 13 : 15
         font.weight: Font.DemiBold
         font.features: { "tnum": 1, "case": 1 }
         font.letterSpacing: -0.3
@@ -752,7 +752,7 @@ PanelWindow {
     // A module's card, and the card of an activity (its rectangle on the screen).
     property bool opened: false
     property var cardStrip: null
-    readonly property rect cardRect: cardStrip ? Qt.rect(cardStrip.originX + cardStrip.cardRect.x, y + 3 + cardStrip.cardRect.y,
+    readonly property rect cardRect: cardStrip ? Qt.rect(cardStrip.originX + cardStrip.cardRect.x, y + window.host.pillTop + cardStrip.cardRect.y,
       cardStrip.cardRect.width, cardStrip.cardRect.height) : Qt.rect(0, 0, 0, 0)
     readonly property bool cardPinned: !!cardStrip && cardStrip.openPinned
     // The width the modules take, and what is kept for the strips of activities that share the rest.
@@ -822,7 +822,7 @@ PanelWindow {
             loader.source = ""
             if (item && item.view) loader.setSource(item.view, { host: window.host, service: item, area: place })
           }
-          Loader { id: loader; y: place.kinds ? 3 : 0 }
+          Loader { id: loader; y: place.kinds ? window.host.pillTop : 0 }
           Component {
             id: strip
             ActivityStrip {

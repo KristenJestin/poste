@@ -36,14 +36,16 @@ Item {
 
   // ---------------------------------------------------------------- bar API
   // Other plugins (notification placement, panels) read these off shell.bar.
-  readonly property int restHeight: 38
-  // The pills beside the island: a little lower than it, 3 px under the top edge.
-  readonly property int pillHeight: 32
+  // Thin when it only holds the clock, taller with the workspace line under it.
+  readonly property int restHeight: workspacesBelow ? 28 : 38
+  // The pills beside the island: a little lower than it, `pillTop` under the top edge.
+  readonly property int pillHeight: workspacesBelow ? 24 : 32
+  readonly property int pillTop: workspacesBelow ? 2 : 3
   // One roundness for the whole interface: straight sides, tight corners.
-  readonly property int islandRadius: 14   // the island at rest, square against the edge
+  readonly property int islandRadius: workspacesBelow ? 10 : 14   // the island at rest, square against the edge
   readonly property int viewRadius: 18     // unfolded
   readonly property int cardRadius: 16     // cards under the bubbles
-  readonly property int pillRadius: 10     // bubbles beside the clock
+  readonly property int pillRadius: workspacesBelow ? 7 : 10     // bubbles beside the clock
   // 0: the island is stuck to the top edge of the screen.
   readonly property int restTop: 0
   readonly property int barSize: barHidden ? 0 : restHeight + restTop - 1

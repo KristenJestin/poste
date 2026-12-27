@@ -53,7 +53,7 @@ Rectangle {
 
   height: host.pillHeight
   width: !compact ? height
-    : kind === "music" ? 22 + 20 + 10 + musicWave.width + 4
+    : kind === "music" ? 22 + musicCover.width + 10 + musicWave.width + 4
     : Math.max(height, content.implicitWidth + 26)
   radius: host.pillRadius
   color: host.pillColor
@@ -204,9 +204,9 @@ Rectangle {
     visible: bubble.kind === "music"
     x: bubble.compact ? 9 : (bubble.width - width) / 2
     anchors.verticalCenter: parent.verticalCenter
-    width: bubble.compact ? 20 : 24
+    width: bubble.compact ? bubble.height - (bubble.height > 28 ? 12 : 8) : bubble.height - 8
     height: width
-    radius: bubble.compact ? 5 : 6
+    radius: bubble.compact && bubble.height > 28 ? 5 : 4
     color: bubble.host.withAlpha(bubble.host.colorAccent, 0.3)
     Behavior on x { NumberAnimation { duration: 280 * bubble.host.motionScale; easing.type: Easing.OutQuint } }
     Image {
@@ -254,13 +254,13 @@ Rectangle {
   SoundWave {
     id: musicWave
     visible: bubble.kind === "music" && bubble.compact
-    x: 9 + 20 + 10
+    x: musicCover.x + musicCover.width + 10
     anchors.verticalCenter: parent.verticalCenter
     color: bubble.host.mediaTint
     playing: bubble.kind === "music" && (bubble.host.mediaPlaying || bubble.host.onlyTabsPlay)
     bars: 4
     barWidth: 2.5
-    maxHeight: 14
+    maxHeight: bubble.height > 28 ? 14 : 12
     opacity: bubble.host.playerVolumeHintShown ? 0 : 1
     Behavior on opacity { NumberAnimation { duration: 120 } }
   }
