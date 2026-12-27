@@ -1,8 +1,6 @@
 import QtQuick
 
 // The tabs of a browser that play beside the one it announces (Island.qml: root.browserTabs).
-// A browser whose tabs are all announced (bin/poste-browser-tabs) needs no line here: each has its
-// player, tied to its stream the same way.
 // Firefox and its family give a single MPRIS player for the whole browser, whatever the number
 // of tabs playing; but each tab has its own PipeWire stream, named after the page. So the player
 // is tied to the stream that bears its title, and the others are listed here: a title, a volume
@@ -15,9 +13,7 @@ Item {
   // The streams to show, as PipeWire nodes, in the order they started.
   property var tabs: []
 
-  function isFamily(p) { return !!p && /^org\.mpris\.MediaPlayer2\.(firefox|poste_tab)\b/.test(String(p.dbusName || "")) }
-  // The player of a single tab.
-  function isTab(p) { return !!p && String(p.dbusName || "").indexOf("org.mpris.MediaPlayer2.poste_tab.") === 0 }
+  function isFamily(p) { return !!p && String(p.dbusName || "").indexOf("org.mpris.MediaPlayer2.firefox") === 0 }
   function norm(s) { return String(s || "").toLowerCase().replace(/\s+/g, " ").trim() }
   function mediaName(n) { return n && n.properties ? String(n.properties["media.name"] || "") : "" }
   // A paused tab keeps its stream for a while, corked.
@@ -25,8 +21,7 @@ Item {
 
   // "(3) Some video - YouTube": the count of unread notifications goes, the site is set apart.
   function parts(n) {
-    // "AudioStream": a page that does not say its name (a private window).
-    var name = mediaName(n).replace(/^\(\d+\+?\)\s*/, "").replace(/^AudioStream$/, "").trim()
+    var name = mediaName(n).replace(/^\(\d+\+?\)\s*/, "").trim()
     var m = name.match(/^(.*\S)\s+[-|–]\s+(YouTube|YouTube Music|Twitch|SoundCloud|Vimeo|Dailymotion|Netflix)$/)
     return m ? { title: m[1], site: m[2] } : { title: name, site: "" }
   }
@@ -37,9 +32,7 @@ Item {
   // The stream of the tab the browser announces, null when nothing tells which one it is.
   function own(p) {
     var mine = host.appStreamsOf(p), title = norm(p.trackTitle)
-    var page = norm(p.metadata && p.metadata["poste:page"])
-    var named = page === "" ? [] : mine.filter(function(n) { return norm(mediaName(n)) === page })
-    if (named.length === 0 && title !== "") named = mine.filter(function(n) { return norm(mediaName(n)).indexOf(title) !== -1 })
+    var named = title === "" ? [] : mine.filter(function(n) { return norm(mediaName(n)).indexOf(title) !== -1 })
     for (var i = 0; i < named.length; i++) if (playing(named[i])) return named[i]
     if (named.length > 0) return named[0]
     // A page can announce another title than its own: alone to play, it is the one.
@@ -49,7 +42,7 @@ Item {
   // What the volume of the player's card acts on.
   function streamsOf(p) {
     var one = own(p)
-    return one ? [one] : p.isPlaying && !isTab(p) ? host.appStreamsOf(p) : []
+    return one ? [one] : p.isPlaying ? host.appStreamsOf(p) : []
   }
 
   readonly property var family: players.filter(isFamily)

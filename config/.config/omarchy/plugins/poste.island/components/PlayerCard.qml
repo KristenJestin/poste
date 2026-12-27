@@ -198,15 +198,9 @@ Item {
                 return
               }
               var m = card.mpris
-              var find = [Quickshell.env("HOME") + "/.config/omarchy/plugins/poste.island/bin/poste-focus-player",
-                String(sourceChip.app || m.identity || ""), String((m.metadata || {})["poste:page"] || m.trackTitle || ""),
+              focusProc.command = [Quickshell.env("HOME") + "/.config/omarchy/plugins/poste.island/bin/poste-focus-player",
+                String(sourceChip.app || m.identity || ""), String(m.trackTitle || ""),
                 String((m.metadata || {})["xesam:url"] || "")]
-              // One tab of a browser: it selects the tab first, and its window then bears its title.
-              if (card.host.browserTabs.isTab(m)) {
-                m.raise()
-                find = ["sh", "-c", 'sleep 0.3; exec "$@"', "sh"].concat(find)
-              }
-              focusProc.command = find
               focusProc.running = true
               card.closeRequested()
             }

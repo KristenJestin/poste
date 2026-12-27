@@ -256,20 +256,6 @@ title = "T3 Code, nightly channel (the app updates itself; theme from ~/.config/
 check = ["test", "-x", "@HOME@/.local/share/t3code/T3-Code.AppImage"]
 commands = ["omarchy-install-ai-t3-code nightly --no-launch"]
 
-# Zen announces one media player for the whole browser; its own controllers know each tab's. A
-# script it reads at start (AutoConfig, next to the program, hence root) gives them all to the
-# island's bin/poste-browser-tabs. Kept by the package's updates.
-[[system]]
-id = "zen-tabs"
-title = "Zen: one media player per tab (restart Zen to apply)"
-requires = "zen-browser"
-when = ["test", "-d", "/opt/zen-browser-bin/defaults/pref"]
-check = ["sh", "-c", "cmp -s '@BOOTSTRAP@/system/zen-tabs.cfg' /opt/zen-browser-bin/poste-tabs.cfg && cmp -s '@BOOTSTRAP@/system/zen-tabs-prefs.js' /opt/zen-browser-bin/defaults/pref/poste-tabs.js"]
-commands = [
-  "sudo install -m 644 '@BOOTSTRAP@/system/zen-tabs.cfg' /opt/zen-browser-bin/poste-tabs.cfg",
-  "sudo install -m 644 '@BOOTSTRAP@/system/zen-tabs-prefs.js' /opt/zen-browser-bin/defaults/pref/poste-tabs.js",
-]
-
 [[system]]
 id = "polkit-systemd-creds"
 title = "systemd-creds polkit rule (Unity Hub / CLI without a password)"
