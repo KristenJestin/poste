@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Announces each tab of a browser that plays as a media player of its own (MPRIS).
+
+  poste-browser-tabs BROWSER COVERS
+
+Started by the browser itself (bootstrap/system/zen-tabs.cfg), which writes one JSON object per
+line for each change of a tab and reads the orders back; ends with it. Bus names:
+org.mpris.MediaPlayer2.poste_tab.<browser>.tab<id>. COVERS: its folder of covers, removed at the end."""
+import json, re, shutil, sys, time
+
+import gi
+from gi.repository import Gio, GLib
+
+ROOT, PLAYER, PATH = "org.mpris.MediaPlayer2", "org.mpris.MediaPlayer2.Player", "/org/mpris/MediaPlayer2"
+XML = """<node><interface name="org.mpris.MediaPlayer2"><method name="Raise"/><method name="Quit"/>%s</interface>
+<interface name="org.mpris.MediaPlayer2.Player"><method name="Next"/><method name="Previous"/><method name="Pause"/>
+<method name="PlayPause"/><method name="Stop"/><method name="Play"/>
+<method name="Seek"><arg name="Offset" type="x" direction="in"/></method>
+<method name="SetPosition"><arg name="TrackId" type="o" direction="in"/><arg name="Position" type="x" direction="in"/></method>
+<method name="OpenUri"><arg name="Uri" type="s" direction="in"/></method>
+<signal name="Seeked"><arg name="Position" type="x"/></signal>%s</interface></node>""" % tuple(
+    "".join('<property name="%s" type="%s" access="read"/>' % p for p in props) for props in (
+        [("Identity", "s"), ("DesktopEntry", "s"), ("CanQuit", "b"), ("CanRaise", "b"), ("HasTrackList", "b"),
+         ("SupportedUriSchemes", "as"), ("SupportedMimeTypes", "as")],
+        [("PlaybackStatus", "s"), ("Metadata", "a{sv}"), ("Position", "x"), ("Rate", "d"), ("MinimumRate", "d"),
+         ("MaximumRate", "d"), ("Volume", "d"), ("CanGoNext", "b"), ("CanGoPrevious", "b"), ("CanPlay", "b"),
+         ("CanPause", "b"), ("CanSeek", "b"), ("CanControl", "b")]))
+INTERFACES = Gio.DBusNodeInfo.new_for_xml(XML).interfaces
+
+
+def order(tab, what, **more):
+    print(json.dumps({"id": tab, "do": what, **more}), flush=True)
+
+
+class Tab:
+    """One player: its own bus connection, since every player has the same object path."""
+
+    def __init__(self, browser, state):
+        self.browser, self.id, self.state, self.said = browser, state["id"], state, {}
+        self.track = 0
+        self.position, self.since = state["position"], time.monotonic()
+        address = Gio.dbus_address_get_for_bus_sync(Gio.BusType.SESSION, None)
+        self.bus = Gio.DBusConnection.new_for_address_sync(
+            address, Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
+        self.bus.set_exit_on_close(False)
+        for interface in INTERFACES:
+            self.bus.register_object(PATH, interface, self.call, self.get, None)
+        self.said = self.values()
+        name = re.sub(r"[^A-Za-z0-9_]", "_", browser.lower())
+        Gio.bus_own_name_on_connection(self.bus, "%s.poste_tab.%s.tab%d" % (ROOT, name, self.id), 0, None, None)
+
+    def now(self):
+        s = self.state
+        at = self.position + ((time.monotonic() - self.since) * s["rate"] if s["playing"] else 0)
+        return max(0.0, min(at, s["duration"]) if self.timed() else at)
+
+    # A live stream has no end, or one absurdly far.
+    def timed(self):
+        return 0 < self.state["duration"] < 900000
+
+    def values(self):
+        s, keys = self.state, self.state["keys"]
+        meta = {"mpris:trackid": GLib.Variant("o", "/poste/tab%d/track%d" % (self.id, self.track)),
+                "xesam:title": GLib.Variant("s", s["title"]), "xesam:url": GLib.Variant("s", s["url"]),
+                "poste:page": GLib.Variant("s", s["page"])}
+        if s["artist"]:
+            meta["xesam:artist"] = GLib.Variant("as", [s["artist"]])
+        if s["album"]:
+            meta["xesam:album"] = GLib.Variant("s", s["album"])
+        if s["art"]:
+            meta["mpris:artUrl"] = GLib.Variant("s", GLib.filename_to_uri(s["art"], None))
+        if self.timed():
+            meta["mpris:length"] = GLib.Variant("x", int(s["duration"] * 1e6))
+        return {"PlaybackStatus": GLib.Variant("s", "Playing" if s["playing"] else "Paused"),
+                "Metadata": GLib.Variant("a{sv}", meta), "Rate": GLib.Variant("d", s["rate"] or 1.0),
+                "CanGoNext": GLib.Variant("b", "nexttrack" in keys),
+                "CanGoPrevious": GLib.Variant("b", "previoustrack" in keys),
+                "CanSeek": GLib.Variant("b", "seekto" in keys and self.timed())}
+
+    def update(self, state):
+        before, was = self.state, self.now()
+        if (state["title"], state["url"]) != (before["title"], before["url"]):
+            self.track += 1
+        self.state = state
+        self.position, self.since = state["position"], time.monotonic()
+        new = self.values()
+        changed = {k: v for k, v in new.items() if not v.equal(self.said[k])}
+        self.said = new
+        if changed:
+            self.emit("org.freedesktop.DBus.Properties", "PropertiesChanged", GLib.Variant("(sa{sv}as)", (PLAYER, changed, [])))
+        if abs(self.now() - was) > 1:
+            self.emit(PLAYER, "Seeked", GLib.Variant("(x)", (int(self.now() * 1e6),)))
+
+    def emit(self, interface, signal, args):
+        self.bus.emit_signal(None, PATH, interface, signal, args)
+
+    def get(self, _bus, _sender, _path, _interface, name):
+        if name in self.said:
+            return self.values()[name]
+        if name == "Position":
+            return GLib.Variant("x", int(self.now() * 1e6))
+        if name == "Identity":
+            return GLib.Variant("s", self.browser)
+        if name == "DesktopEntry":
+            return GLib.Variant("s", self.browser.lower())
+        if name in ("SupportedUriSchemes", "SupportedMimeTypes"):
+            return GLib.Variant("as", [])
+        if name in ("MinimumRate", "MaximumRate", "Volume"):
+            return GLib.Variant("d", 1.0)
+        return GLib.Variant("b", name in ("CanRaise", "CanPlay", "CanPause", "CanControl"))
+
+    def call(self, _bus, _sender, _path, _interface, name, args, answer):
+        playing, args = self.state["playing"], args.unpack()
+        if name in ("Play", "Pause", "Next", "Previous", "Raise"):
+            order(self.id, name.lower())
+        elif name == "PlayPause":
+            order(self.id, "pause" if playing else "play")
+        elif name == "Stop":
+            order(self.id, "pause")
+        elif name == "Seek":
+            order(self.id, "seek", at=max(0, self.now() + args[0] / 1e6))
+        elif name == "SetPosition":
+            order(self.id, "seek", at=args[1] / 1e6)
+        answer.return_value(None)
+
+    def close(self):
+        self.bus.close_sync(None)
+
+
+def main():
+    if len(sys.argv) != 3:
+        sys.exit("usage: poste-browser-tabs BROWSER COVERS")
+    browser, covers = sys.argv[1:]
+    tabs, loop = {}, GLib.MainLoop()
+    stdin = Gio.DataInputStream.new(Gio.UnixInputStream.new(0, False)) if hasattr(Gio, "UnixInputStream") else None
+    if stdin is None:
+        gi.require_version("GioUnix", "2.0")
+        from gi.repository import GioUnix
+        stdin = Gio.DataInputStream.new(GioUnix.InputStream.new(0, False))
+
+    def line(source, result):
+        text, _ = source.read_line_finish_utf8(result)
+        if text is None:
+            loop.quit()
+            return
+        try:
+            state = json.loads(text)
+            tab = tabs.get(state["id"])
+            if state.get("gone"):
+                if tab:
+                    tabs.pop(state["id"]).close()
+            elif tab:
+                tab.update(state)
+            elif state["title"]:
+                tabs[state["id"]] = Tab(browser, state)
+        except (ValueError, KeyError, GLib.Error) as error:
+            print("poste-browser-tabs:", error, file=sys.stderr)
+        source.read_line_async(0, None, line)
+
+    stdin.read_line_async(0, None, line)
+    loop.run()
+    # Only its own folder, whatever it is given.
+    if re.search(r"/poste-browser-tabs-\d+$", covers):
+        shutil.rmtree(covers, ignore_errors=True)
+
+
+main()
