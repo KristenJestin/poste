@@ -38,7 +38,6 @@ HoverCard {
   width: kind === "ai" ? 360 : kind === "music" ? 360 : kind === "obs" ? 330 : 320
   // Music without a known duration (YouTube…): no progress bar, shorter card.
   height: kind === "remote" ? remoteCol.implicitHeight + 36 : kind === "obs" ? 132 : kind === "transfer" ? transferCol.implicitHeight + 36 : kind === "timer" ? 132 : kind === "battery" || kind === "device" ? 64 : kind === "music" ? Math.max(100, musicCard.implicitHeight) : aiCol.implicitHeight + 28
-  radius: kind === "battery" || kind === "device" ? height / 2 : 28
   border.width: kind === "timer" ? 0 : 1
   HoverHandler { id: hover }
 

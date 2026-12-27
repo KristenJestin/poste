@@ -44,7 +44,7 @@ Rectangle {
   readonly property real bodyMax: Math.max(120, maxHeight - header.height - footer.height)
   height: header.height + body.height + footer.height
   Behavior on height { enabled: card.service.loaded; NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
-  radius: 22
+  radius: host.cardRadius || 16
   color: host.cardColor
   border.width: 1
   border.color: host.withAlpha(host.colorText, 0.08)

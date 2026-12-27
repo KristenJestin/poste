@@ -62,7 +62,7 @@ Singleton {
   // The notification being answered in writing (its popupKey), "" when none: it does not leave.
   property string writingKey: ""
   // Several rows: same rounding everywhere.
-  readonly property int blockRadius: 20
+  readonly property int blockRadius: 14
 
   // ---------------------------------------------------------------- settings
   // ~/.config/poste-island/settings.json, this machine's, written by the island's settings

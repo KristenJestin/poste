@@ -197,7 +197,7 @@ PanelWindow {
 
     Rectangle {
       anchors.fill: parent
-      radius: height / 2
+      radius: window.host.pillRadius
       color: window.host.pillColor
       border.width: 1
       border.color: window.host.withAlpha(window.host.colorText, 0.07)
@@ -280,8 +280,8 @@ PanelWindow {
       Behavior on opacity { NumberAnimation { duration: 200 * window.host.motionScale; easing.type: Easing.InOutQuad } }
     }
   }
-  EdgeLine { id: topLine; edge: "top"; shown: window.lineOnly && island.tucked && !window.covered }
-  EdgeLine { id: bottomLine; edge: "bottom"; shown: window.host.restSettings.bottom === true && !window.surfaceOpen && !window.covered }
+  EdgeLine { id: topLine; edge: "top"; shown: window.lineOnly && !window.host.workspacesBelow && island.tucked && !window.covered }
+  EdgeLine { id: bottomLine; edge: "bottom"; shown: window.host.workspacesBelow && !window.surfaceOpen && !window.covered }
 
   Rectangle {
     id: island
@@ -304,7 +304,7 @@ PanelWindow {
       : window.audioOpen ? 420
       : window.playerOpen ? 420
       : window.osdIn ? osdRow.implicitWidth + 36
-      : Math.max(restRow.implicitWidth + 60, workspaceLine.implicitWidth + 48, 150)
+      : Math.max(restRow.implicitWidth + 60, window.host.workspacesBelow ? 0 : workspaceLine.implicitWidth + 48, window.host.workspacesBelow ? 120 : 150)
     // 16 px above the launcher, 12 px below its footer.
     readonly property real targetHeight: window.menuOpen ? menuView.implicitHeight + 32
       : window.askOpen ? askView.implicitHeight + 16
@@ -329,10 +329,9 @@ PanelWindow {
     width: Math.max(40, springWidth)
     height: Math.max(26, springHeight)
 
-    property real radiusCap: window.surfaceOpen ? 28 : 36
+    property real radiusCap: window.surfaceOpen ? window.host.viewRadius : window.host.islandRadius
     Behavior on radiusCap { NumberAnimation { duration: 390 * window.host.motionScale; easing.type: Easing.OutQuint } }
-    // Stuck to the top of the screen: square on top, round below; two concave
-    // ears (islandEars below) join it to the edge.
+    // Stuck to the top of the screen: square on top, round below, straight sides.
     radius: Math.min(height / 2, radiusCap)
     topLeftRadius: 0
     topRightRadius: 0
@@ -365,8 +364,8 @@ PanelWindow {
       // Pinned to the resting strip (not the island's center) and faded out
       // in every unfolded view, so it never shows through a panel.
       anchors.horizontalCenter: parent.horizontalCenter
-      // A little above the middle: the workspace line runs under it.
-      y: (window.host.restHeight - height) / 2 - 1
+      // A little above the middle when the workspace line runs under it.
+      y: (window.host.restHeight - height) / 2 - (window.host.workspacesBelow ? 0 : 1)
       spacing: 14
       opacity: window.restPill && !window.osdIn && !window.lineOnly ? 1 : 0
       visible: opacity > 0.01
@@ -459,7 +458,7 @@ PanelWindow {
       screenName: window.screenName
       offset: window.offset
       opacity: restRow.opacity
-      visible: restRow.visible
+      visible: restRow.visible && !window.host.workspacesBelow
     }
 
     // ---------------------------------------------------------------- controls
@@ -743,35 +742,6 @@ PanelWindow {
   // right what works in the background (timers, AI), on the left what lasts
   // (music, battery, the other machine of a work-from-home mode). They fade when the island
   // shows a view.
-  // The island's ears: concave corners from the top edge of the screen into its
-  // sides, so the island reads as part of the edge. Same color as the island
-  // (the glass included: the layer rule blurs them too).
-  Repeater {
-    id: islandEars
-    model: 2
-    delegate: Shape {
-      required property int index
-      readonly property bool isLeft: index === 0
-      readonly property real size: 16
-      x: isLeft ? island.x - size : island.x + island.width
-      y: island.y
-      width: size
-      height: size
-      opacity: island.opacity
-      preferredRendererType: Shape.CurveRenderer
-      ShapePath {
-        strokeWidth: -1
-        fillColor: island.color
-        // Left ear: the square minus the quarter circle centered at its bottom-left
-        // corner; the right ear mirrors it.
-        startX: isLeft ? 0 : size; startY: 0
-        PathLine { x: isLeft ? size : 0; y: 0 }
-        PathLine { x: isLeft ? size : 0; y: size }
-        PathArc { x: isLeft ? 0 : size; y: 0; radiusX: size; radiusY: size; direction: isLeft ? PathArc.Counterclockwise : PathArc.Clockwise }
-      }
-    }
-  }
-
   // What shows left or right of the clock, or at the right edge of the screen (Island.qml, besideNames).
   component BesideRow: Item {
     id: group

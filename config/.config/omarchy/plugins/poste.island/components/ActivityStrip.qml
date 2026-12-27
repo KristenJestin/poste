@@ -273,7 +273,7 @@ Item {
       visible: strip.hiddenCount > 0
       height: strip.h
       width: Math.max(height, moreText.implicitWidth + 20)
-      radius: height / 2
+      radius: strip.host.pillRadius
       color: strip.openKey === "more" ? strip.host.withAlpha(strip.host.colorText, 0.16) : strip.host.pillColor
       Text {
         id: moreText
@@ -327,7 +327,6 @@ Item {
     y: strip.h + 8
     width: 320
     height: moreList.implicitHeight + 12
-    radius: 16
     HoverHandler { id: moreHover }
     Column {
       id: moreList

@@ -55,7 +55,7 @@ Rectangle {
   width: !compact ? height
     : kind === "music" ? 22 + 20 + 10 + musicWave.width + 4
     : Math.max(height, content.implicitWidth + 26)
-  radius: height / 2
+  radius: host.pillRadius
   color: host.pillColor
   // Same outline as the island: without it, the bubble looks bigger than it is.
   border.width: 1
@@ -206,7 +206,7 @@ Rectangle {
     anchors.verticalCenter: parent.verticalCenter
     width: bubble.compact ? 20 : 24
     height: width
-    radius: bubble.compact ? 6 : width / 2
+    radius: bubble.compact ? 5 : 6
     color: bubble.host.withAlpha(bubble.host.colorAccent, 0.3)
     Behavior on x { NumberAnimation { duration: 280 * bubble.host.motionScale; easing.type: Easing.OutQuint } }
     Image {

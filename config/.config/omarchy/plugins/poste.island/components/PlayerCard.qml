@@ -89,7 +89,7 @@ Item {
       ClippingRectangle {
         Layout.preferredWidth: 72
         Layout.preferredHeight: 72
-        radius: 16
+        radius: 10
         color: card.host.withAlpha(card.host.colorAccent, 0.3)
         Image {
           id: cover

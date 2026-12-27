@@ -498,7 +498,6 @@ Item {
       BandeauSurface {
         anchors.fill: parent
         bandeau: view.bandeau
-        radius: 22
       }
 
       MouseArea {

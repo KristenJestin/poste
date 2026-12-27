@@ -45,7 +45,7 @@ Item {
     id: bigCover
     x: 18
     y: 18
-    width: 64; height: 64; radius: 14
+    width: 64; height: 64; radius: 9
     color: tile.host.withAlpha(tile.host.colorAccent, 0.3)
     Image {
       id: bigArt
