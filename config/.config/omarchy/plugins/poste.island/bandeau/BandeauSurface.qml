@@ -2,12 +2,12 @@ import QtQuick
 import QtQuick.Effects
 
 // The background of a banner piece: the banner's dark glass (blurred by Hyprland), a discreet
-// outline and a soft shadow (under Hyprland's blur threshold, ignore_alpha). The banner's
-// `blockRadius` at the corners.
+// outline and a soft shadow (under Hyprland's blur threshold, ignore_alpha). Rounded into a
+// pill on one line, the banner's `blockRadius` on several.
 Item {
   id: surface
   required property var bandeau
-  property real radius: bandeau.blockRadius
+  property real radius: height / 2
 
   RectangularShadow {
     anchors.fill: fill

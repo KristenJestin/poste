@@ -26,7 +26,7 @@ Rectangle {
 
   height: host.pillHeight
   width: content.implicitWidth + 22
-  radius: host.pillRadius
+  radius: height / 2
   color: host.pillColor
   Behavior on width { NumberAnimation { duration: 260 * host.motionScale; easing.type: Easing.OutQuint } }
 

@@ -7,7 +7,7 @@ Rectangle {
   id: frame
   property var host
   property bool shown: false
-  radius: host && host.cardRadius ? host.cardRadius : 16
+  radius: 28
   color: host ? host.cardColor : "transparent"
   border.width: 1
   border.color: host ? host.withAlpha(host.colorText, 0.08) : "transparent"

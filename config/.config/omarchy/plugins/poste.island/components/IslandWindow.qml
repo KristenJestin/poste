@@ -185,7 +185,7 @@ PanelWindow {
     readonly property bool shown: rec && !window.surfaceOpen && !island.tucked && !window.lineOnly
     readonly property real overlap: 0
     x: island.x - width - (shown ? 26 : 0)
-    y: island.y + window.host.pillTop
+    y: island.y + 3
     height: window.host.pillHeight
     width: shown ? captureRow.implicitWidth + 26 : 0
     opacity: shown ? 1 : 0
@@ -197,7 +197,7 @@ PanelWindow {
 
     Rectangle {
       anchors.fill: parent
-      radius: window.host.pillRadius
+      radius: height / 2
       color: window.host.pillColor
       border.width: 1
       border.color: window.host.withAlpha(window.host.colorText, 0.07)
@@ -280,8 +280,8 @@ PanelWindow {
       Behavior on opacity { NumberAnimation { duration: 200 * window.host.motionScale; easing.type: Easing.InOutQuad } }
     }
   }
-  EdgeLine { id: topLine; edge: "top"; shown: window.lineOnly && !window.host.workspacesBelow && island.tucked && !window.covered }
-  EdgeLine { id: bottomLine; edge: "bottom"; shown: window.host.workspacesBelow && !window.surfaceOpen && !window.covered }
+  EdgeLine { id: topLine; edge: "top"; shown: window.lineOnly && island.tucked && !window.covered }
+  EdgeLine { id: bottomLine; edge: "bottom"; shown: window.host.restSettings.bottom === true && !window.surfaceOpen && !window.covered }
 
   Rectangle {
     id: island
@@ -304,7 +304,7 @@ PanelWindow {
       : window.audioOpen ? 420
       : window.playerOpen ? 420
       : window.osdIn ? osdRow.implicitWidth + 36
-      : Math.max(restRow.implicitWidth + 60, window.host.workspacesBelow ? 0 : workspaceLine.implicitWidth + 48, window.host.workspacesBelow ? 140 : 150)
+      : Math.max(restRow.implicitWidth + 60, workspaceLine.implicitWidth + 48, 150)
     // 16 px above the launcher, 12 px below its footer.
     readonly property real targetHeight: window.menuOpen ? menuView.implicitHeight + 32
       : window.askOpen ? askView.implicitHeight + 16
@@ -327,11 +327,12 @@ PanelWindow {
     Behavior on springWidth { SpringAnimation { spring: island.springStiffness; damping: 0.4; mass: 1; epsilon: 0.2 } }
     Behavior on springHeight { SpringAnimation { spring: island.springStiffness; damping: 0.4; mass: 1; epsilon: 0.2 } }
     width: Math.max(40, springWidth)
-    height: Math.max(24, springHeight)
+    height: Math.max(26, springHeight)
 
-    property real radiusCap: window.surfaceOpen ? window.host.viewRadius : window.host.islandRadius
+    property real radiusCap: window.surfaceOpen ? 28 : 36
     Behavior on radiusCap { NumberAnimation { duration: 390 * window.host.motionScale; easing.type: Easing.OutQuint } }
-    // Stuck to the top of the screen: square on top, round below, straight sides.
+    // Stuck to the top of the screen: square on top, round below; two concave
+    // ears (islandEars below) join it to the edge.
     radius: Math.min(height / 2, radiusCap)
     topLeftRadius: 0
     topRightRadius: 0
@@ -364,8 +365,8 @@ PanelWindow {
       // Pinned to the resting strip (not the island's center) and faded out
       // in every unfolded view, so it never shows through a panel.
       anchors.horizontalCenter: parent.horizontalCenter
-      // A little above the middle when the workspace line runs under it.
-      y: (window.host.restHeight - height) / 2 - (window.host.workspacesBelow ? 0 : 1)
+      // A little above the middle: the workspace line runs under it.
+      y: (window.host.restHeight - height) / 2 - 1
       spacing: 14
       opacity: window.restPill && !window.osdIn && !window.lineOnly ? 1 : 0
       visible: opacity > 0.01
@@ -395,7 +396,7 @@ PanelWindow {
         text: Qt.formatDateTime(window.host.clockDate, "HH:mm")
         color: window.host.colorText
         font.family: window.host.uiFont
-        font.pixelSize: window.host.workspacesBelow ? 13 : 15
+        font.pixelSize: 15
         font.weight: Font.DemiBold
         font.features: { "tnum": 1, "case": 1 }
         font.letterSpacing: -0.3
@@ -458,7 +459,7 @@ PanelWindow {
       screenName: window.screenName
       offset: window.offset
       opacity: restRow.opacity
-      visible: restRow.visible && !window.host.workspacesBelow
+      visible: restRow.visible
     }
 
     // ---------------------------------------------------------------- controls
@@ -742,6 +743,35 @@ PanelWindow {
   // right what works in the background (timers, AI), on the left what lasts
   // (music, battery, the other machine of a work-from-home mode). They fade when the island
   // shows a view.
+  // The island's ears: concave corners from the top edge of the screen into its
+  // sides, so the island reads as part of the edge. Same color as the island
+  // (the glass included: the layer rule blurs them too).
+  Repeater {
+    id: islandEars
+    model: 2
+    delegate: Shape {
+      required property int index
+      readonly property bool isLeft: index === 0
+      readonly property real size: 16
+      x: isLeft ? island.x - size : island.x + island.width
+      y: island.y
+      width: size
+      height: size
+      opacity: island.opacity
+      preferredRendererType: Shape.CurveRenderer
+      ShapePath {
+        strokeWidth: -1
+        fillColor: island.color
+        // Left ear: the square minus the quarter circle centered at its bottom-left
+        // corner; the right ear mirrors it.
+        startX: isLeft ? 0 : size; startY: 0
+        PathLine { x: isLeft ? size : 0; y: 0 }
+        PathLine { x: isLeft ? size : 0; y: size }
+        PathArc { x: isLeft ? 0 : size; y: 0; radiusX: size; radiusY: size; direction: isLeft ? PathArc.Counterclockwise : PathArc.Clockwise }
+      }
+    }
+  }
+
   // What shows left or right of the clock, or at the right edge of the screen (Island.qml, besideNames).
   component BesideRow: Item {
     id: group
@@ -752,7 +782,7 @@ PanelWindow {
     // A module's card, and the card of an activity (its rectangle on the screen).
     property bool opened: false
     property var cardStrip: null
-    readonly property rect cardRect: cardStrip ? Qt.rect(cardStrip.originX + cardStrip.cardRect.x, y + window.host.pillTop + cardStrip.cardRect.y,
+    readonly property rect cardRect: cardStrip ? Qt.rect(cardStrip.originX + cardStrip.cardRect.x, y + 3 + cardStrip.cardRect.y,
       cardStrip.cardRect.width, cardStrip.cardRect.height) : Qt.rect(0, 0, 0, 0)
     readonly property bool cardPinned: !!cardStrip && cardStrip.openPinned
     // The width the modules take, and what is kept for the strips of activities that share the rest.
@@ -822,7 +852,7 @@ PanelWindow {
             loader.source = ""
             if (item && item.view) loader.setSource(item.view, { host: window.host, service: item, area: place })
           }
-          Loader { id: loader; y: place.kinds ? window.host.pillTop : 0 }
+          Loader { id: loader; y: place.kinds ? 3 : 0 }
           Component {
             id: strip
             ActivityStrip {
