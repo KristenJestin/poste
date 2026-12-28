@@ -45,7 +45,7 @@ Item {
     }
   }
   function rested() {
-    if (!sheet || !sheet.loops || (expression !== bot.expression && sheet.scenes.length > 1)) return
+    if (!sheet || !sheet.loops || (service.reacts(bot) && sheet.scenes.length > 1)) return
     still.interval = Scenes.between(sheet.pause, Math.random())
     still.restart()
   }
@@ -58,6 +58,12 @@ Item {
     if (!bot || !drawn) return
     service.askFace(bot, expression)
     service.askSheet(bot, expression, null)
+    // Those that call are there before they are needed: they come with the sound.
+    var calling = ["unread", "asking"]
+    for (var i = 0; i < calling.length; i++) {
+      service.askFace(bot, calling[i])
+      service.askSheet(bot, calling[i], null)
+    }
   }
 
   // The edge: the drawing all in black, a little to every side, under itself.

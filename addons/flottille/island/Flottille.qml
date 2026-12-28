@@ -224,10 +224,14 @@ Item {
       if (!more) stop()
     }
   }
-  function shownExpression(bot) {
-    var played = reactions[bot.id]
-    return played && bot.expression !== "asking" && bot.expression !== "offline" ? played.expression : bot.expression
+  function reacts(bot) { return !!reactions[bot.id] && bot.expression !== "asking" && bot.expression !== "offline" }
+  // A message not seen goes before what its bot does meanwhile (decided by the user): away from
+  // Flottille's window, that it said something matters more than that it works on. Its card and what
+  // the mouse shows still say what it does.
+  function lasting(bot) {
+    return bot.unread_since && ["busy", "waiting", "loading", "awake", "asleep"].indexOf(bot.expression) !== -1 ? "unread" : bot.expression
   }
+  function shownExpression(bot) { return reacts(bot) ? reactions[bot.id].expression : lasting(bot) }
 
   // ---------------------------------------------------------------- the faces
   // Drawn by Flottille (`bot face --svg`), kept in memory until its next start: { <face key>: data url },

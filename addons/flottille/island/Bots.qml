@@ -39,9 +39,10 @@ Item {
         readonly property bool open: bots.openKey === modelData
         readonly property string expression: bot ? bot.expression : ""
         readonly property bool calls: expression === "asking"
+        readonly property bool unread: !!bot && bots.service.lasting(bot) === "unread"
         readonly property bool present: open || bots.service.present(bot)
         // Smaller beside a lower island, not to hang over the windows.
-        readonly property real size: (calls ? 46 : expression === "unread" ? 44 : 42) - (bots.area.rowHeight < 36 ? 4 : 0)
+        readonly property real size: (calls ? 46 : unread ? 44 : 42) - (bots.area.rowHeight < 36 ? 4 : 0)
         readonly property real cardBottom: card.visible ? card.y + card.height : 0
 
         height: bots.area.rowHeight

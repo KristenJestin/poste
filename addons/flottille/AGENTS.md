@@ -4,8 +4,9 @@
   nothing. The contract is its public one: `docs/cli.md`, `docs/events.md`, `docs/design.md` (the
   `x-flottille-*` hints).
 - `--no-start` on every call but `open`: the island never starts a Flottille the user stopped.
-- The state of a bot is Flottille's `expression`, shown as it is, never computed nor read from a
-  notification. Nothing is drawn beside or behind a face but its thin dark edge and its light shadow: no count, no sign but
+- The state of a bot is Flottille's `expression`, never computed nor read from a notification, and
+  shown as it is but for one rule decided by the user: a message not seen (`unread_since`) shows the
+  unread face even while its bot works. Nothing is drawn beside or behind a face but its thin dark edge and its light shadow: no count, no sign but
   the dot at its top right, amber when it waits for the user, white for a message not seen (decided by
   the user; the colors are those of Flottille's window). A face drawn here comes from `flottille bot face`,
   its moves too (`--sheet`): never a copy of its model, never a move invented here. A face
