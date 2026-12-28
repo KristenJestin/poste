@@ -209,12 +209,26 @@ fn data<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
     v.get(key)?.get("data")
 }
 
+/// Value of a SMART attribute in the answer of `SmartGetAttributes` for a SATA drive:
+/// `(id, name, flags, value, worst, threshold, pretty, unit, more)`.
+fn ata_attribute(answer: &Value, id: u64) -> Option<u64> {
+    answer
+        .pointer("/data/0")?
+        .as_array()?
+        .iter()
+        .find(|a| a[0] == id)?[6]
+        .as_u64()
+}
+
 /// Health of the internal drives. NVMe: `errors` (media errors), `spare` and `spare_min` (% of
 /// spare blocks left, and the maker's floor), `wear` (% of the rated life), `written_tb`. SATA:
-/// `errors` (bad sectors). Both: `hours`, `firmware`, `failing` (the drive says so itself).
+/// `errors` (sectors reallocated or that cannot be corrected: they stay) and `pending` (sectors
+/// waiting for a verdict: some models raise it and take it back by themselves). Both: `hours`,
+/// `firmware`, `failing` (the drive says so itself).
 pub fn drives(src: &Sources) -> Vec<Reading> {
     const DEST: &str = "org.freedesktop.UDisks2";
     const NVME: &str = "org.freedesktop.UDisks2.NVMe.Controller";
+    const ATA: &str = "org.freedesktop.UDisks2.Drive.Ata";
     let call = |args: &[&str]| -> Option<Value> {
         let all = [&["--system", "--json=short", "call", DEST][..], args].concat();
         serde_json::from_str(&output(&src.busctl, &all)?).ok()
@@ -262,7 +276,7 @@ pub fn drives(src: &Sources) -> Vec<Reading> {
                 .and_then(Value::as_array)
                 .is_some_and(|w| !w.is_empty());
             v.insert("failing".into(), warned.into());
-        } else if let Some(ata) = o.get("org.freedesktop.UDisks2.Drive.Ata") {
+        } else if let Some(ata) = o.get(ATA) {
             // Never read yet, or no SMART: the counters are zeros that mean nothing.
             if data(ata, "SmartUpdated")
                 .and_then(Value::as_u64)
@@ -271,9 +285,27 @@ pub fn drives(src: &Sources) -> Vec<Reading> {
             {
                 continue;
             }
-            // -1: unknown.
-            if let Some(n) = data(ata, "SmartNumBadSectors").and_then(Value::as_u64) {
+            // Never `SmartNumBadSectors`, even when this fails: it counts the pending sectors too.
+            let a = call(&[
+                path.as_str(),
+                ATA,
+                "SmartGetAttributes",
+                "a{sv}",
+                "1",
+                "nowakeup",
+                "b",
+                "true",
+            ]);
+            let sectors = |id: u64| ata_attribute(a.as_ref()?, id);
+            if let Some(n) = [sectors(5), sectors(198)]
+                .into_iter()
+                .flatten()
+                .reduce(|x, y| x + y)
+            {
                 v.insert("errors".into(), n.into());
+            }
+            if let Some(n) = sectors(197) {
+                v.insert("pending".into(), n.into());
             }
             if let Some(s) = data(ata, "SmartPowerOnSeconds").and_then(Value::as_u64) {
                 v.insert("hours".into(), (s / 3600).into());
@@ -332,7 +364,7 @@ pub mod tests {
             "/drives/sata_SERIAL2": {
                 "org.freedesktop.UDisks2.Drive": drive("Example SATA"),
                 "org.freedesktop.UDisks2.Drive.Ata": {
-                    "SmartUpdated": p(1.into()), "SmartNumBadSectors": p(0.into()),
+                    "SmartUpdated": p(1.into()), "SmartNumBadSectors": p(9.into()),
                     "SmartPowerOnSeconds": p(7200.into()), "SmartFailing": p(false.into())}},
             "/drives/usb_SERIAL3": {
                 "org.freedesktop.UDisks2.Drive": drive("Example USB"),
@@ -343,11 +375,20 @@ pub mod tests {
             "media_errors": p(errors.into()), "total_data_written": p(58_917_017_088_000u64.into())}]});
         fs::write(dir.join("objects.json"), objects.to_string()).unwrap();
         fs::write(dir.join("smart.json"), smart.to_string()).unwrap();
+        fake_sata(dir, 0, 0, 0);
         let d = dir.display();
         script(
             &dir.join("busctl"),
-            &format!("case \"$*\" in *GetManagedObjects*) cat '{d}/objects.json';; *SmartGetAttributes*) cat '{d}/smart.json';; esac"),
+            &format!("case \"$*\" in *GetManagedObjects*) cat '{d}/objects.json';; *Drive.Ata\\ SmartGetAttributes*) cat '{d}/ata.json';; *SmartGetAttributes*) cat '{d}/smart.json';; esac"),
         )
+    }
+
+    /// What the SATA drive of `fake_busctl` answers from now on.
+    pub fn fake_sata(dir: &Path, reallocated: u64, pending: u64, uncorrectable: u64) {
+        let a = |id: u64, n: u64| json!([id, "name", 50, 100, 100, 0, n, 3, {}]);
+        let all = json!({"data": [[
+            a(5, reallocated), a(9, 2), a(197, pending), a(198, uncorrectable)]]});
+        fs::write(dir.join("ata.json"), all.to_string()).unwrap();
     }
 
     #[test]
@@ -460,7 +501,15 @@ pub mod tests {
             json!({"errors": 3, "spare": 90, "spare_min": 10, "wear": 7, "written_tb": 58.92,
                    "hours": 100, "failing": false, "firmware": "FW1"})
         );
-        assert_eq!(d[1].value["hours"], 2);
+        fake_sata(t.path(), 2, 4, 1);
+        assert_eq!(
+            Value::Object(drives(&src)[1].value.clone()),
+            json!({"errors": 3, "pending": 4, "hours": 2, "failing": false, "firmware": "FW1"})
+        );
+        fs::remove_file(t.path().join("ata.json")).unwrap();
+        let blind = &drives(&src)[1].value;
+        assert!(!blind.contains_key("errors") && !blind.contains_key("pending"));
+        assert_eq!(blind["hours"], 2);
         assert!(!format!("{d:?}").contains("SERIAL"));
     }
 }

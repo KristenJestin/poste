@@ -16,7 +16,8 @@ through `omarchy-notification-send` (island style, application 'Power').
 | Low battery | level <= 20 % and the battery is not charging | normal | it charges, or level > 20 % |
 | Critical battery | level <= 10 % and the battery is not charging | urgent | it charges, or level > 10 % |
 | Plugged in, but the battery is draining | mains plugged in AND (status 'Discharging' OR real loss > 12 W) for 2 passes in a row | urgent | the loss stops |
-| Drive errors | an SSD counts more errors than last time (NVMe media errors, SATA bad sectors) | urgent | at the next rise |
+| Drive errors | an SSD counts more errors than last time (NVMe media errors; SATA sectors reallocated or that cannot be corrected) | urgent | at the next rise |
+| Drive to watch | a SATA drive has kept pending sectors for 24 h of use | normal | none is pending any more |
 | Drive failing | the drive says so (SMART), or its spare blocks reach the maker's floor | urgent | the condition stops |
 | A poste service is down | a unit enabled by `poste sys setup` failed, stopped or is no longer enabled, twice in a row (3 min after the session opens, then every 10 min) | normal | it works again |
 | Disk almost full | usage >= 90 % on `/` and `/home` (ignored if `/home` is on the same disk as `/`) | normal | usage < threshold - 2 points (hysteresis) |
@@ -34,6 +35,9 @@ through `omarchy-notification-send` (island style, application 'Power').
 - No plug / unplug alert: the references had none (the noise is useless).
 
 - Errors a drive already has at the first reading are reported once.
+- A pending sector is not damage yet: the drive could not read it and waits for the next write to
+  decide. Some models (the Crucial MX500 is known for it) say 1 and go back to 0 by themselves, which
+  is why only one that stays is told. The 24 h are those the machine was on, across restarts.
 - The services are never repaired: systemd already restarts what crashes. `poste power` cannot say
   that it is itself stopped: `poste sys status` does.
 
@@ -46,7 +50,7 @@ year, without root:
 | --- | --- | --- |
 | `battery` | level, status, of the machine and of the peripherals (mouse, keyboard) | when it changes |
 | `wear` | capacity left of the machine's battery against its capacity when new, cycles | when it changes |
-| `ssd` | errors, spare blocks, wear, TB written, hours, firmware (UDisks2) | when it changes, else once a day |
+| `ssd` | errors, pending sectors (SATA), spare blocks, wear, TB written, hours, firmware (UDisks2) | when it changes, else once a day |
 | `temp` | processor, graphics card, hottest SSD | every 5 min |
 | `disk` | space used on the watched `paths` | every hour |
 

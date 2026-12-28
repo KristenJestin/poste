@@ -5,7 +5,7 @@
 //! | --------- | ----------------------------------------------------------------- |
 //! | `battery` | the level or the status changed                                   |
 //! | `wear`    | the capacity or the cycles of the machine's battery changed       |
-//! | `ssd`     | errors, spare, wear or firmware changed; otherwise once a day     |
+//! | `ssd`     | errors, pending, spare, wear or firmware changed, else once a day |
 //! | `temp`    | every 5 minutes                                                   |
 //! | `disk`    | every hour                                                        |
 //!
@@ -36,8 +36,21 @@ pub struct Last {
     at: BTreeMap<String, u64>,
     /// Drive errors already reported, by drive.
     errors: BTreeMap<String, u64>,
+    /// Drives with pending sectors.
+    pending: BTreeMap<String, Pending>,
     /// Drives reported as failing.
     failing: BTreeSet<String>,
+}
+
+/// Sectors a drive has kept pending, look after look.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Pending {
+    /// Time of the last look.
+    seen: u64,
+    /// Time watched since they appeared: a night off proves nothing.
+    seconds: u64,
+    told: bool,
 }
 
 impl Last {
@@ -143,15 +156,20 @@ pub fn record(
     }
     if last.due("ssd", now, HOURLY) {
         for r in hardware::drives(src) {
-            watch_drive(last, &r, send);
+            watch_drive(last, &r, now, send);
             let key = format!("ssd:{}", r.name);
-            let changed = ["errors", "spare", "wear", "firmware", "failing"]
+            let old = last.values.get(&key);
+            // What could not be read this time has not changed.
+            let changed = ["errors", "pending", "spare", "wear", "firmware", "failing"]
                 .iter()
-                .any(|k| last.values.get(&key).and_then(|o| o.get(k)) != r.value.get(*k));
+                .any(|k| r.value.contains_key(*k) && old.and_then(|o| o.get(k)) != r.value.get(*k));
             if last.due(&key, now, DAILY) || changed {
                 last.at.insert(key.clone(), now);
                 lines.push(line(now, "ssd", Some(&r.name), &r.value));
-                last.values.insert(key, Value::Object(r.value));
+                let kept = last.values.entry(key).or_insert_with(|| json!({}));
+                for (k, x) in r.value {
+                    kept[k] = x;
+                }
             }
         }
     }
@@ -173,9 +191,9 @@ fn save(file: &Path, last: &Last) -> Result<()> {
         .with_context(|| format!("writing {}", file.display()))
 }
 
-/// A drive whose errors go up, or that says it is failing. Reported once per rise; an alert whose
-/// sending fails is retried at the next look.
-fn watch_drive(last: &mut Last, r: &Reading, send: &dyn Fn(&Alert) -> bool) {
+/// A drive whose errors go up, whose pending sectors stay, or that says it is failing. Reported once
+/// per rise; an alert whose sending fails is retried at the next look.
+fn watch_drive(last: &mut Last, r: &Reading, now: u64, send: &dyn Fn(&Alert) -> bool) {
     let n = |k: &str| r.value.get(k).and_then(Value::as_u64);
     let alert = |title: String, body: String| Alert {
         key: Key::Drive(r.name.clone()),
@@ -184,6 +202,13 @@ fn watch_drive(last: &mut Last, r: &Reading, send: &dyn Fn(&Alert) -> bool) {
         urgency: Urgency::Critical,
         glyph: GLYPH_DISK,
     };
+    let before = last.values.get(&format!("ssd:{}", r.name));
+    let was = |k: &str| before.and_then(|o| o.get(k)).and_then(Value::as_u64);
+    // Fewer errors than before are believed from another drive of the same model (it ran less), or
+    // when the known number still counted the pending sectors (no `pending` beside it). Otherwise
+    // the highest number stays: one that comes and goes is told once.
+    let other = matches!((n("hours"), was("hours")), (Some(h), Some(w)) if h < w);
+    let recount = n("pending").is_some() && before.is_some() && was("pending").is_none();
     if let Some(e) = n("errors") {
         let known = last.errors.get(&r.name).copied();
         let count = match known {
@@ -195,10 +220,38 @@ fn watch_drive(last: &mut Last, r: &Reading, send: &dyn Fn(&Alert) -> bool) {
                 "Drive errors".into(),
                 format!("{}: {count}. Check your backups.", r.name),
             ));
-        // Fewer than before: another drive of the same model.
-        if told || e <= known.unwrap_or(0) {
+        if told || (e <= known.unwrap_or(0) && (known.is_none() || other || recount)) {
             last.errors.insert(r.name.clone(), e);
         }
+    }
+    match n("pending") {
+        Some(0) => {
+            last.pending.remove(&r.name);
+        }
+        Some(count) => {
+            if other {
+                last.pending.remove(&r.name);
+            }
+            let p = last.pending.entry(r.name.clone()).or_insert(Pending {
+                seen: now,
+                ..Default::default()
+            });
+            p.seconds += now.saturating_sub(p.seen).min(2 * HOURLY);
+            p.seen = now;
+            if !p.told && p.seconds >= DAILY {
+                p.told = send(&Alert {
+                    urgency: Urgency::Normal,
+                    ..alert(
+                        "Drive to watch".into(),
+                        format!(
+                            "{}: {count} sector(s) still pending after 24 h of use. Keep your backups up to date.",
+                            r.name
+                        ),
+                    )
+                });
+            }
+        }
+        None => {}
     }
     let worn_out = matches!((n("spare"), n("spare_min")), (Some(s), Some(m)) if s <= m);
     if worn_out || r.value.get("failing") == Some(&Value::Bool(true)) {
@@ -263,6 +316,9 @@ pub fn render(v: &Value, when: &str) -> String {
         ),
         Some("ssd") => {
             let mut parts = vec![format!("{} error(s)", text("errors"))];
+            if v["pending"].as_u64().is_some_and(|n| n > 0) {
+                parts.push(format!("{} pending", v["pending"]));
+            }
             // A SATA drive does not say everything.
             for (k, before, after) in [
                 ("spare", "spare ", " %"),
@@ -300,7 +356,7 @@ pub fn render(v: &Value, when: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hardware::tests::{fake_busctl, nothing};
+    use crate::hardware::tests::{fake_busctl, fake_sata, nothing};
     use crate::supply::tests::put;
     use std::cell::RefCell;
 
@@ -377,6 +433,102 @@ mod tests {
         // Nothing moves: one line a day all the same.
         assert_eq!(go(T0 + 14400 + DAILY, true), 2);
         assert_eq!(log.borrow().len(), 3);
+    }
+
+    /// The alerts of one look at the drives, `last.json` read again (as after a restart).
+    fn alerts(dir: &Path, src: &Sources, at: u64) -> Vec<String> {
+        let log = RefCell::new(Vec::new());
+        let send = |a: &Alert| {
+            log.borrow_mut().push(format!("{}: {}", a.title, a.body));
+            true
+        };
+        record(&mut None, dir, src, &[], at, &send).unwrap();
+        log.into_inner()
+    }
+
+    #[test]
+    fn pending_sectors_told_once_when_they_stay() {
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().join("state");
+        let mut src = nothing(t.path());
+        src.busctl = fake_busctl(t.path(), 0);
+        // They come and go: nothing to say, whatever the time that goes by.
+        for i in 0..60 {
+            fake_sata(t.path(), 0, i / 10 % 2, 0);
+            assert!(alerts(&dir, &src, T0 + i * HOURLY).is_empty(), "hour {i}");
+        }
+        fake_sata(t.path(), 0, 0, 0);
+        assert!(alerts(&dir, &src, T0 + 60 * HOURLY).is_empty());
+        // They stay: once, after 24 h watched. A night off counts for two hours at most.
+        fake_sata(t.path(), 0, 1, 0);
+        let start = T0 + 100 * HOURLY;
+        let hours = (0..=12).chain(24..60);
+        let told: Vec<(u64, String)> = hours
+            .flat_map(|h| {
+                alerts(&dir, &src, start + h * HOURLY)
+                    .into_iter()
+                    .map(move |a| (h, a))
+            })
+            .collect();
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert_eq!(told[0].0, 34, "12 h, 2 h for the night, 10 h");
+        assert!(told[0].1.contains("1 sector(s) still pending"), "{told:?}");
+    }
+
+    #[test]
+    fn sata_damage_told_at_once_and_not_again() {
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().join("state");
+        let mut src = nothing(t.path());
+        src.busctl = fake_busctl(t.path(), 0);
+        let mut at = T0;
+        let mut look = |reallocated, pending, uncorrectable| {
+            fake_sata(t.path(), reallocated, pending, uncorrectable);
+            at += HOURLY;
+            alerts(&dir, &src, at)
+        };
+        assert!(look(0, 1, 0).is_empty());
+        let a = look(1, 0, 0);
+        assert!(
+            a.len() == 1 && a[0].contains("1 new error(s), 1 in all"),
+            "{a:?}"
+        );
+        assert_eq!(look(1, 0, 1).len(), 1);
+        // An uncorrectable sector that comes and goes was told.
+        assert!(look(1, 0, 0).is_empty() && look(1, 0, 1).is_empty());
+        assert_eq!(look(2, 0, 1).len(), 1);
+        // Attributes that cannot be read: no alert, no line, nothing forgotten.
+        let lines = load(&dir, Some("ssd"), 0).len();
+        std::fs::remove_file(t.path().join("ata.json")).unwrap();
+        assert!(alerts(&dir, &src, T0 + 8 * HOURLY).is_empty());
+        assert_eq!(load(&dir, Some("ssd"), 0).len(), lines);
+        fake_sata(t.path(), 2, 0, 1);
+        assert!(alerts(&dir, &src, T0 + 9 * HOURLY).is_empty());
+        assert_eq!(load(&dir, Some("ssd"), 0).len(), lines);
+    }
+
+    #[test]
+    fn errors_that_counted_pending_sectors_are_counted_again() {
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().join("state");
+        let mut src = nothing(t.path());
+        src.busctl = fake_busctl(t.path(), 0);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("last.json"),
+            json!({"values": {"ssd:Example SATA": {"errors": 1, "hours": 1}},
+                   "errors": {"Example SATA": 1, "Example NVMe": 0}})
+            .to_string(),
+        )
+        .unwrap();
+        fake_sata(t.path(), 0, 1, 0);
+        assert!(alerts(&dir, &src, T0).is_empty());
+        fake_sata(t.path(), 1, 0, 0);
+        let a = alerts(&dir, &src, T0 + HOURLY);
+        assert!(
+            a.len() == 1 && a[0].contains("1 new error(s), 1 in all"),
+            "{a:?}"
+        );
     }
 
     #[test]
