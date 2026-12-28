@@ -51,11 +51,11 @@ of another machine, whose events are watched while its card is open. The answers
 `--no-start` everywhere: a Flottille you stopped stays stopped. Its faces leave, and come back
 within 30 seconds of its next start.
 
-The faces are alive for the expressions that have moves (unread, asking, busy, awake, done, error),
-still for the others. Flottille gives the moves (`bot face --sheet`, from 0.7.5): the pictures and how
-long each one shows, played by `FacePlayer.qml`; nothing of them is written here. The sheets are kept in
-`$XDG_RUNTIME_DIR/poste-flottille/` until Flottille starts again. With an older Flottille, all the
-faces are still.
+The faces are alive. Flottille gives, for every expression, a few short scenes (`bot face --sheet`,
+from 0.7.5): their pictures, how long each one shows, how often each scene comes. `BotFace.qml` plays
+the first one as the expression comes, then others by chance (`Scenes.js`) after a rest; nothing of the
+scenes is written here. The sheets are kept in `$XDG_RUNTIME_DIR/poste-flottille/` until Flottille
+starts again. With an older Flottille, the faces are still.
 
 When each bot shows on this machine is in `~/.config/poste/flottille.json`, written by the settings
 page and followed at once: `{ "show": { "<bot id>": "awake" } }`, or `"calls"` for only with a

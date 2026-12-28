@@ -9,6 +9,8 @@ Item {
   property var sheet: null
   // [{ image, ms }], in order.
   property var list: []
+  // The times of the list are multiplied by it.
+  property real tempo: 1
   property bool running: true
   readonly property bool ready: !!sheet && list.length > 0 && image.status === Image.Ready
   signal finished()
@@ -35,7 +37,7 @@ Item {
     y: -Math.floor(picture / columns) * player.height
   }
   Timer {
-    interval: player.step ? Math.max(1, player.step.ms) : 1000
+    interval: player.step ? Math.max(1, player.step.ms * player.tempo) : 1000
     running: player.running && player.ready && player.visible && !player.over
     repeat: true
     onTriggered: {

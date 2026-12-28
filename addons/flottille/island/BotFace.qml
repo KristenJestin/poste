@@ -1,7 +1,8 @@
 import QtQuick
 import QtQuick.Effects
+import "Scenes.js" as Scenes
 
-// A bot's face, as Flottille draws it, alive for the expressions it has moves for: the face alone,
+// A bot's face, as Flottille draws it, alive with the scenes it gives: the face alone,
 // nothing added beside or behind it but what sets it off from any wallpaper, a thin dark edge along
 // its shape and a light shadow. The last one stays until the next is drawn. A look that is not a face (an icon, a picture): the
 // first letter of its name on its color.
@@ -20,14 +21,39 @@ Item {
   readonly property string now: drawn ? service.face(bot, expression) : ""
   property string shown: ""
   onNowChanged: if (now !== "") shown = now
-  // Its moves, null for a face that stays still (or an older Flottille).
+  // Its moves, null until they are drawn (or an older Flottille).
   readonly property var sheet: drawn ? service.sheet(bot, expression) : null
   property bool moving: true
+  // The first scene as the expression comes, then others by chance after a rest: each face draws its
+  // own, two of them never move together. A reaction plays its first scene alone.
+  property int scene: 0
+  property var playing: null
+  onSheetChanged: if (sheet !== playing) begin(0)
+  function begin(index) {
+    still.stop()
+    playing = sheet
+    scene = index
+    player.tempo = sheet ? Scenes.between(sheet.tempo, Math.random()) : 1
+    player.list = sheet ? sheet.scenes[index].play : []
+    player.play()
+  }
+  Timer {
+    id: still
+    onTriggered: {
+      var next = face.sheet ? Scenes.next(face.sheet.scenes, face.scene, Math.random()) : -1
+      if (next !== -1) face.begin(next)
+    }
+  }
+  function rested() {
+    if (!sheet || !sheet.loops || (expression !== bot.expression && sheet.scenes.length > 1)) return
+    still.interval = Scenes.between(sheet.pause, Math.random())
+    still.restart()
+  }
   // Not drawn yet, or forgotten by a new start of Flottille.
   onExpressionChanged: ask()
   onBotChanged: ask()
   Connections { target: face.service; function onFacesChanged() { face.ask() } }
-  Component.onCompleted: { ask(); if (now !== "") shown = now }
+  Component.onCompleted: { begin(0); ask(); if (now !== "") shown = now }
   function ask() {
     if (!bot || !drawn) return
     service.askFace(bot, expression)
@@ -89,9 +115,8 @@ Item {
       id: player
       anchors.fill: parent
       sheet: face.sheet
-      list: face.sheet ? face.sheet.play : []
       running: face.moving
-      onFinished: if (face.sheet && face.sheet.loops) play()
+      onFinished: face.rested()
     }
     Rectangle {
       anchors.fill: parent

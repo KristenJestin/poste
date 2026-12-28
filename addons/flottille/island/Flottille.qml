@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "Scenes.js" as Scenes
 
 // The bots of Flottille (flottille add-on), provided to the 'beside' slot of the island
 // (island/island.json; contract in Island.qml): their list, their faces and what an opened one
@@ -204,19 +205,10 @@ Item {
     var expression = String(data.reaction || "")
     askSheet(bot, expression, function(sheet) {
       var now = Object.assign({}, root.reactions)
-      now[id] = { expression: expression, until: Date.now() + (sheet ? root.onceLength(sheet) : 3500) }
+      now[id] = { expression: expression, until: Date.now() + (sheet ? Scenes.firstLength(sheet) : 3500) }
       root.reactions = now
       reactionEnd.start()
     })
-  }
-  // How long a sheet takes to play once: to its end or, when it loops, until it is first back at rest.
-  function onceLength(sheet) {
-    var ms = 0
-    for (var i = 0; i < sheet.play.length; i++) {
-      if (i > 0 && sheet.loops && sheet.play[i].image === 0) break
-      ms += sheet.play[i].ms
-    }
-    return ms
   }
   Timer {
     id: reactionEnd
@@ -262,8 +254,8 @@ Item {
     })
   }
 
-  // Their moves (`bot face --sheet`): { <face key>: { source, width, height, columns, loops, play } },
-  // null for an expression without moves. The pictures are files, in memory (runtime folder), under a
+  // Their moves (`bot face --sheet`): { <face key>: { source, width, height, columns, loops, scenes, pause, tempo } },
+  // null when Flottille gives none. The pictures are files, in memory (runtime folder), under a
   // new name at each start of Flottille: Qt keeps a picture by its name.
   readonly property string sheetFolder: (Quickshell.env("XDG_RUNTIME_DIR") || "/nonexistent") + "/poste-flottille"
   property var sheets: ({})
@@ -289,10 +281,10 @@ Item {
       // Asked before Flottille started again: its new version may draw another face.
       if (asked.run === root.sheetRun) {
         var doc = ok ? root.json(text) : null
-        var good = !!doc && Array.isArray(doc.play) && doc.play.length > 0 && doc.columns > 0 && doc.width > 0 && doc.height > 0
+        var told = doc && doc.columns > 0 && doc.width > 0 && doc.height > 0 ? Scenes.read(doc) : null
         var next = Object.assign({}, root.sheets)
-        next[asked.key] = good ? { source: "file://" + asked.file, width: doc.width, height: doc.height, columns: doc.columns,
-                                   loops: doc.loops === true, play: doc.play } : null
+        next[asked.key] = told ? { source: "file://" + asked.file, width: doc.width, height: doc.height, columns: doc.columns,
+                                   loops: doc.loops === true, scenes: told.scenes, pause: told.pause, tempo: told.tempo } : null
         root.sheets = next
         asked.done.forEach(function(done) { done(next[asked.key]) })
       }
