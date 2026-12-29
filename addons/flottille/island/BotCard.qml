@@ -45,8 +45,8 @@ Rectangle {
   height: header.height + body.height + footer.height
   Behavior on height { enabled: card.service.loaded; NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
   radius: 22
-  color: host.cardColor
-  border.width: 1
+  color: host.bar ? "transparent" : host.cardColor   // on a bar, the black it grows from is behind (Bots.qml)
+  border.width: host.bar ? 0 : 1
   border.color: host.withAlpha(host.colorText, 0.08)
   clip: true
 

@@ -175,6 +175,18 @@ PanelWindow {
   }
   Timer { interval: 120; running: window.besideOpened; onTriggered: besideGrab.armed = true }
 
+  // The bar, behind everything (Island.qml, bar).
+  Rectangle {
+    id: bar
+    visible: window.host.bar && !window.lineOnly && y > -height
+    y: window.covered ? -height : 0
+    width: parent.width
+    height: window.host.restHeight
+    color: window.host.barColor
+    Behavior on y { NumberAnimation { duration: 300 * window.host.motionScale; easing.type: Easing.OutCubic } }
+    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: window.host.withAlpha(window.host.colorText, 0.07) }
+  }
+
   // Screen recording (OBS): a
   // separate pill, just to the left of the island, within the height of the bar (does not
   // overflow onto the windows). The lasting states (music, battery)
@@ -198,8 +210,8 @@ PanelWindow {
     Rectangle {
       anchors.fill: parent
       radius: height / 2
-      color: window.host.pillColor
-      border.width: 1
+      color: window.host.bar ? "transparent" : window.host.pillColor
+      border.width: window.host.bar ? 0 : 1
       border.color: window.host.withAlpha(window.host.colorText, 0.07)
     }
     Row {
@@ -253,6 +265,10 @@ PanelWindow {
       activity: ({ kind: "obs" })
       x: Math.max(-capture.x + 8, (capture.width - width) / 2)
       y: capture.height + 8
+      z: hung ? -1 : 0
+      hang: window.host.bar ? y + window.host.pillTop : 0
+      seedX: -x
+      seedWidth: capture.width
       readonly property bool shownNow: capture.cardOpen && capture.shown
       shown: shownNow
       onDone: capture.cardOpen = false
@@ -342,7 +358,7 @@ PanelWindow {
     // still visibly grows into the view instead of fading in as a see-through shape.
     property real hoverGlass: hover.hovered ? 1 : 0
     Behavior on hoverGlass { NumberAnimation { duration: 350 * window.host.motionScale; easing.type: Easing.InOutQuad } }
-    color: !window.host.glass ? window.host.colorIsland
+    color: !window.host.glass || window.host.bar ? window.host.colorIsland
       : window.host.withAlpha(window.host.glassBase, window.restPill
           ? window.host.glassRestAlpha + (window.host.glassActiveAlpha - window.host.glassRestAlpha) * hoverGlass
           : window.host.glassActiveAlpha)
@@ -835,12 +851,13 @@ PanelWindow {
           onKeptChanged: group.refresh()
           readonly property string screenName: window.screenName
           readonly property real rowHeight: window.host.restHeight
-          readonly property bool atEdge: group.side !== "right"   // the row grows to the left
+          readonly property bool atEdge: group.side === "edge" || (group.side === "left" && !window.host.bar)   // the row grows to the left
           readonly property real room: window.width - 12 - group.x - x
           readonly property real maxHeight: window.height * 0.7
           width: loader.width
           height: kinds ? rowHeight : loader.height
-          z: group.cardStrip && group.cardStrip === view ? 1 : 0
+          // Under a bar the card's black goes behind what lies beside it.
+          z: group.cardStrip && group.cardStrip === view ? (window.host.bar ? -1 : 1) : 0
           onWidthChanged: group.refresh()
           Component.onCompleted: draw()
           property var service: null
@@ -858,12 +875,12 @@ PanelWindow {
             ActivityStrip {
               host: window.host
               kinds: place.kinds
-              side: group.side === "left" ? "left" : "right"
+              side: group.side === "left" && !window.host.bar ? "left" : "right"
               originX: group.x + place.x
               screenWidth: window.width
               // Between the clock and the edge, less the modules and what the other strips keep.
               roomRight: Math.max(0, place.kept + (group.side === "left"
-                ? window.besideLeftEnd - 8 - besideLeft.modulesWidth - besideLeft.stripsWidth
+                ? window.besideLeftEnd - 8 - (window.host.bar ? window.barMargin : 0) - besideLeft.modulesWidth - besideLeft.stripsWidth
                 : window.width - besideClock.x - besideClock.modulesWidth - besideEdge.modulesWidth - 24
                 - besideClock.stripsWidth - besideEdge.stripsWidth))
               hidden: group.hidden
@@ -888,11 +905,12 @@ PanelWindow {
       }
     }
   }
+  readonly property int barMargin: 6
   readonly property real besideLeftEnd: capture.visible ? capture.x - 8 : island.x - 24
   BesideRow {
     id: besideLeft
     side: "left"
-    x: window.besideLeftEnd - width
+    x: window.host.bar ? window.barMargin : window.besideLeftEnd - width
   }
   BesideRow {
     id: besideClock

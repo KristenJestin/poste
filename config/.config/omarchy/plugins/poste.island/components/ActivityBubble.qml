@@ -55,10 +55,11 @@ Rectangle {
   width: !compact ? height
     : kind === "music" ? 22 + 20 + 10 + musicWave.width + 4
     : Math.max(height, content.implicitWidth + 26)
-  radius: height / 2
-  color: host.pillColor
+  radius: host.bar ? 8 : height / 2
+  // Flat on a bar: only the mouse draws it.
+  color: !host.bar ? host.pillColor : host.withAlpha(host.colorText, hovered ? 0.12 : 0)
   // Same outline as the island: without it, the bubble looks bigger than it is.
-  border.width: 1
+  border.width: host.bar ? 0 : 1
   border.color: host.withAlpha(host.colorText, 0.07)
   Behavior on width { NumberAnimation { duration: 280 * bubble.host.motionScale; easing.type: Easing.OutQuint } }
 

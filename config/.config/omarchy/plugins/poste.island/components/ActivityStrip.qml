@@ -144,18 +144,21 @@ Item {
   property string openKey: ""
   property bool openPinned: false
   property real openX: 0
+  property real openWidth: 40
   property string hoverKey: ""
   property real hoverX: 0
+  property real hoverWidth: 40
   readonly property var openActivity: openKey === "" ? null : (openKey === "more" ? null : findActivity(openKey))
   onActivitiesChanged: if (openKey !== "" && openKey !== "more" && !findActivity(openKey)) close()
   onHiddenChanged: if (hidden) close()
   function close() { openKey = ""; openPinned = false }
-  function hoverIn(key, x) { hoverKey = key; hoverX = x; if (openKey === "" || !openPinned) openTimer.restart() }
+  // `x`, `w`: the middle and the width of the bubble.
+  function hoverIn(key, x, w) { hoverKey = key; hoverX = x; hoverWidth = w; if (openKey === "" || !openPinned) openTimer.restart() }
   function hoverOut(key) { if (hoverKey === key) hoverKey = "" }
   Timer {
     id: openTimer
     interval: 320
-    onTriggered: if (strip.hoverKey !== "") { strip.openKey = strip.hoverKey; strip.openX = strip.hoverX; strip.openPinned = false }
+    onTriggered: if (strip.hoverKey !== "") { strip.openKey = strip.hoverKey; strip.openX = strip.hoverX; strip.openWidth = strip.hoverWidth; strip.openPinned = false }
   }
   // Closing when the mouse has left bubble and card (a delay to go from one to the other).
   readonly property bool anyHover: hoverKey !== "" || cardLoader.hovered || moreCard.hovered
@@ -164,9 +167,9 @@ Item {
     running: strip.openKey !== "" && !strip.openPinned && !strip.anyHover
     onTriggered: strip.close()
   }
-  function toggle(key, x) {
+  function toggle(key, x, w) {
     if (openKey === key && openPinned) { close(); return }
-    openKey = key; openX = x; openPinned = true
+    openKey = key; openX = x; openWidth = w; openPinned = true
   }
 
   // Area to give the mouse in addition to the strip when a card is open.
@@ -253,7 +256,7 @@ Item {
           host: strip.host
           activity: slot.activity || { kind: "" }
           compact: strip.allCapsules || (slot.shownIndex === 0 && strip.capsuleFits)
-          onHoveredChanged: hovered ? strip.hoverIn(slot.key, slot.x + width / 2) : strip.hoverOut(slot.key)
+          onHoveredChanged: hovered ? strip.hoverIn(slot.key, slot.x + width / 2, width) : strip.hoverOut(slot.key)
           onClicked: {
             var a = slot.activity
             if (!a || slot.leaving) return
@@ -263,7 +266,7 @@ Item {
             // The other machine is there with a single mode: the click starts it.
             else if (a.kind === "remote" && strip.quickStart()) strip.close()
             else if (a.kind === "timer" && a.timer.done) strip.host.cancelTimer(a.timer.id)
-            else strip.toggle(slot.key, slot.x + width / 2)
+            else strip.toggle(slot.key, slot.x + width / 2, width)
           }
         }
       }
@@ -274,7 +277,7 @@ Item {
       height: strip.h
       width: Math.max(height, moreText.implicitWidth + 20)
       radius: height / 2
-      color: strip.openKey === "more" ? strip.host.withAlpha(strip.host.colorText, 0.16) : strip.host.pillColor
+      color: strip.openKey === "more" ? strip.host.withAlpha(strip.host.colorText, 0.16) : strip.host.bar ? "transparent" : strip.host.pillColor
       Text {
         id: moreText
         anchors.centerIn: parent
@@ -284,8 +287,8 @@ Item {
         font.pixelSize: 12
         font.weight: Font.DemiBold
       }
-      HoverHandler { onHoveredChanged: hovered ? strip.hoverIn("more", parent.x + parent.width / 2) : strip.hoverOut("more") }
-      MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: strip.toggle("more", parent.x + parent.width / 2) }
+      HoverHandler { onHoveredChanged: hovered ? strip.hoverIn("more", parent.x + parent.width / 2, parent.width) : strip.hoverOut("more") }
+      MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: strip.toggle("more", parent.x + parent.width / 2, parent.width) }
     }
   }
 
@@ -296,6 +299,7 @@ Item {
     readonly property bool shownNow: strip.openKey !== "" && strip.openKey !== "more" && !!strip.openActivity
     x: Math.max(-strip.originX + 8, Math.min(strip.openX - width / 2, strip.screenWidth - strip.originX - width - 10))
     y: strip.h + 8
+    z: card.hung ? -1 : 0
     width: card.width
     height: card.height
     // Keeps the last activity during the animated closing.
@@ -308,6 +312,9 @@ Item {
       id: card
       host: strip.host
       shown: cardLoader.shownNow
+      hang: strip.host.bar ? cardLoader.y + strip.host.pillTop : 0
+      seedX: strip.openX - strip.openWidth / 2 - cardLoader.x
+      seedWidth: strip.openWidth
       activity: strip.openActivity || cardLoader.lastActivity || { kind: "" }
       expanded: strip.openPinned
       onOpenConversation: function(c) { strip.openConversation(c) }
@@ -325,6 +332,10 @@ Item {
     readonly property bool shownNow: strip.openKey === "more"
     x: Math.max(-strip.originX + 8, Math.min(strip.openX - width / 2, strip.screenWidth - strip.originX - width - 10))
     y: strip.h + 8
+    z: hung ? -1 : 0
+    hang: strip.host.bar ? y + strip.host.pillTop : 0
+    seedX: strip.openX - strip.openWidth / 2 - x
+    seedWidth: strip.openWidth
     width: 320
     height: moreList.implicitHeight + 12
     radius: 16

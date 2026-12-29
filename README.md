@@ -369,7 +369,9 @@ poste-data/
     line against the top edge that takes no room from the windows (`"island"`, the default: the
     whole island; an output's name instead of `others` is for that one); the launcher, the
     settings, the volume still come there. `"bottom": true` in `rest` puts that line against the
-    bottom edge of every screen instead, and under the clock nothing;
+    bottom edge of every screen instead, and under the clock nothing. `"bar": true` lays the top of
+    the screen on a see-through bar: what goes beside the clock starts from the left edge, flat, and
+    what opens grows out of the bar in black;
   - one page per module that declares one (`settings` in its `island.json`).
 - `repo`, `data` and `source` stay in `config.toml`, never in `poste.toml`.
 

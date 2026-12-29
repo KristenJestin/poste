@@ -51,6 +51,11 @@ Item {
   // edge instead, on every screen: under the clock and against the top edge, nothing.
   readonly property var restSettings: Bandeau.section("rest")
   readonly property bool workspacesBelow: restSettings.bottom === true
+  // The top of a screen with the whole island as one see-through bar ("bar": true): what shows left
+  // and right of the clock lies flat on it, from the edges of the screen, and what opens grows out
+  // of it in black (BarShape.qml), the clock included.
+  readonly property bool bar: restSettings.bar === true
+  readonly property color barColor: glass ? withAlpha("black", 0.34) : colorIsland
   function lineOnly(screenName) {
     var name = String(screenName)
     var set = restSettings[name] || (name === primaryScreenName ? "island" : restSettings.others)
@@ -78,7 +83,7 @@ Item {
   readonly property var stateTiles: stateTilesReg
 
   // ---------------------------------------------------------------- style
-  readonly property color colorIsland: Qt.darker(Color.background, 1.9)
+  readonly property color colorIsland: bar ? "black" : Qt.darker(Color.background, 1.9)
   readonly property color colorText: Qt.lighter(Color.foreground, 1.08)
   readonly property color colorMuted: withAlpha(Color.foreground, 0.45)
   readonly property color colorAccent: Color.accent
@@ -358,7 +363,7 @@ Item {
   readonly property real glassActiveAlpha: 0.86
   // The pills beside the island (a little denser than it at rest, for their text) and the cards they unfold.
   readonly property color pillColor: glass ? withAlpha(glassBase, glassRestAlpha + 0.12) : colorIsland
-  readonly property color cardColor: glass ? withAlpha(glassBase, glassActiveAlpha) : colorIsland
+  readonly property color cardColor: bar ? colorIsland : glass ? withAlpha(glassBase, glassActiveAlpha) : colorIsland
   Process {
     id: blurProc
     command: ["hyprctl", "-j", "getoption", "decoration:blur:enabled"]
@@ -939,7 +944,8 @@ Item {
   // (settings.json, key "beside", Bandeau.qml):
   //   "order"    their names, from left to right (the ones it does not name: after, in this order);
   //   "places"   { <name>: "left" or "right" of the clock, or "edge", the right edge of the screen };
-  //              by default "left" for "remote", "music" and "battery", "right" for the rest;
+  //              by default "left" for "remote", "music" and "battery", "right" for the rest; with a
+  //              bar, "left" is the left edge of the screen, and the default of them all;
   //   "screens"  { <name>: "main" (the middle one), "all" or an output's name (one that is not
   //              plugged in: the main one) }; by default "main" for a module, "all" for the rest.
   readonly property var besideKinds: ({ remote: ["remote"], music: ["music"], battery: ["battery", "device"], transfers: ["transfer"], timers: ["timer"] })
@@ -956,7 +962,7 @@ Item {
   function besideSide(name) {
     var set = besideSettings.places ? besideSettings.places[name] : ""
     if (set === "left" || set === "right" || set === "edge") return set
-    return ["remote", "music", "battery"].indexOf(name) !== -1 ? "left" : "right"
+    return bar || ["remote", "music", "battery"].indexOf(name) !== -1 ? "left" : "right"
   }
   function besideOn(name, screenName) {
     if (lineOnly(screenName)) return false
