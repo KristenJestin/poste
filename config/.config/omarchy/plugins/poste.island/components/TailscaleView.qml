@@ -28,6 +28,11 @@ Item {
   readonly property bool busy: !!svc && svc.busy === true
   readonly property var peers: connected && svc.peers ? svc.peers : []
 
+  // The service lists the machines only for a panel that wants them (its light polls leave them
+  // out): without this, the list stays empty, then grows old while the view is open.
+  Binding { target: ts.svc; property: "peersWanted"; value: true; when: ts.active && !!ts.svc }
+  readonly property bool peersLoaded: connected && svc.peersLoaded === true
+
   property int selected: 0
   property string notice: ""
   onPeersChanged: if (selected >= peers.length) selected = Math.max(0, peers.length - 1)
@@ -36,7 +41,7 @@ Item {
     if (!active) return
     selected = 0
     notice = ""
-    if (svc) svc.refresh(false)
+    if (svc) svc.refresh(false, true)
     Qt.callLater(function() { ts.forceActiveFocus() })
   }
 
@@ -156,7 +161,7 @@ Item {
     // Machines online. Enter / click: send files; right click / C: copy the IP.
     Text {
       visible: ts.connected && ts.peers.length === 0
-      text: "No other machine online"
+      text: ts.peersLoaded ? "No other machine online" : ts.svc && ts.svc.lastError !== "" ? "Machines unknown" : "Looking for the machines…"
       color: ts.host.colorMuted
       font.family: ts.host.uiFont
       font.pixelSize: 12
