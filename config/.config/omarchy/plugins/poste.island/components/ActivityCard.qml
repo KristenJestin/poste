@@ -11,6 +11,7 @@ import Quickshell.Widgets
 //   battery: the gauge, the percentage and the estimated time;
 //   music: cover, title, artist, progress, previous / play / next; opened by a click, what
 //     plays next (UpNext.qml);
+//   notifications: their list (NotificationList.qml);
 //   remote: the other machine, what it is doing, the modes to start, or the mic and stop.
 HoverCard {
   id: card
@@ -35,12 +36,25 @@ HoverCard {
   signal openPlayer()
   signal done()
 
-  width: kind === "ai" ? 360 : kind === "music" ? 360 : kind === "obs" ? 330 : 320
+  width: kind === "notifications" ? 400 : kind === "ai" ? 360 : kind === "music" ? 360 : kind === "obs" ? 330 : 320
   // Music without a known duration (YouTube…): no progress bar, shorter card.
-  height: kind === "remote" ? remoteCol.implicitHeight + 36 : kind === "obs" ? 132 : kind === "transfer" ? transferCol.implicitHeight + 36 : kind === "timer" ? 132 : kind === "battery" || kind === "device" ? 64 : kind === "music" ? Math.max(100, musicCard.implicitHeight) : aiCol.implicitHeight + 28
+  height: kind === "notifications" ? (notifications.item ? notifications.item.implicitHeight : 0) + 32 : kind === "remote" ? remoteCol.implicitHeight + 36 : kind === "obs" ? 132 : kind === "transfer" ? transferCol.implicitHeight + 36 : kind === "timer" ? 132 : kind === "battery" || kind === "device" ? 64 : kind === "music" ? Math.max(100, musicCard.implicitHeight) : aiCol.implicitHeight + 28
   radius: kind === "battery" || kind === "device" ? height / 2 : 28
   border.width: kind === "timer" ? 0 : 1
   HoverHandler { id: hover }
+
+  Loader {
+    id: notifications
+    active: card.kind === "notifications"
+    x: 16; y: 16
+    width: card.width - 32
+    sourceComponent: NotificationList {
+      host: card.host
+      active: card.shown
+      onCloseRequested: card.done()
+    }
+  }
+  Behavior on height { enabled: card.kind === "notifications" && card.shown; NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
 
   component RoundButton: Rectangle {
     id: rb

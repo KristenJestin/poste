@@ -161,7 +161,7 @@ PanelWindow {
   readonly property bool stripCardPinned: besideLeft.cardPinned || besideClock.cardPinned || besideEdge.cardPinned
   HyprlandFocusGrab {
     windows: [window]
-    active: window.stripCardPinned && !window.surfaceOpen
+    active: window.stripCardPinned && !window.surfaceOpen && !window.besideOpened
     onCleared: { besideClock.closeCard(); besideEdge.closeCard(); besideLeft.closeCard() }
   }
 
@@ -171,7 +171,7 @@ PanelWindow {
     windows: [window]
     property bool armed: false
     active: window.besideOpened && armed
-    onCleared: window.closeBeside()
+    onCleared: { window.closeBeside(); besideLeft.closeCard(); besideClock.closeCard(); besideEdge.closeCard() }
   }
   Timer { interval: 120; running: window.besideOpened; onTriggered: besideGrab.armed = true }
 
@@ -792,6 +792,7 @@ PanelWindow {
     readonly property bool hidden: window.surfaceOpen || island.tucked
     readonly property string line: window.host.besideLine(side, window.screenName)
     readonly property var names: line === "" ? [] : line.split("\n")
+    // `opened`: a module's card, or the notifications: they take the keyboard (an answer to write).
     // A module's card, and the card of an activity or of a module that says where it floats
     // (`cardRect`, in its own frame): their rectangle on the screen.
     property bool opened: false
@@ -815,7 +816,7 @@ PanelWindow {
     function refresh() {
       var any = false, w = 0, kept = 0, card = null, floating = null
       each(function(p) {
-        if (p.kinds) { kept += p.kept; if (p.view && p.view.cardOpen) card = p.view; return }
+        if (p.kinds) { kept += p.kept; if (p.view && p.view.cardOpen) { card = p.view; if (p.view.openKey === "notifications") any = true } return }
         if (p.view && p.view.opened === true) { any = true; if (p.view.cardRect !== undefined) floating = p }
         if (p.width > 0) w += p.width + besideRow.spacing
       })
@@ -888,7 +889,6 @@ PanelWindow {
               // After the change: closing a strip while it tells it opened is a loop.
               onCardOpenChanged: { if (cardOpen) Qt.callLater(group.cardOpened, this); group.refresh() }
               onOpenConversation: function(c) { askView.resume(c); window.view = "ask" }
-              onOpenNotifications: window.view = "notifications"
               onOpenPlayer: if (window.host.player) window.view = "player"
             }
           }

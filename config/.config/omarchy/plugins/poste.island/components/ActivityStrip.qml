@@ -24,7 +24,6 @@ Item {
   property bool hidden: false
   signal openConversation(var conv)
   signal openPlayer()
-  signal openNotifications()
 
   readonly property real h: host.pillHeight
   height: h
@@ -70,7 +69,9 @@ Item {
     }
     // What waits to be read, only when asked by its name (Island.qml, besideKinds).
     if (kinds.indexOf("notifications") !== -1) {
-      if (host.unreadCount > 0) out.push({ kind: "notifications", key: "notifications", rank: 0, order: 0 })
+      // Opening the list marks all read: its bubble stays as it was until the list closes.
+      if (reading || host.unreadCount > 0)
+        out.push({ kind: "notifications", key: "notifications", count: reading ? readCount : host.unreadCount, rank: 0, order: 0 })
       if (host.mailAvailable && host.mailUnread > 0) out.push({ kind: "mail", key: "mail", rank: 1, order: 0 })
     }
     if (kinds.length) out = out.filter(function(a) { return kinds.indexOf(a.kind) !== -1 })
@@ -156,8 +157,10 @@ Item {
   readonly property var openActivity: openKey === "" ? null : (openKey === "more" ? null : findActivity(openKey))
   onActivitiesChanged: if (openKey !== "" && openKey !== "more" && !findActivity(openKey)) close()
   onHiddenChanged: if (hidden) close()
-  function close() { openKey = ""; openPinned = false }
-  // Nothing more to unfold than what the click opens.
+  function close() { openKey = ""; openPinned = false; reading = false }
+  property bool reading: false
+  property int readCount: 0
+  // Not on hover: the list marks all read, and mail opens elsewhere.
   function bare(key) { return key === "notifications" || key === "mail" }
   function hoverIn(key, x) { if (bare(key)) return; hoverKey = key; hoverX = x; if (openKey === "" || !openPinned) openTimer.restart() }
   function hoverOut(key) { if (hoverKey === key) hoverKey = "" }
@@ -175,6 +178,8 @@ Item {
   }
   function toggle(key, x) {
     if (openKey === key && openPinned) { close(); return }
+    if (key === "notifications") readCount = host.unreadCount
+    reading = key === "notifications"
     openKey = key; openX = x; openPinned = true
   }
 
@@ -268,7 +273,6 @@ Item {
             var a = slot.activity
             if (!a || slot.leaving) return
             if (a.kind === "ai") { strip.close(); strip.openConversation(a.conv) }
-            else if (a.kind === "notifications") strip.openNotifications()
             else if (a.kind === "mail") strip.host.openMail()
             // Music: its own card under the bubble (play, pause, next), like the others; the card
             // leads to the full player.
@@ -393,7 +397,7 @@ Item {
             onClicked: {
               var a = moreRow.modelData
               if (a.kind === "ai") { strip.close(); strip.openConversation(a.conv) }
-              else if (a.kind === "notifications") { strip.close(); strip.openNotifications() }
+              else if (a.kind === "notifications") strip.toggle(a.key, strip.openX)
               else if (a.kind === "mail") { strip.close(); strip.host.openMail() }
               else { strip.openKey = a.key; strip.openPinned = true }
             }

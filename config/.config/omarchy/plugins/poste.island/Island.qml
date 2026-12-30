@@ -365,8 +365,9 @@ Item {
   readonly property real glassActiveAlpha: 0.86
   // The pills beside the island (a little denser than it at rest, for their text) and the cards they unfold.
   readonly property color pillColor: glass ? withAlpha(glassBase, glassRestAlpha + 0.12) : colorIsland
-  readonly property color cardColor: bar ? (glass && restSettings.cards !== "black" ? withAlpha("black", 0.66) : colorIsland) : glass ? withAlpha(glassBase, glassActiveAlpha) : colorIsland
-  readonly property color cardEdge: withAlpha(colorText, bar ? 0.13 : 0.08)
+  // Lighter than the bar: black, even see-through, reads as opaque over a dark window.
+  readonly property color cardColor: bar ? (glass && restSettings.cards !== "black" ? withAlpha(Qt.tint(Color.background, withAlpha(Color.foreground, 0.14)), 0.66) : colorIsland) : glass ? withAlpha(glassBase, glassActiveAlpha) : colorIsland
+  readonly property color cardEdge: withAlpha(colorText, bar ? 0.16 : 0.08)
   // Between what is beside the clock and its card.
   readonly property int cardGap: bar ? 10 : 8
   Process {

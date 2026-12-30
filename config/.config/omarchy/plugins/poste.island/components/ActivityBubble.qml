@@ -42,7 +42,7 @@ Rectangle {
     : (aiReady || (conv && conv.busy) ? host.colorAccent : host.colorText)
   readonly property string trailing: {
     if (kind === "music") return ""
-    if (kind === "notifications") return String(host.unreadCount)
+    if (kind === "notifications") return String(activity.count)
     if (kind === "mail") return String(host.mailUnread)
     if (kind === "remote") return !remote ? "" : remote.phase === "starting" ? "Starting…" : remote.phase === "stopping" ? "Stopping…" : remote.phase === "incompatible" ? "Update" : remote.peer
     if (kind === "timer") return timer.done ? "Done" : host.formatLeft(timerLeft)
