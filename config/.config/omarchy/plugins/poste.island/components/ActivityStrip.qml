@@ -290,7 +290,9 @@ Item {
       height: strip.h
       width: Math.max(height, moreText.implicitWidth + 20)
       radius: strip.host.bar ? 0 : height / 2
-      color: strip.openKey === "more" ? strip.host.withAlpha(strip.host.colorText, 0.16) : strip.host.bar ? "transparent" : strip.host.pillColor
+      color: strip.openKey === "more" ? strip.host.withAlpha(strip.host.colorText, 0.16)
+        : strip.host.bar ? strip.host.withAlpha(strip.host.colorText, moreMouse.hovered ? 0.12 : 0) : strip.host.pillColor
+      Behavior on color { enabled: strip.host.bar; ColorAnimation { duration: moreMouse.hovered ? 120 : 220; easing.type: Easing.OutCubic } }
       Text {
         id: moreText
         anchors.centerIn: parent
@@ -300,7 +302,7 @@ Item {
         font.pixelSize: 12
         font.weight: Font.DemiBold
       }
-      HoverHandler { onHoveredChanged: hovered ? strip.hoverIn("more", parent.x + parent.width / 2) : strip.hoverOut("more") }
+      HoverHandler { id: moreMouse; onHoveredChanged: hovered ? strip.hoverIn("more", parent.x + parent.width / 2) : strip.hoverOut("more") }
       MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: strip.toggle("more", parent.x + parent.width / 2) }
     }
   }

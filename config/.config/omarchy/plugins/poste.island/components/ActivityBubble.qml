@@ -63,6 +63,7 @@ Rectangle {
   radius: host.bar ? 0 : height / 2
   // Flat on a bar: only the mouse draws it.
   color: !host.bar ? host.pillColor : host.withAlpha(host.colorText, opened ? 0.16 : hovered ? 0.12 : 0)
+  Behavior on color { enabled: bubble.host.bar; ColorAnimation { duration: bubble.hovered || bubble.opened ? 120 : 220; easing.type: Easing.OutCubic } }
   // Same outline as the island: without it, the bubble looks bigger than it is.
   border.width: host.bar ? 0 : 1
   border.color: host.withAlpha(host.colorText, 0.07)

@@ -64,6 +64,7 @@ Item {
           x: -6
           width: slot.size + 12; height: parent.height
           color: bots.host.withAlpha(bots.host.colorText, slot.open ? 0.16 : mouse.containsMouse ? 0.12 : 0)
+          Behavior on color { ColorAnimation { duration: mouse.containsMouse || slot.open ? 120 : 220; easing.type: Easing.OutCubic } }
         }
         Behavior on width { NumberAnimation { duration: 300 * bots.host.motionScale; easing.type: Easing.OutQuint } }
 
