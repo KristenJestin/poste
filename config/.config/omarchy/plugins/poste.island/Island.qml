@@ -440,7 +440,8 @@ Item {
   // forwards ports) are mounted once, on the middle screen, not per screen.
   readonly property var singleScreenPanelIds: [vpnId, tsId]
   readonly property string primaryScreenName: {
-    var list = Quickshell.screens.slice().sort(function(a, b) { return a.x - b.x })
+    // Never one another machine took: the menu to take it back would be under its desktop.
+    var list = Bandeau.ownScreens.slice().sort(function(a, b) { return a.x - b.x })
     return list.length ? String(list[Math.floor((list.length - 1) / 2)].name) : ""
   }
   // The VPN and Tailscale panels (and their tiles) only where the machine placed them in its bar
@@ -931,6 +932,14 @@ Item {
     return null
   }
 
+  // The screens it has: the main one is chosen among the others meanwhile (Bandeau.ownScreens).
+  Binding {
+    target: Bandeau
+    property: "awayScreens"
+    value: root.remote && root.remote.role === "desk" && (root.remote.phase === "mode" || root.remote.phase === "stopping")
+      ? root.remote.monitors : []
+  }
+
   // 'beside' slot: a module's own things right of the clock.
   // Contract of the loaded element (one for the whole island): `view`, the url of what is drawn on
   // each screen of the slot, and `claims(hints)`, optional: true when the notification with these hints is
@@ -948,7 +957,7 @@ Item {
   //              by default "left" for "remote", "music" and "battery", "right" for the rest; with a
   //              bar, "left" is the left edge of the screen, and the default of them all;
   //   "screens"  { <name>: "main" (the middle one), "all" or an output's name (one that is not
-  //              plugged in: the main one), "none" }; by default "main" for a module and "unread",
+  //              plugged in, or away: the main one), "none" }; by default "main" for a module and "unread",
   //              "all" for the rest.
   readonly property var besideKinds: ({ remote: ["remote"], music: ["music"], battery: ["battery", "device"], transfers: ["transfer"], timers: ["timer"], unread: ["notifications", "mail"] })
   readonly property var besideSettings: Bandeau.section("beside")
@@ -975,7 +984,7 @@ Item {
     if (!set) set = besideKinds[name] && name !== "unread" ? "all" : "main"
     if (set === "none") return false
     if (set === "all") return true
-    return String(screenName) === (Quickshell.screens.some(function(s) { return String(s.name) === set }) ? set : primaryScreenName)
+    return String(screenName) === (Bandeau.ownScreens.some(function(s) { return String(s.name) === set }) ? set : primaryScreenName)
   }
   // The names on a side ("left", "right", "edge") of a screen, as a text: a binding on it changes
   // only when they do.

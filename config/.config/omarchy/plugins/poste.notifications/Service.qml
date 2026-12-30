@@ -1283,10 +1283,10 @@ Item {
   // The toasts all go to one screen, whatever has the focus, unless the island's settings say
   // otherwise (Bandeau.qml, shownScreen): the middle one from left to right, the laptop's included
   // (a laptop between two screens is the primary one); of two, the external one.
-  // Virtual screens (HEADLESS, Navette's) never.
+  // Virtual screens (HEADLESS, Navette's) never, nor one another machine took (Bandeau.ownScreens).
   readonly property string primaryScreenName: {
-    var list = Quickshell.screens.filter(function(s) { return !/^(HEADLESS|FALLBACK)/.test(String(s.name)) })
-    if (!list.length) list = Quickshell.screens.slice()
+    var list = Bandeau.ownScreens.filter(function(s) { return !/^(HEADLESS|FALLBACK)/.test(String(s.name)) })
+    if (!list.length) list = Bandeau.ownScreens.slice()
     if (!list.length) return ""
     list.sort(function(a, b) { return (a.x + a.width / 2) - (b.x + b.width / 2) })
     var mid = Math.floor((list.length - 1) / 2)

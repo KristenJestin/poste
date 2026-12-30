@@ -116,10 +116,18 @@ Singleton {
     var said = Hyprland.focusedMonitor ? String(Hyprland.focusedMonitor.name) : ""
     return known.indexOf(said) >= 0 ? said : known.indexOf(askedFocus) >= 0 ? askedFocus : ""
   }
+  // The screens another machine shows its own desktop on for now (its 'remote' slot), written by
+  // the island: what this one shows there is covered.
+  property var awayScreens: []
+  // The screens this machine can be seen on: the others, or all of them when none is left.
+  readonly property var ownScreens: {
+    var own = Quickshell.screens.filter(function(s) { return awayScreens.indexOf(String(s.name)) < 0 })
+    return own.length ? own : Quickshell.screens.slice()
+  }
   // Where the notifications go (the service's rule): the middle screen from left to right, the laptop included; of two, the external one.
   readonly property string primaryScreen: {
-    var list = Quickshell.screens.filter(function(s) { return !/^(HEADLESS|FALLBACK)/.test(String(s.name)) })
-    if (!list.length) list = Quickshell.screens.slice()
+    var list = ownScreens.filter(function(s) { return !/^(HEADLESS|FALLBACK)/.test(String(s.name)) })
+    if (!list.length) list = ownScreens.slice()
     if (!list.length) return ""
     list.sort(function(a, b) { return (a.x + a.width / 2) - (b.x + b.width / 2) })
     var mid = Math.floor((list.length - 1) / 2)
@@ -131,13 +139,13 @@ Singleton {
   // Where each thing that passes shows, by its name in settings.json (key "shown"): "volume",
   // "brightness" (and the keyboard's light), "messages" (music, power profile…), "dictation",
   // "notifications". "active": the screen in use (the default), "main": the primary one (the default of
-  // the notifications), "all", or an output's name (one that is not plugged in: the primary one).
+  // the notifications), "all", or an output's name (one that is not plugged in, or away: the primary one).
   // "" when it is every screen.
   function shownScreen(what) {
     var set = String(section("shown")[what] || (what === "notifications" ? "main" : "active"))
     if (set === "all") return ""
     if (set === "active") return focusedScreen || primaryScreen
-    return Quickshell.screens.some(function(s) { return String(s.name) === set }) ? set : primaryScreen
+    return ownScreens.some(function(s) { return String(s.name) === set }) ? set : primaryScreen
   }
   function showsOn(what, screenName) {
     var where = shownScreen(what)
