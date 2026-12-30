@@ -228,6 +228,16 @@ title = "Strata: default settings (poste theme, its own update checks off) if it
 check = ["sh", "-c", "[ -e '@HOME@/.config/strata/settings.toml' ] || [ -L '@HOME@/.config/strata/settings.toml' ]"]
 run = [["mkdir", "-p", "@HOME@/.config/strata"], ["cp", "--update=none","@BOOTSTRAP@/files/strata/settings.toml", "@HOME@/.config/strata/settings.toml"]]
 
+# T3 Code is the package of packages.toml. A migration of Omarchy 4.6 replaces that package with an
+# AppImage, once per user; a user created by 4.6 or later has it marked done already, one that was
+# there before does not. Marked done here, with Omarchy's own mark, before the package is installed.
+[[user]]
+id = "t3code-stays-a-package"
+title = "T3 Code: Omarchy's migration to its AppImage marked done, the package stays"
+requires = "omarchy-migrate"
+check = ["test", "-f", "@HOME@/.local/state/omarchy/migrations/1792345511.sh"]
+run = [["mkdir", "-p", "@HOME@/.local/state/omarchy/migrations"], ["touch", "@HOME@/.local/state/omarchy/migrations/1792345511.sh"]]
+
 # Zen in the theme's colors: Omarchy renders config/.config/omarchy/themed/zen.css.tpl into the
 # current theme at each theme change; the default profile's chrome/userChrome.css is a link to
 # it, its user.js a link to files/zen/user.js. Zen reads both at start.
@@ -249,12 +259,19 @@ run = [["sh", "@BOOTSTRAP@/files/zen/link-profile.sh", "@BOOTSTRAP@/files/zen/us
 
 
 # ------------------------------------------------------------ system steps (sudo, never run by poste)
+# Omarchy's AppImage of T3 Code left beside the package (packages.toml): two versions on the same
+# data (~/.t3), and its menu entry hides the one of the AUR package, which has the same name. Not a
+# step for root: printed because T3 Code, and the agents in it, must be closed first. To the trash;
+# the rest of ~/.local/share/t3code and ~/.t3 are the program's data and stay. T3 Code writes its
+# link handler (com.t3tools.T3Code.desktop) again when it starts.
 [[system]]
-id = "t3code"
-title = "T3 Code, nightly channel (the app updates itself; theme from ~/.config/omarchy/themed/t3code.json.tpl)"
-# Omarchy's installer (it asks for sudo): the AppImage in ~/.local/share/t3code, data in ~/.t3.
-check = ["test", "-x", "@HOME@/.local/share/t3code/T3-Code.AppImage"]
-commands = ["omarchy-install-ai-t3-code nightly --no-launch"]
+id = "t3code-appimage"
+title = "T3 Code: Omarchy's AppImage beside the package (close T3 Code first, its agents stop; open it again after)"
+check = ["sh", "-c", "! pacman -Q t3code-nightly-bin >/dev/null 2>&1 || ! { [ -e '@HOME@/.local/share/t3code/T3-Code.AppImage' ] || grep -qs 'T3-Code.AppImage' '@HOME@/.local/share/applications/t3code.desktop'; }"]
+commands = [
+  "gio trash -f ~/.local/share/t3code/T3-Code.AppImage ~/.local/share/applications/t3code.desktop ~/.local/share/applications/com.t3tools.T3Code.desktop ~/.local/share/com.t3tools.T3Code",
+  "update-desktop-database ~/.local/share/applications",
+]
 
 [[system]]
 id = "polkit-systemd-creds"

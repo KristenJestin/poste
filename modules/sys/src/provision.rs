@@ -1640,6 +1640,62 @@ check = ["false"]
         assert!(load_aur(&ctx, &wanted).unwrap().is_empty());
     }
 
+    /// The commands of the T3 Code steps, in a temporary HOME.
+    #[test]
+    fn t3code_steps() {
+        let bootstrap = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bootstrap");
+        let steps = read_steps(&bootstrap).unwrap();
+        let (d, _, env) = fixture();
+        let home = d.path().join("home");
+        let bin = d.path().join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let ok = |check: &[String], pacman: &str| {
+            let p = bin.join("pacman");
+            fs::write(&p, format!("#!/bin/sh\nexit {pacman}\n")).unwrap();
+            fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+            let args: Vec<String> = check
+                .iter()
+                .map(|a| a.replace("@HOME@", &home.to_string_lossy()))
+                .collect();
+            Command::new(&args[0])
+                .args(&args[1..])
+                .env("PATH", format!("{}:/usr/bin", bin.display()))
+                .status()
+                .unwrap()
+                .success()
+        };
+        let left = steps
+            .system
+            .iter()
+            .find(|s| s.id == "t3code-appimage")
+            .unwrap();
+        assert!(ok(&left.check, "0"), "nothing left");
+        let app = home.join(".local/share/t3code/T3-Code.AppImage");
+        fs::create_dir_all(app.parent().unwrap()).unwrap();
+        fs::write(&app, "").unwrap();
+        assert!(!ok(&left.check, "0"), "both installed");
+        assert!(ok(&left.check, "1"), "the AppImage alone is not a double");
+        fs::remove_file(&app).unwrap();
+        let entry = home.join(".local/share/applications/t3code.desktop");
+        fs::create_dir_all(entry.parent().unwrap()).unwrap();
+        fs::write(&entry, "Exec=\"/x/T3-Code.AppImage\" %U\n").unwrap();
+        assert!(!ok(&left.check, "0"), "its entry hides the package's");
+        fs::write(&entry, "Exec=t3code-nightly %U\n").unwrap();
+        assert!(ok(&left.check, "0"), "an entry of the package is kept");
+
+        let keep = steps
+            .user
+            .iter()
+            .find(|s| s.id == "t3code-stays-a-package")
+            .unwrap();
+        assert!(!ok(&keep.check, "0"));
+        for r in &keep.run {
+            assert!(ok(r, "0"));
+        }
+        assert!(ok(&keep.check, "0"));
+        drop(env);
+    }
+
     #[test]
     fn repository_bootstrap_is_valid() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bootstrap");
