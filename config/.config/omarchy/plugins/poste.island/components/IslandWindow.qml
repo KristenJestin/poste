@@ -907,7 +907,8 @@ PanelWindow {
       }
     }
   }
-  readonly property int barMargin: 6
+  // On a bar what lies at an edge goes up to it: its own padding is inside.
+  readonly property int barMargin: 0
   readonly property real besideLeftEnd: capture.visible ? capture.x - 8 : island.x - 24
   BesideRow {
     id: besideLeft
@@ -923,7 +924,7 @@ PanelWindow {
   BesideRow {
     id: besideEdge
     side: "edge"
-    x: window.width - width - 12
+    x: window.width - width - (window.host.bar ? 6 : 12)
   }
   readonly property bool besideOpened: besideLeft.opened || besideClock.opened || besideEdge.opened
   onBesideOpenedChanged: if (!besideOpened) besideGrab.armed = false

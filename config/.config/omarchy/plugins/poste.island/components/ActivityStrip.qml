@@ -289,7 +289,7 @@ Item {
       visible: strip.hiddenCount > 0
       height: strip.h
       width: Math.max(height, moreText.implicitWidth + 20)
-      radius: height / 2
+      radius: strip.host.bar ? 0 : height / 2
       color: strip.openKey === "more" ? strip.host.withAlpha(strip.host.colorText, 0.16) : strip.host.bar ? "transparent" : strip.host.pillColor
       Text {
         id: moreText

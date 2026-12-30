@@ -60,7 +60,7 @@ Rectangle {
   width: !compact ? height
     : kind === "music" ? musicWave.x + musicWave.width + (host.bar ? 10 : 13)
     : Math.max(height, content.implicitWidth + 26)
-  radius: host.bar ? 8 : height / 2
+  radius: host.bar ? 0 : height / 2
   // Flat on a bar: only the mouse draws it.
   color: !host.bar ? host.pillColor : host.withAlpha(host.colorText, opened ? 0.16 : hovered ? 0.12 : 0)
   // Same outline as the island: without it, the bubble looks bigger than it is.

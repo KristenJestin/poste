@@ -38,9 +38,9 @@ Item {
   // Other plugins (notification placement, panels) read these off shell.bar.
   // Less tall when it only holds the clock, without the workspace line under it.
   readonly property int restHeight: workspacesBelow ? 32 : 38
-  // The pills beside the island: a little lower than it, `pillTop` under the top edge.
-  readonly property int pillHeight: workspacesBelow ? 28 : 32
-  readonly property int pillTop: workspacesBelow ? 2 : 3
+  // The pills beside the island: a little lower than it, `pillTop` under the top edge. On a bar, its whole height.
+  readonly property int pillHeight: bar ? restHeight : workspacesBelow ? 28 : 32
+  readonly property int pillTop: bar ? 0 : workspacesBelow ? 2 : 3
   // 0: the island is stuck to the top edge of the screen (its ears join it there).
   readonly property int restTop: 0
   readonly property int barSize: barHidden ? 0 : restHeight + restTop - 1
@@ -369,7 +369,7 @@ Item {
   readonly property color cardColor: bar ? (glass && restSettings.cards !== "black" ? withAlpha(Qt.tint(Color.background, withAlpha(Color.foreground, 0.14)), 0.66) : colorIsland) : glass ? withAlpha(glassBase, glassActiveAlpha) : colorIsland
   readonly property color cardEdge: withAlpha(colorText, bar ? 0.16 : 0.08)
   // Between what is beside the clock and its card.
-  readonly property int cardGap: bar ? 10 : 8
+  readonly property int cardGap: 8
   Process {
     id: blurProc
     command: ["hyprctl", "-j", "getoption", "decoration:blur:enabled"]

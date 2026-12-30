@@ -34,7 +34,7 @@ Item {
 
   Row {
     id: row
-    spacing: 6
+    spacing: bots.bar ? 12 : 6
     Repeater {
       model: bots.service.keys
       delegate: Item {
@@ -61,9 +61,8 @@ Item {
         Component.onCompleted: if (open) bots.openCard = card
         Rectangle {
           visible: bots.bar
-          x: -3; y: 2
-          width: slot.size + 6; height: parent.height - 4
-          radius: 8
+          x: -6
+          width: slot.size + 12; height: parent.height
           color: bots.host.withAlpha(bots.host.colorText, slot.open ? 0.16 : mouse.containsMouse ? 0.12 : 0)
         }
         Behavior on width { NumberAnimation { duration: 300 * bots.host.motionScale; easing.type: Easing.OutQuint } }
