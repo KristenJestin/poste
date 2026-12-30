@@ -18,8 +18,7 @@ root `~/.local/share/poste/current`, which points to the clone (dev mode) or to 
   Exit code 2 if config conflicts remain. Unless `--no-config` is given, goes on with the "machine"
   part (see below).
 - `poste sys outdated`: what is behind its source: apps (GitHub releases) and Omarchy plugins (see
-  [`bootstrap/README.md`](../../bootstrap/README.md), "Versions"). The system packages are not poste's,
-  except those taken from the AUR on purpose (`aur` of `packages.toml`): their command is printed.
+  [`bootstrap/README.md`](../../bootstrap/README.md), "Versions"). The system packages are not poste's.
 - `poste sys update [<id>…] [--yes] [--dry-run]`: the apps and plugins that are behind (all, or the
   cited ones), the downloaded packages with `sudo pacman -U` in the terminal; one preview, one
   confirmation, then the shell restarted if a plugin moved (never during a screen recording).
@@ -280,8 +279,7 @@ is moved as is into `backup/`.
 After the binaries and the config, `setup` reads `bootstrap/packages.toml` and `bootstrap/steps.toml`
 (format: [`bootstrap/README.md`](../../bootstrap/README.md)):
 
-1. Packages: compared with `pacman -Qq`. If some are missing, the `yay -S --needed …` command is PRINTED
-   (`aur/<name>` for the ones of the key `aur`; one of them installed from a repository is reported).
+1. Packages: compared with `pacman -Qq`. If some are missing, the `yay -S --needed …` command is PRINTED.
 2. System steps (root): checked, then the commands are PRINTED in a copyable block.
    `setup` never runs `sudo`.
 3. User steps (shell plugins + patches, absent apps, files, services, theme…): preview of the

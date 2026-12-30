@@ -4,7 +4,7 @@ Read by `poste sys setup` (preview), `poste sys status` and `poste sys done`. No
 
 | File | Content |
 | --- | --- |
-| `packages.toml` | expected packages (`name = "what it is for"`), compared with `pacman -Qq`; `aur`: those to take from the AUR although a repository has the same name |
+| `packages.toml` | expected packages (`name = "what it is for"`), compared with `pacman -Qq` |
 | `steps.toml` | third-party plugins, apps (GitHub releases), files, user steps, system steps, manual steps |
 | `system/` | contents of root files (`@USER@`, `@UID@`, `@GID@`, `@HOME@` are replaced in them) |
 | `files/` | contents of user files put in place by poste (cursor-accent config, Strata's desktop entry, D-Bus service and Taildrop provider, the handler of `.url` shortcuts); `@HOME@`… are replaced in them |
@@ -45,10 +45,7 @@ the system each time (`pacman -Q`, the `version` command, the plugin's git `HEAD
 one from its source. An app updated by hand is therefore always seen.
 
 - `poste sys outdated`: the apps and plugins that are behind. The system packages (repositories,
-  AUR, Omarchy) are not poste's: they stay with Omarchy's own tools. Except the packages of the
-  key `aur` (T3 Code nightly): a repository has the same name, so `yay -Sua`, hence `omarchy
-  update`, never looks at them, and `pacman -Syu` would put the repository's version back the day
-  it is the newer one. `outdated` and `update` say where they stand and PRINT `yay -S aur/<name>`.
+  AUR, Omarchy) are not poste's: they stay with Omarchy's own tools.
 - `poste sys update [--yes] [--dry-run]`: everything at once, after one preview (for a plugin:
   its new commits) and one confirmation: the apps and plugins that are behind, then, in the
   terminal (your password), the `sudo pacman -U` of the downloaded packages. The only command of

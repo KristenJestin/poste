@@ -260,10 +260,10 @@ run = [["sh", "@BOOTSTRAP@/files/zen/link-profile.sh", "@BOOTSTRAP@/files/zen/us
 
 # ------------------------------------------------------------ system steps (sudo, never run by poste)
 # Omarchy's AppImage of T3 Code left beside the package (packages.toml): two versions on the same
-# data (~/.t3), and its menu entry hides the one of the AUR package, which has the same name. Not a
-# step for root: printed because T3 Code, and the agents in it, must be closed first. To the trash;
-# the rest of ~/.local/share/t3code and ~/.t3 are the program's data and stay. T3 Code writes its
-# link handler (com.t3tools.T3Code.desktop) again when it starts.
+# data (~/.t3) and two entries in the menu. Not a step for root: printed because T3 Code, and the
+# agents in it, must be closed first. To the trash; the rest of ~/.local/share/t3code and ~/.t3 are
+# the program's data and stay. T3 Code writes its link handler (com.t3tools.T3Code.desktop) again
+# when it starts.
 [[system]]
 id = "t3code-appimage"
 title = "T3 Code: Omarchy's AppImage beside the package (close T3 Code first, its agents stop; open it again after)"

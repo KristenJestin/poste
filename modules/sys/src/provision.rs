@@ -8,7 +8,7 @@ use crate::apps::{self, App, Tools};
 use anyhow::{bail, Context, Result};
 use poste_core::{time, Config, Env};
 use serde::Deserialize;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -20,9 +20,6 @@ pub const TEST_PACMAN_VAR: &str = "POSTE_TEST_PACMAN_QQ";
 
 #[derive(Debug, Default, Deserialize)]
 struct PackagesFile {
-    /// Packages wanted from the AUR although a repository has the same name.
-    #[serde(default)]
-    aur: Vec<String>,
     #[serde(default)]
     packages: BTreeMap<String, String>,
 }
@@ -258,17 +255,14 @@ fn merge_steps(steps: &mut Steps, more: Steps, dd: &Path) {
     }
 }
 
-fn read_packages_file(dir: &Path) -> Result<PackagesFile> {
+fn read_packages(dir: &Path) -> Result<BTreeMap<String, String>> {
     let p = dir.join("packages.toml");
     if !p.is_file() {
-        return Ok(PackagesFile::default());
+        return Ok(BTreeMap::new());
     }
     let s = std::fs::read_to_string(&p)?;
-    toml::from_str(&s).with_context(|| format!("reading {}", p.display()))
-}
-
-fn read_packages(dir: &Path) -> Result<BTreeMap<String, String>> {
-    Ok(read_packages_file(dir)?.packages)
+    let f: PackagesFile = toml::from_str(&s).with_context(|| format!("reading {}", p.display()))?;
+    Ok(f.packages)
 }
 
 /// The packages of the repository, plus those of the listed add-ons and of the data repository.
@@ -277,19 +271,6 @@ fn load_packages(ctx: &Ctx) -> Result<BTreeMap<String, String>> {
     for dd in ctx.addon_dirs.iter().chain(&ctx.data_dir) {
         out.extend(read_packages(dd)?);
     }
-    Ok(out)
-}
-
-/// Among the wanted packages, those to take from the AUR.
-pub(crate) fn load_aur(ctx: &Ctx, wanted: &BTreeMap<String, String>) -> Result<BTreeSet<String>> {
-    let mut out = BTreeSet::new();
-    for dir in std::iter::once(&ctx.dir)
-        .chain(&ctx.addon_dirs)
-        .chain(&ctx.data_dir)
-    {
-        out.extend(read_packages_file(dir)?.aur);
-    }
-    out.retain(|n| wanted.contains_key(n));
     Ok(out)
 }
 
@@ -1092,52 +1073,24 @@ pub fn done(env: &Env, repo: &Path, id: Option<&str>, undo: bool) -> Result<()> 
 // ------------------------------------------------------------------ common display
 
 struct Packages {
-    /// As `yay -S` takes them (`aur/<name>` for those wanted from the AUR).
     missing: Vec<String>,
-    /// Installed from a repository, wanted from the AUR.
-    not_aur: Vec<String>,
     total: usize,
 }
 
-fn packages_report(ctx: &Ctx, wanted: &BTreeMap<String, String>) -> Result<Option<Packages>> {
+fn packages_report(wanted: &BTreeMap<String, String>) -> Result<Option<Packages>> {
     if wanted.is_empty() {
         return Ok(None);
     }
     let installed = installed_packages()?;
-    let aur = load_aur(ctx, wanted)?;
-    let target = |n: String| match aur.contains(&n) {
-        true => format!("aur/{n}"),
-        false => n,
-    };
     Ok(Some(Packages {
-        missing: missing_of(wanted, &installed)
-            .into_iter()
-            .map(target)
-            .collect(),
-        not_aur: aur
-            .iter()
-            .filter(|n| installed.contains(*n))
-            .filter(|n| apps::from_repository(n, &ctx.tools).unwrap_or(false))
-            .cloned()
-            .collect(),
+        missing: missing_of(wanted, &installed),
         total: wanted.len(),
     }))
 }
 
-fn print_not_aur(p: &Packages) {
-    for n in &p.not_aur {
-        println!("  {n}: installed from a repository, wanted from the AUR");
-        println!("    yay -S aur/{n}");
-    }
-}
-
-fn print_packages(ctx: &Ctx, wanted: &BTreeMap<String, String>) {
+fn print_packages(wanted: &BTreeMap<String, String>) {
     println!("\nPaquets");
-    let report = packages_report(ctx, wanted);
-    if let Ok(Some(p)) = &report {
-        print_not_aur(p);
-    }
-    match report {
+    match packages_report(wanted) {
         Err(e) => println!("  check impossible: {e:#}"),
         Ok(None) => println!("  no package declared"),
         Ok(Some(p)) if p.missing.is_empty() => println!("  all present ({})", p.total),
@@ -1232,7 +1185,7 @@ pub fn setup(
 ) -> Result<Applied> {
     let ctx = Ctx::new(env, repo);
     let (wanted, steps, skipped) = load_wanted(&ctx)?;
-    print_packages(&ctx, &wanted);
+    print_packages(&wanted);
     print_system(&ctx, &steps)?;
     let plan = user_plan(&ctx, &steps)?;
     print_user_plan(&plan);
@@ -1257,11 +1210,7 @@ pub fn status(env: &Env, repo: &Path) -> Result<()> {
     let ctx = Ctx::new(env, repo);
     let (wanted, steps, skipped) = load_wanted(&ctx)?;
     println!("\nPaquets");
-    let report = packages_report(&ctx, &wanted);
-    if let Ok(Some(p)) = &report {
-        print_not_aur(p);
-    }
-    match report {
+    match packages_report(&wanted) {
         Err(e) => println!("  check impossible: {e:#}"),
         Ok(None) => println!("  no package declared"),
         Ok(Some(p)) if p.missing.is_empty() => println!("  all present ({})", p.total),
@@ -1623,23 +1572,6 @@ check = ["false"]
         assert!(plan.todos.is_empty() && plan.notes.len() == 1);
     }
 
-    #[test]
-    fn packages_wanted_from_the_aur() {
-        let (_d, repo, env) = fixture();
-        write(
-            &repo,
-            "packages.toml",
-            "aur = [\"b\", \"gone\"]\n[packages]\na = \"\"\nb = \"\"\n",
-        );
-        let ctx = Ctx::new(&env, &repo);
-        let mut wanted = load_packages(&ctx).unwrap();
-        let aur = load_aur(&ctx, &wanted).unwrap();
-        assert_eq!(aur.into_iter().collect::<Vec<_>>(), ["b"]);
-        // Skipped on this machine: not wanted from anywhere.
-        wanted.remove("b");
-        assert!(load_aur(&ctx, &wanted).unwrap().is_empty());
-    }
-
     /// The commands of the T3 Code steps, in a temporary HOME.
     #[test]
     fn t3code_steps() {
@@ -1679,7 +1611,7 @@ check = ["false"]
         let entry = home.join(".local/share/applications/t3code.desktop");
         fs::create_dir_all(entry.parent().unwrap()).unwrap();
         fs::write(&entry, "Exec=\"/x/T3-Code.AppImage\" %U\n").unwrap();
-        assert!(!ok(&left.check, "0"), "its entry hides the package's");
+        assert!(!ok(&left.check, "0"), "its entry, left alone");
         fs::write(&entry, "Exec=t3code-nightly %U\n").unwrap();
         assert!(ok(&left.check, "0"), "an entry of the package is kept");
 
@@ -1700,12 +1632,6 @@ check = ["false"]
     fn repository_bootstrap_is_valid() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bootstrap");
         let packages = read_packages(&dir).unwrap();
-        for n in read_packages_file(&dir).unwrap().aur {
-            assert!(
-                packages.contains_key(&n),
-                "{n}: in `aur`, not in [packages]"
-            );
-        }
         assert!(packages.contains_key("gtk4"));
         let steps = read_steps(&dir).unwrap();
         let ids = step_ids(&steps);
