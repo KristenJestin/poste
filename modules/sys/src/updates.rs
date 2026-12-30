@@ -2,13 +2,15 @@
 //! everything at once: the apps (`[[app]]`) and third-party plugins by poste itself, then the
 //! downloaded packages with `sudo pacman -U`, run in the terminal after the confirmation: the
 //! user types the password. The system packages (repositories, AUR, Omarchy) are not poste's:
-//! never listed nor updated here.
+//! never listed nor updated here, except those `packages.toml` takes from the AUR although a
+//! repository has their name (`aur`): no tool updates them, so their command is printed.
 
 use crate::apps::{self, Standing};
 use crate::provision::{self, Ctx};
 use crate::reload;
 use anyhow::{bail, Result};
 use poste_core::Env;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -213,12 +215,43 @@ fn width(items: &[Item]) -> usize {
     items.iter().map(|i| i.id().len()).max().unwrap_or(0)
 }
 
-/// `poste sys outdated`: apps and plugins. The system packages are not poste's: never listed
-/// nor updated here.
+/// The installed packages to take from the AUR (all, or the cited ones): where each stands, then
+/// the command that updates those behind, printed and never run.
+fn survey_aur(ctx: &Ctx, names: &BTreeSet<String>, only: &[String]) {
+    let mut behind = Vec::new();
+    for n in names.iter().filter(|n| wanted(only, n)) {
+        if !apps::succeeds(&[ctx.tools.pacman.clone(), vec!["-Q".into(), n.clone()]].concat()) {
+            println!("  {n} not installed (poste sys setup prints the command)");
+            continue;
+        }
+        match apps::aur_package(n, &ctx.tools) {
+            Err(e) => println!("  {n} check impossible: {e:#}"),
+            Ok(p) => {
+                let from = match p.from_repository {
+                    true => ", installed from a repository",
+                    false => "",
+                };
+                if p.behind() {
+                    println!("  {n} {} -> {} (AUR{from})", p.installed, p.available);
+                    behind.push(format!("aur/{n}"));
+                } else {
+                    println!("  {n} {} (up to date{from})", p.installed);
+                }
+            }
+        }
+    }
+    if !behind.is_empty() {
+        println!("\nTo run yourself (poste does not run it; close the program first):");
+        println!("  yay -S {}", behind.join(" "));
+    }
+}
+
+/// `poste sys outdated`: apps, plugins, and the packages to take from the AUR.
 pub fn outdated(env: &Env, repo: &Path) -> Result<()> {
     let ctx = Ctx::new(env, repo);
-    let (_, steps, _) = provision::load_wanted(&ctx)?;
+    let (packages, steps, _) = provision::load_wanted(&ctx)?;
     let items = survey(&ctx, &steps, &[], true);
+    survey_aur(&ctx, &provision::load_aur(&ctx, &packages)?, &[]);
     if items.iter().any(Item::behind) {
         println!("\nTo update everything: poste sys update (or poste sys update <id>)");
     }
@@ -258,16 +291,18 @@ pub fn update(
     confirm: &dyn Fn(&str) -> Result<bool>,
 ) -> Result<u8> {
     let ctx = Ctx::new(env, repo);
-    let (_, steps, _) = provision::load_wanted(&ctx)?;
+    let (packages, steps, _) = provision::load_wanted(&ctx)?;
+    let aur = provision::load_aur(&ctx, &packages)?;
     let known: Vec<&str> = steps
         .app
         .iter()
         .map(|a| a.id.as_str())
         .chain(steps.plugin.iter().map(|p| p.id.as_str()))
+        .chain(aur.iter().map(String::as_str))
         .collect();
     if let Some(bad) = ids.iter().find(|i| !known.contains(&i.as_str())) {
         bail!(
-            "{bad}: neither an app nor a plugin of this machine. Known: {}",
+            "{bad}: neither an app nor a plugin of this machine, nor a package taken from the AUR. Known: {}",
             known.join(", ")
         );
     }
@@ -275,8 +310,9 @@ pub fn update(
         .into_iter()
         .filter(Item::behind)
         .collect();
+    survey_aur(&ctx, &aur, ids);
     if todo.is_empty() {
-        println!("\nNothing to update.");
+        println!("\nNothing for poste to update.");
         return Ok(0);
     }
     println!("\nTo update");

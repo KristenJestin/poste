@@ -77,6 +77,7 @@ pub struct Tools {
     pub gh: Vec<String>,
     pub pacman: Vec<String>,
     pub git: Vec<String>,
+    pub yay: Vec<String>,
 }
 
 impl Default for Tools {
@@ -85,6 +86,7 @@ impl Default for Tools {
             gh: vec!["gh".into()],
             pacman: vec!["pacman".into()],
             git: vec!["git".into()],
+            yay: vec!["yay".into()],
         }
     }
 }
@@ -117,6 +119,58 @@ pub(crate) fn succeeds(cmd: &[String]) -> bool {
         .stderr(Stdio::null())
         .status()
         .is_ok_and(|s| s.success())
+}
+
+// ------------------------------------------------------------------ packages wanted from the AUR
+
+/// A package taken from the AUR although a repository carries the same name (key `aur` of
+/// `packages.toml`). Nothing else updates it: `yay -Sua` only looks at the packages no repository
+/// knows, and `pacman -Syu` only offers the repository's version, once it is the newer one.
+#[derive(Debug, PartialEq)]
+pub struct AurPackage {
+    pub installed: String,
+    pub available: String,
+    /// The installed one is the repository's.
+    pub from_repository: bool,
+}
+
+impl AurPackage {
+    /// Never moved back: the repository's version, if newer, stays until the AUR catches up.
+    pub fn behind(&self) -> bool {
+        let (a, b) = (strip_pkgrel(&self.installed), strip_pkgrel(&self.available));
+        match cmp_versions(a, b) {
+            Ordering::Less => true,
+            Ordering::Equal => self.from_repository || self.installed != self.available,
+            Ordering::Greater => false,
+        }
+    }
+}
+
+/// Value of a field of `pacman -Qi` or `yay -Si` (in English).
+fn field(prog: &[String], args: &[&str], name: &str) -> Result<String> {
+    let mut cmd: Vec<String> = ["env", "LC_ALL=C"].map(String::from).to_vec();
+    cmd.extend_from_slice(prog);
+    output(&cmd, args)?
+        .lines()
+        .filter_map(|l| l.split_once(':'))
+        .find(|(k, _)| k.trim() == name)
+        .map(|(_, v)| v.trim().to_string())
+        .with_context(|| format!("no {name} in the answer to {}", args.join(" ")))
+}
+
+/// Whether an installed package comes from a repository: its signature or checksum was checked,
+/// which pacman has nothing to do for a package built here.
+pub fn from_repository(name: &str, tools: &Tools) -> Result<bool> {
+    Ok(field(&tools.pacman, &["-Qi", name], "Validated By")? != "None")
+}
+
+/// Where an installed package stands against the AUR (network, nothing written).
+pub fn aur_package(name: &str, tools: &Tools) -> Result<AurPackage> {
+    Ok(AurPackage {
+        installed: field(&tools.pacman, &["-Qi", name], "Version")?,
+        available: field(&tools.yay, &["-Si", &format!("aur/{name}")], "Version")?,
+        from_repository: from_repository(name, tools)?,
+    })
 }
 
 // ------------------------------------------------------------------ versions
@@ -988,11 +1042,48 @@ mod tests {
     }
 
     #[test]
+    fn a_package_taken_from_the_aur() {
+        let d = tempfile::tempdir().unwrap();
+        let at = |installed: &str, by: &str, available: &str| {
+            let fake = |name: &str, text: String| {
+                let p = d.path().join(name);
+                std::fs::write(&p, format!("cat <<'E'\n{text}\nE\n")).unwrap();
+                vec!["sh".to_string(), p.to_string_lossy().into_owned()]
+            };
+            let tools = Tools {
+                pacman: fake(
+                    "pacman",
+                    format!("Name            : t\nVersion         : {installed}\nURL             : https://example.com\nValidated By    : {by}"),
+                ),
+                yay: fake("yay", format!("Repository : aur\nVersion    : {available}")),
+                ..Default::default()
+            };
+            let p = aur_package("t", &tools).unwrap();
+            (p.behind(), p.from_repository)
+        };
+        let (old, new) = (
+            "0.1.16_nightly.20261209.5954-1",
+            "0.1.19_nightly.20261230.7032-1",
+        );
+        assert_eq!(at(old, "Signature", new), (true, true));
+        assert_eq!(at(old, "None", new), (true, false));
+        assert_eq!(at(new, "None", new), (false, false));
+        // The same version, but the repository's: to take from the AUR.
+        assert_eq!(at(new, "Signature", new), (true, true));
+        // Never moved back.
+        assert_eq!(at(new, "Signature", old), (false, true));
+        assert_eq!(at("0.1.19-1", "None", "0.1.19-2"), (true, false));
+    }
+
+    #[test]
     fn versions_are_normalized() {
         assert_eq!(norm("v0.1.2"), "0.1.2");
         assert_eq!(norm("melodie 0.1.1-beta.9"), "0.1.1-beta.9");
         assert_eq!(norm("strata v1.0.0-local.8561a63"), "1.0.0-local.8561a63");
-        assert_eq!(norm("bobine 0.3.0-beta.6 (beta, 3f2a9c1d7b44)"), "0.3.0-beta.6");
+        assert_eq!(
+            norm("bobine 0.3.0-beta.6 (beta, 3f2a9c1d7b44)"),
+            "0.3.0-beta.6"
+        );
         assert_eq!(norm("tool v2.1.0 (stable, abc123)"), "2.1.0");
         assert_eq!(strip_pkgrel("0.1.2-1"), "0.1.2");
         assert_eq!(strip_pkgrel("1.0.0-local.abc"), "1.0.0-local.abc");
