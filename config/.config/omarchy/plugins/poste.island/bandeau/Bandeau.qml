@@ -107,7 +107,15 @@ Singleton {
     anim.start()
   }
 
-  readonly property string focusedScreen: Hyprland.focusedMonitor ? String(Hyprland.focusedMonitor.name) : ""
+  // The screen in use, "" when unknown. Quickshell can lose a screen that comes back from sleep
+  // (HyprMonitors.qml) and leave this empty, or name one that is gone: then what Hyprland answers
+  // when asked, written by the island.
+  property string askedFocus: ""
+  readonly property string focusedScreen: {
+    var known = Quickshell.screens.map(function(s) { return String(s.name) })
+    var said = Hyprland.focusedMonitor ? String(Hyprland.focusedMonitor.name) : ""
+    return known.indexOf(said) >= 0 ? said : known.indexOf(askedFocus) >= 0 ? askedFocus : ""
+  }
   // Where the notifications go (the service's rule): the middle screen from left to right, the laptop included; of two, the external one.
   readonly property string primaryScreen: {
     var list = Quickshell.screens.filter(function(s) { return !/^(HEADLESS|FALLBACK)/.test(String(s.name)) })

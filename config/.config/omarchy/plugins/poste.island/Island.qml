@@ -294,7 +294,10 @@ Item {
   Timer { id: playerVolumeHint; interval: 1200 }
 
   // ---------------------------------------------------------------- focus
-  readonly property string focusedScreen: Hyprland.focusedMonitor ? String(Hyprland.focusedMonitor.name) : ""
+  // Never the name of a screen that is gone: what opens there would open nowhere (Bandeau.focusedScreen).
+  readonly property string focusedScreen: Bandeau.focusedScreen || primaryScreenName
+  HyprMonitors { id: hyprMonitors; onAnswered: root.readLock() }
+  Binding { target: Bandeau; property: "askedFocus"; value: hyprMonitors.focusedName }
 
   Component.onCompleted: {
     Bandeau.claimer = root
@@ -821,30 +824,21 @@ Item {
   }
   Timer { id: lockSoundDelay; interval: 175; onTriggered: Quickshell.execDetached([root.sfx, "lock"]) }
   function readLock() {
-    var mons = Hyprland.monitors.values || []
+    var mons = hyprMonitors.monitors
     var locked = false
-    for (var i = 0; i < mons.length; i++) {
-      var info = mons[i].lastIpcObject || {}
-      if ((info.solitaryBlockedBy || []).indexOf("LOCK") !== -1) locked = true
-    }
+    for (var i = 0; i < mons.length; i++)
+      if ((mons[i].solitaryBlockedBy || []).indexOf("LOCK") !== -1) locked = true
     if (locked !== root.sessionLocked) root.sessionLocked = locked
   }
-  function probeLock() {
-    Hyprland.refreshMonitors()
-    Qt.callLater(root.readLock)
-    lockReread.restart()
-  }
-  // refreshMonitors() answers asynchronously: read again right after.
-  Timer { id: lockReread; interval: 30; onTriggered: root.readLock() }
   Timer {
     interval: root.sessionLocked ? 60 : 700
     repeat: true
     running: true
-    onTriggered: root.probeLock()
+    onTriggered: hyprMonitors.refresh()
   }
   Connections {
     target: Hyprland
-    function onRawEvent(event) { if (root.sessionLocked) root.probeLock() }
+    function onRawEvent(event) { if (root.sessionLocked || /monitor|focusedmon/.test(event.name)) hyprMonitors.refresh() }
   }
   onSessionLockedChanged: {
     if (lockKnown && !(sessionLocked && lockAnnounced))
@@ -1419,21 +1413,23 @@ Item {
   signal toggleMenuOn(string screenName)
   // Question to the AI ('ask' view): pre-filled text, sent right away if sendNow.
   signal openAskOn(string screenName, string text, bool sendNow)
+  function opened() { return focusedScreen !== "" ? "ok" : "no screen" }
   function openAsk(text, sendNow) { openAskOn(focusedScreen, text || "", !!sendNow) }
   IpcHandler {
     target: "poste.island"
-    function player(): string { root.openPlayerOn(root.focusedScreen); return "ok" }
-    function controls(): string { root.toggleControlsOn(root.focusedScreen); return "ok" }
+    // What opens on the screen in use answers "no screen" when there is none.
+    function player(): string { root.openPlayerOn(root.focusedScreen); return root.opened() }
+    function controls(): string { root.toggleControlsOn(root.focusedScreen); return root.opened() }
     // Control-center modules: wifi | bluetooth | audio | vpn | tailscale.
-    function wifi(): string { root.openModuleOn(root.focusedScreen, "wifi"); return "ok" }
-    function bluetooth(): string { root.openModuleOn(root.focusedScreen, "bluetooth"); return "ok" }
-    function audio(): string { root.openModuleOn(root.focusedScreen, "audio"); return "ok" }
-    function vpn(): string { root.openModuleOn(root.focusedScreen, "vpn"); return "ok" }
-    function tailscale(): string { root.openModuleOn(root.focusedScreen, "tailscale"); return "ok" }
-    function module(name: string): string { root.openModuleOn(root.focusedScreen, name); return "ok" }
-    function launcher(): string { root.toggleLauncherOn(root.focusedScreen); return "ok" }
+    function wifi(): string { root.openModuleOn(root.focusedScreen, "wifi"); return root.opened() }
+    function bluetooth(): string { root.openModuleOn(root.focusedScreen, "bluetooth"); return root.opened() }
+    function audio(): string { root.openModuleOn(root.focusedScreen, "audio"); return root.opened() }
+    function vpn(): string { root.openModuleOn(root.focusedScreen, "vpn"); return root.opened() }
+    function tailscale(): string { root.openModuleOn(root.focusedScreen, "tailscale"); return root.opened() }
+    function module(name: string): string { root.openModuleOn(root.focusedScreen, name); return root.opened() }
+    function launcher(): string { root.toggleLauncherOn(root.focusedScreen); return root.opened() }
     // The launcher opened directly in an extension ('record', 'ssh'…).
-    function launcherIn(ext: string): string { root.openLauncherExtOn(root.focusedScreen, ext); return "ok" }
+    function launcherIn(ext: string): string { root.openLauncherExtOn(root.focusedScreen, ext); return root.opened() }
     // omarchy-shell poste.island ask "question" (empty = opens the view)
     function ask(question: string): string { root.openAsk(question, question !== ""); return "ok" }
     // omarchy-shell poste.island timer "10m pasta"
@@ -1490,16 +1486,20 @@ Item {
       if (c.pinned && !root.ai.viewOpen) { c.pinned = false; return "unpinned" }
       c.pinned = true; root.closeAll(); return "pinned"
     }
-    function usage(): string { root.usageProvider = "claude"; root.usageAccount = ".claude"; root.openModuleOn(root.focusedScreen, "usage"); return "ok" }
-    function usageOf(provider: string): string { root.usageProvider = provider || "claude"; root.usageAccount = ".claude"; root.openModuleOn(root.focusedScreen, "usage"); return "ok" }
-    function settings(): string { root.openModuleOn(root.focusedScreen, "settings"); return "ok" }
-    function menu(): string { root.toggleMenuOn(root.focusedScreen); return "ok" }
-    function notifications(): string { root.toggleNotificationsOn(root.focusedScreen); return "ok" }
+    function usage(): string { root.usageProvider = "claude"; root.usageAccount = ".claude"; root.openModuleOn(root.focusedScreen, "usage"); return root.opened() }
+    function usageOf(provider: string): string { root.usageProvider = provider || "claude"; root.usageAccount = ".claude"; root.openModuleOn(root.focusedScreen, "usage"); return root.opened() }
+    function settings(): string { root.openModuleOn(root.focusedScreen, "settings"); return root.opened() }
+    function menu(): string { root.toggleMenuOn(root.focusedScreen); return root.opened() }
+    function notifications(): string { root.toggleNotificationsOn(root.focusedScreen); return root.opened() }
     function unread(): string { return String(root.unreadCount) }
     // What the VPN and Tailscale tiles rest on, to tell why one is missing (read only).
     function connections(): string {
       return JSON.stringify({
         primaryScreen: root.primaryScreenName,
+        // The screen things open on, then what each source says of it.
+        focusedScreen: root.focusedScreen,
+        quickshellFocus: Hyprland.focusedMonitor ? String(Hyprland.focusedMonitor.name) : "",
+        hyprlandFocus: hyprMonitors.focusedName,
         screens: Quickshell.screens.map(function(s) { return String(s.name) + "@" + s.x }),
         lookups: root.serviceLookups,
         vpn: root.serviceState(root.vpnId, root.vpnService, root.vpnConnected),
