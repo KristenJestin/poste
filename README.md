@@ -372,6 +372,11 @@ poste-data/
     bottom edge of every screen instead, and under the clock nothing. `"bar": true` lays the top of
     the screen on a see-through bar: what goes beside the clock starts from the left edge, flat, and
     what opens grows out of the bar in black;
+  - the Claude accounts of the machine, found by themselves: `~/.claude`, and every `~/.claude-*`
+    folder used through `CLAUDE_CONFIG_DIR` that holds a Claude login. Each has its limits in the control
+    center, read by Omarchy's own collector pointed at its folder (no login is moved nor copied); a name
+    and a switch each, kept as `"accounts": { ".claude-side": { "name": "Side", "hidden": true } }` in
+    `settings.json`;
   - one page per module that declares one (`settings` in its `island.json`).
 - `repo`, `data` and `source` stay in `config.toml`, never in `poste.toml`.
 

@@ -67,7 +67,7 @@ Singleton {
   // ---------------------------------------------------------------- settings
   // ~/.config/poste-island/settings.json, this machine's, written by the island's settings
   // (bin/poste-settings): { "beside": { "order", "places", "screens" }, "shown": (showsOn), "notifications": { "normal", "low",
-  // "critical", "request" } (seconds), "sounds": … (bin/poste-sfx) }. Missing or malformed: the defaults.
+  // "critical", "request" } (seconds), "sounds": … (bin/poste-sfx), "accounts": (bin/poste-claude-accounts) }. Missing or malformed: the defaults.
   property var settings: ({})
   function section(name) { var s = settings[name]; return s && typeof s === "object" ? s : ({}) }
   // A time in ms; `seconds` when none is set.

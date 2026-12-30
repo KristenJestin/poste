@@ -11,6 +11,7 @@ import "../bandeau"
 // switch, choice ("options": [{ value, label }]), seconds ("min", "max"), level (0..1), list (of
 // texts, "placeholder"), note (a title alone). "slow": a change that takes a while; "disabled".
 // "also" ({ id, value, options }): a second choice on the row, with its own `set`; Tab changes it.
+// named: a switch with a name to write, which is its "also" ({ id, value, placeholder }).
 // "move" ({ id, up, down }) on a row that has a place among others: `set <that id> -1` or `1` moves it.
 // Keys: ↑↓ move, → goes to the rows, Enter or ←→ changes one, Shift+↑↓ moves it, Esc goes back.
 Item {
@@ -27,10 +28,11 @@ Item {
     { title: "Add-ons", command: [own, "addons"] },
     { title: "Modules", command: [own, "modules"] },
     { title: "Island", command: [own, "island"] },
+    { title: "Accounts", command: [own, "accounts"] },
     { title: "Notifications", command: [own, "notifications"] },
     { title: "Sounds", command: [own, "sounds"] }
   ].concat(host.settingsPages || [])
-  readonly property int ownCount: 5
+  readonly property int ownCount: 6
 
   property int current: 0
   // Every page as last read: { <title>: { rows, saved, problem } }. All are read when the settings
@@ -209,7 +211,8 @@ Item {
     else if (event.key === Qt.Key_Up) { if (inRows) goRow(next(row, -1)); else if (current > 0) show(current - 1) }
     else if (!inRows && (enter || event.key === Qt.Key_Right)) { if (usable(row)) { inRows = true; goRow(row) } }
     else if (inRows && event.key === Qt.Key_Tab) {
-      if (r0 && r0.also) {
+      if (r0 && r0.type === "named") { var named = list.itemAt(row); if (named) named.focusField() }
+      else if (r0 && r0.also) {
         var o = r0.also.options, n = o.findIndex(function(x) { return x.value === r0.also.value })
         set(row, o[(n + 1) % o.length].value, r0.also.id)
       }
@@ -218,7 +221,7 @@ Item {
     else if (event.key === Qt.Key_Left) { if (inRows && !nudge(-1)) inRows = false }
     else if (enter) {
       var r = rows[row], it = list.itemAt(row)
-      if (r && r.type === "switch") set(row, r.value !== true)
+      if (r && (r.type === "switch" || r.type === "named")) set(row, r.value !== true)
       else if (r && r.type === "choice") { if (!nudge(1)) set(row, r.options[0].value) }
       else if (r && r.type === "list" && it) it.focusField()
     }

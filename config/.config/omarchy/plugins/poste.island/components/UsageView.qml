@@ -18,7 +18,13 @@ Item {
 
   property string kind: "session"
   readonly property string provider: host.usageProvider || "claude"
-  readonly property string providerName: provider === "codex" ? "Codex" : "Claude Code"
+  readonly property string account: provider === "claude" ? host.usageAccount || ".claude" : ""
+  // With several Claude accounts, the name of the one shown.
+  readonly property string providerName: {
+    if (provider === "codex") return "Codex"
+    var mine = (host.agentUsage || []).find(function(r) { return r.several && r.folder === account })
+    return mine ? mine.title : "Claude Code"
+  }
   property var usage: null
   property bool loading: false
   property int selected: 0
@@ -32,11 +38,12 @@ Item {
 
   function refresh() {
     loading = true
-    proc.command = [bin, kind, provider]
+    proc.command = [bin, kind, provider, account]
     proc.running = true
   }
   onActiveChanged: if (active) { selected = 0; expanded = ({}); agentOpen = ({}); refresh(); Qt.callLater(function() { view.forceActiveFocus() }) }
   onKindChanged: if (active) { selected = 0; expanded = ({}); refresh() }
+  onAccountChanged: { usage = null; if (active) refresh() }
   onProviderChanged: { usage = null; if (active) refresh() }
 
   Process {

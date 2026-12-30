@@ -1042,8 +1042,41 @@ Item {
 
   // Provider shown by the 'Usage' view (claude or codex).
   property string usageProvider: "claude"
+  // The Claude account it is about: its folder (bin/poste-claude-accounts).
+  property string usageAccount: ".claude"
+  readonly property string claudeAccounts: home + "/.config/omarchy/plugins/poste.island/bin/poste-claude-accounts"
+  readonly property string claudeAccountsDir: home + "/.local/state/poste-island/claude-accounts"
   readonly property string agentUsageDir: home + "/.local/state/omarchy/agents/usage"
-  property var agentUsage: []
+  // Every record as read, then those shown: one per agent, and one per Claude account of this
+  // machine, with the name given in the settings ("accounts" in settings.json), minus those hidden.
+  property var agentRecords: []
+  readonly property var accountSettings: Bandeau.section("accounts")
+  readonly property var agentUsage: {
+    var several = agentRecords.some(function(r) { return !!r.folder })
+    var out = []
+    for (var i = 0; i < agentRecords.length; i++) {
+      var r = agentRecords[i], limits = Array.isArray(r.limits) ? r.limits : []
+      if (r.id === "claude") {
+        var folder = r.folder || ".claude"
+        var mine = accountSettings[folder] || {}
+        if (mine.hidden === true) continue
+        // Among several, one that cannot be read now stays, with what was last known of it.
+        if (!several && (r.ready === false || String(r.usageStatusText || "") !== "" || !limits.length)) continue
+        out.push(Object.assign({}, r, { folder: folder, limits: limits, several: several, title: String(mine.name || r.title || r.name) }))
+        continue
+      }
+      // Unavailable agents (e.g. no account) and ones without limits are skipped.
+      if (r.ready === false || String(r.usageStatusText || "") !== "" || !limits.length) continue
+      out.push(r)
+    }
+    out.sort(function(a, b) {
+      return String(a.name).localeCompare(String(b.name)) || (a.folder === b.folder ? 0 : a.folder === ".claude" ? -1 : b.folder === ".claude" ? 1 : String(a.folder) < String(b.folder) ? -1 : 1)
+    })
+    return out
+  }
+  // An account shown again has not been read while it was hidden.
+  readonly property string accountsHidden: Object.keys(accountSettings).filter(function(k) { return accountSettings[k] && accountSettings[k].hidden === true }).sort().join(" ")
+  onAccountsHiddenChanged: accountsUpdate.running = true
   property string agentPending: ""
   function runAgentUpdate(kind) {
     if (agentUpdate.running) { if (agentPending === "") agentPending = kind; return }
@@ -1054,13 +1087,19 @@ Item {
     id: agentUpdate
     onExited: {
       agentRead.running = true
+      accountsUpdate.running = true
       if (root.agentPending !== "") { var k = root.agentPending; root.agentPending = ""; root.runAgentUpdate(k) }
     }
+  }
+  Process {
+    id: accountsUpdate
+    command: [root.claudeAccounts, "update"]
+    onExited: agentRead.running = true
   }
   Timer { interval: 300000; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.runAgentUpdate("normal") }
   Process {
     id: agentRead
-    command: ["sh", "-c", "for f in \"$1\"/*.json; do jq -c . \"$f\" 2>/dev/null; done", "read", root.agentUsageDir]
+    command: ["sh", "-c", "for f in \"$1\"/*.json \"$2\"/.*.json; do jq -c . \"$f\" 2>/dev/null; done", "read", root.agentUsageDir, root.claudeAccountsDir]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
@@ -1069,12 +1108,9 @@ Item {
         for (var i = 0; i < lines.length; i++) {
           var r
           try { r = JSON.parse(lines[i]) } catch (e) { continue }
-          // Unavailable agents (e.g. no account) and ones without limits are skipped.
-          if (!r || r.ready === false || String(r.usageStatusText || "") !== "" || !Array.isArray(r.limits) || !r.limits.length) continue
-          out.push(r)
+          if (r) out.push(r)
         }
-        out.sort(function(a, b) { return String(a.name).localeCompare(String(b.name)) })
-        root.agentUsage = out
+        root.agentRecords = out
       }
     }
   }
@@ -1442,8 +1478,8 @@ Item {
       if (c.pinned && !root.ai.viewOpen) { c.pinned = false; return "unpinned" }
       c.pinned = true; root.closeAll(); return "pinned"
     }
-    function usage(): string { root.usageProvider = "claude"; root.openModuleOn(root.focusedScreen, "usage"); return "ok" }
-    function usageOf(provider: string): string { root.usageProvider = provider || "claude"; root.openModuleOn(root.focusedScreen, "usage"); return "ok" }
+    function usage(): string { root.usageProvider = "claude"; root.usageAccount = ".claude"; root.openModuleOn(root.focusedScreen, "usage"); return "ok" }
+    function usageOf(provider: string): string { root.usageProvider = provider || "claude"; root.usageAccount = ".claude"; root.openModuleOn(root.focusedScreen, "usage"); return "ok" }
     function settings(): string { root.openModuleOn(root.focusedScreen, "settings"); return "ok" }
     function menu(): string { root.toggleMenuOn(root.focusedScreen); return "ok" }
     function notifications(): string { root.toggleNotificationsOn(root.focusedScreen); return "ok" }

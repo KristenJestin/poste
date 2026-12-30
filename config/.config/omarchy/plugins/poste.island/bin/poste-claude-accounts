@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""The Claude accounts of this machine, for the control center and the settings.
+
+    poste-claude-accounts list      the accounts found, one JSON line
+    poste-claude-accounts update    reads the limits of those shown, except ~/.claude
+
+An account is a folder of Claude Code (~/.claude, or ~/.claude-<something> used through
+CLAUDE_CONFIG_DIR) that holds a Claude login. ~/.claude is read by omarchy-agent-usage-update with
+the other agents; the others by the same collector of Omarchy, pointed at their folder, into
+~/.local/state/poste-island/claude-accounts/<folder>.json. The login is never copied nor changed,
+and nothing that says whose it is is written. "accounts" in settings.json: { "<folder>": { "name",
+"hidden" } } (bin/poste-settings)."""
+import fcntl, glob, json, os, shutil, subprocess, sys
+
+HOME = os.path.expanduser("~")
+STATE = os.path.join(HOME, ".local/state/poste-island/claude-accounts")
+CACHE = os.path.join(HOME, ".cache/poste-island/claude-accounts")
+SETTINGS = os.path.join(HOME, ".config/poste-island/settings.json")
+MAIN = ".claude"
+KEPT = ("id", "name", "tierLabel", "limits", "usageStatusText", "limitsStale", "limitsFetchedAt", "ready")
+
+
+def read(path):
+    try:
+        with open(path) as f:
+            doc = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return doc if isinstance(doc, dict) else {}
+
+
+def accounts():
+    """[{ folder, title, plan }], ~/.claude first. Two names of one folder count once."""
+    found, seen = [], set()
+    paths = [os.path.join(HOME, MAIN)] + sorted(glob.glob(os.path.join(HOME, ".claude-*")))
+    for path in paths:
+        login = read(os.path.join(path, ".credentials.json")).get("claudeAiOauth")
+        real = os.path.realpath(path)
+        if not isinstance(login, dict) or real in seen:
+            continue
+        seen.add(real)
+        folder = os.path.basename(path)
+        words = folder[len(MAIN):].replace("-", " ").replace("_", " ").split()
+        found.append({"folder": folder, "title": " ".join(["Claude"] + [w[:1].upper() + w[1:] for w in words]),
+                      "plan": str(login.get("subscriptionType") or "").capitalize()})
+    return found
+
+
+def update():
+    collector = shutil.which("omarchy-agent-usage-claude") or "/usr/share/omarchy/bin/omarchy-agent-usage-claude"
+    chosen = read(SETTINGS).get("accounts")
+    chosen = chosen if isinstance(chosen, dict) else {}
+    others = [a for a in accounts() if a["folder"] != MAIN]
+    if not others and not os.path.isdir(STATE):
+        return
+    os.makedirs(STATE, exist_ok=True)
+    for name in os.listdir(STATE):  # an account that is gone
+        if name.endswith(".json") and name[:-5] not in [a["folder"] for a in others]:
+            os.remove(os.path.join(STATE, name))
+    for account in others:
+        folder, mine = account["folder"], chosen.get(account["folder"])
+        if isinstance(mine, dict) and mine.get("hidden") is True:
+            continue
+        # A cache of its own: the collector names it after the person, and one person may hold two
+        # accounts (their own and a team's seat). A state of its own: no registry of accounts there.
+        own = os.path.join(CACHE, folder)
+        os.makedirs(own, exist_ok=True)
+        env = dict(os.environ, CLAUDE_CONFIG_DIR=os.path.join(HOME, folder), XDG_CACHE_HOME=own, XDG_STATE_HOME=own)
+        try:
+            done = subprocess.run([collector, "--limits-only"], env=env, stdin=subprocess.DEVNULL,
+                                  capture_output=True, text=True, timeout=120)
+            record = json.loads(done.stdout)
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            print("poste-claude-accounts: %s could not be read" % folder, file=sys.stderr)
+            continue
+        record = {k: record[k] for k in KEPT if k in record}
+        record.update(folder=folder, title=account["title"])
+        path = os.path.join(STATE, folder + ".json")
+        with open(path + ".tmp", "w") as f:
+            json.dump(record, f)
+        os.replace(path + ".tmp", path)
+
+
+def main():
+    if sys.argv[1:] == ["list"]:
+        print(json.dumps(accounts()))
+    elif sys.argv[1:] == ["update"]:
+        os.makedirs(CACHE, exist_ok=True)
+        with open(os.path.join(CACHE, "lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            update()
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Detail of Claude Code consumption, for the island's 'Usage' view.
 
-  poste-agent-usage [session|week] [claude|codex]     one JSON line on the output
+  poste-agent-usage [session|week] [claude|codex] [ACCOUNT]     one JSON line on the output
+
+ACCOUNT: the folder of a Claude account (.claude by default, bin/poste-claude-accounts).
 
 Window: that of the Claude limit (5 h or 7 days), computed from its
 reset in ~/.local/state/omarchy/agents/usage/claude.json (written by
@@ -19,6 +21,7 @@ HOME = os.path.expanduser("~")
 LIMITS_DIR = os.path.join(HOME, ".local/state/omarchy/agents/usage")
 CODEX = os.path.join(HOME, ".codex")
 ISLAND_AI = os.path.join(HOME, ".config/poste-island/ai")
+ACCOUNTS_DIR = os.path.join(HOME, ".local/state/poste-island/claude-accounts")
 PROJECTS = os.path.join(HOME, ".claude/projects")
 SPAN = {"session": datetime.timedelta(hours=5), "week": datetime.timedelta(days=7)}
 UTC = datetime.timezone.utc
@@ -33,10 +36,10 @@ def parse_time(text):
         return None
 
 
-def window(kind, provider="claude"):
+def window(kind, limits_file):
     now = datetime.datetime.now(UTC)
     try:
-        with open(os.path.join(LIMITS_DIR, provider + ".json")) as f:
+        with open(limits_file) as f:
             limits = json.load(f).get("limits") or []
     except (OSError, ValueError):
         limits = []
@@ -292,10 +295,16 @@ def merged_timeline(group):
 
 
 def main():
+    global PROJECTS
     kind = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in SPAN else "session"
     provider = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] in ("claude", "codex") else "claude"
     now = datetime.datetime.now(UTC)
-    start, end, percent = window(kind, provider)
+    account = sys.argv[3] if len(sys.argv) > 3 and re.fullmatch(r"\.claude-[^/]+", sys.argv[3]) else ""
+    limits_file = os.path.join(LIMITS_DIR, provider + ".json")
+    if provider == "claude" and account:
+        PROJECTS = os.path.join(HOME, account, "projects")
+        limits_file = os.path.join(ACCOUNTS_DIR, account + ".json")
+    start, end, percent = window(kind, limits_file)
     sessions, models, hours = [], collections.Counter(), collections.Counter()
     grand = collections.Counter()
     source = codex_sessions(start, now) if provider == "codex" else claude_sessions(start, now)

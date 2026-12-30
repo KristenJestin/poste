@@ -4,10 +4,10 @@
     poste-settings PAGE                    the page, as JSON
     poste-settings PAGE set ID VALUE       a change, VALUE in JSON; an error is a sentence on stderr
 
-Pages: addons, modules (poste sys), island, notifications, sounds
+Pages: addons, modules (poste sys), island, accounts (of Claude, bin/poste-claude-accounts), notifications, sounds
 (~/.config/poste-island/settings.json, this machine's). The page of a module is a command of its
 own with the same two forms (key "settings" of its island.json, root README)."""
-import contextlib, fcntl, json, os, shutil, subprocess, sys
+import contextlib, fcntl, json, os, re, shutil, subprocess, sys
 
 HOME = os.path.expanduser("~")
 FILE = os.path.join(HOME, ".config/poste-island/settings.json")
@@ -211,6 +211,39 @@ def island_set(slot, key, value):
         fail("unknown setting %s of island" % key)
 
 
+def accounts_page(doc):
+    done = subprocess.run([os.path.join(os.path.dirname(os.path.realpath(__file__)), "poste-claude-accounts"), "list"],
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    if done.returncode:
+        fail("The accounts could not be read")
+    mine, rows = section(doc, "accounts"), []
+    for a in json.loads(done.stdout):
+        chosen = section(mine, a["folder"])
+        rows.append({"id": "show:" + a["folder"], "type": "named", "title": "~/" + a["folder"], "subtitle": a["plan"],
+                     "value": chosen.get("hidden") is not True,
+                     "also": {"id": "name:" + a["folder"], "value": str(chosen.get("name") or ""), "placeholder": a["title"]}})
+    if rows:
+        rows.insert(0, {"id": "note:claude", "type": "note", "title": "Claude", "subtitle": "Shown in the control center, under the name you give"})
+    return rows
+
+
+def accounts_set(mine, key, value):
+    what, _, folder = key.partition(":")
+    if not re.fullmatch(r"\.claude(-[^/]+)?", folder):
+        fail("unknown setting %s of accounts" % key)
+    chosen = section(mine, folder)
+    if what == "show" and isinstance(value, bool):
+        chosen["hidden"] = not value
+    elif what == "name" and isinstance(value, str):
+        chosen["name"] = value.strip()[:40]
+    else:
+        fail("unknown setting %s of accounts" % key)
+    # What is as by default is not kept.
+    mine[folder] = {k: v for k, v in chosen.items() if v}
+    if not mine[folder]:
+        del mine[folder]
+
+
 def notifications_page(doc):
     mine = section(doc, "notifications")
     return [{"id": key, "type": "seconds", "title": title, "subtitle": text, "value": mine.get(key, default),
@@ -238,6 +271,8 @@ def settings_set(page, key, value):
         section(doc, "rest")["bottom"] = value is True
     elif page == "island":
         island_set(section(doc, "beside"), key, value)
+    elif page == "accounts":
+        accounts_set(section(doc, page), key, value)
     elif page == "notifications" and key in [t[0] for t in TIMES] and isinstance(value, (int, float)):
         section(doc, page)[key] = max(1, min(120, value))
     elif page == "sounds" and key == "enabled":
@@ -254,7 +289,7 @@ def settings_set(page, key, value):
     write(doc)
 
 
-PAGES = {"island": island_page, "notifications": notifications_page, "sounds": sounds_page}
+PAGES = {"island": island_page, "accounts": accounts_page, "notifications": notifications_page, "sounds": sounds_page}
 KINDS = {"addons": "addons", "modules": "module"}
 
 

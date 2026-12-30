@@ -65,7 +65,7 @@ Item {
     y: line.under ? 30 : (parent.height - height) / 2
     width: line.under ? parent.width : line.type === "level" ? 210 : (line.implicitBody)
     enabled: !line.row.disabled && !line.busy
-    sourceComponent: line.type === "switch" ? switchBody : line.type === "choice" ? choiceBody
+    sourceComponent: line.type === "switch" ? switchBody : line.type === "named" ? namedBody : line.type === "choice" ? choiceBody
       : line.type === "seconds" ? secondsBody : line.type === "level" ? levelBody : line.type === "list" ? listBody : null
   }
   Row {
@@ -115,6 +115,54 @@ Item {
         color: "#ffffff"
       }
       MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: line.changed(!parent.on) }
+    }
+  }
+
+  Component {
+    id: namedBody
+    Row {
+      spacing: 12
+      function focusField() { nameField.forceActiveFocus(); nameField.selectAll() }
+      Rectangle {
+        width: 170; height: 28; radius: 11
+        color: line.host.withAlpha(line.host.colorText, nameField.activeFocus ? 0.11 : 0.07)
+        TextInput {
+          id: nameField
+          readonly property string kept: line.row.also ? String(line.row.also.value) : ""
+          onKeptChanged: if (!activeFocus) text = kept
+          Component.onCompleted: text = kept
+          // Written when the field is left, by a key or by a click elsewhere.
+          onActiveFocusChanged: if (!activeFocus && text.trim() !== kept) line.alsoSet(text.trim())
+          anchors.fill: parent
+          anchors.leftMargin: 10
+          anchors.rightMargin: 10
+          verticalAlignment: TextInput.AlignVCenter
+          clip: true
+          maximumLength: 40
+          color: line.host.colorText
+          selectionColor: line.host.withAlpha(line.host.colorAccent, 0.5)
+          font.family: line.host.uiFont
+          font.pixelSize: 13
+          Keys.onPressed: function(event) {
+            if (event.key === Qt.Key_Escape) { text = kept; line.released() }
+            else if ([Qt.Key_Return, Qt.Key_Enter, Qt.Key_Tab].indexOf(event.key) !== -1) line.released()
+            // The view's own keys stay out of the typing.
+            else if ([Qt.Key_Up, Qt.Key_Down].indexOf(event.key) === -1 && (event.key !== Qt.Key_Backspace || text !== "")) return
+            event.accepted = true
+          }
+        }
+        Text {
+          anchors.fill: nameField
+          verticalAlignment: Text.AlignVCenter
+          elide: Text.ElideRight
+          visible: nameField.text === ""
+          text: line.row.also ? String(line.row.also.placeholder || "") : ""
+          color: line.host.colorMuted
+          font.family: line.host.uiFont
+          font.pixelSize: 13
+        }
+      }
+      Loader { anchors.verticalCenter: parent.verticalCenter; sourceComponent: switchBody }
     }
   }
 

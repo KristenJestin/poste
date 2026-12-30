@@ -605,6 +605,16 @@ Item {
         if (hours < 24) return "resets in " + (hours > 0 ? hours + " h " + String(minutes % 60).padStart(2, "0") : (minutes % 60) + " min")
         return "resets " + cc.locale.toString(new Date(ms), "ddd HH:mm")
       }
+      // Why the figures are not of now: only Claude Code renews its login, when it runs.
+      function staleText(record) {
+        var ms = Number(record.limitsFetchedAt) || 0
+        var expired = String(record.usageStatusText).indexOf("expired") >= 0 || String(record.usageStatusText).indexOf("auth") >= 0
+        var why = expired ? "Sign in again with Claude Code" : "Updated the next time it is used"
+        if (!(record.limits || []).length || ms <= 0) return why
+        var minutes = Math.max(0, Math.round((cc.host.clockDate.getTime() - ms) / 60000))
+        var ago = minutes < 60 ? minutes + " min" : minutes < 2880 ? Math.floor(minutes / 60) + " h" : Math.floor(minutes / 1440) + " days"
+        return "As of " + ago + " ago  ·  " + why
+      }
       function barColor(p) { return p > 0.9 ? "#e5484d" : p > 0.75 ? cc.host.colorAccent : cc.host.withAlpha(cc.host.colorText, 0.55) }
 
       Rectangle { width: parent.width; height: 1; color: cc.host.withAlpha(cc.host.colorText, 0.08) }
@@ -617,6 +627,8 @@ Item {
           required property var modelData
           // By id: Omarchy names them "Claude" (no longer "Claude Code") and "Codex".
           readonly property var brand: AgentBrand.brands[modelData.id] || AgentBrand.brandOrName(modelData.name, modelData.name, "", "")
+          // One of several Claude accounts: its name, and when its figures are not of now.
+          readonly property bool stale: modelData.several === true && String(modelData.usageStatusText || "") !== ""
           readonly property var session: usage.pick(modelData, "session")
           readonly property var week: usage.pick(modelData, "week")
           width: usage.width
@@ -643,7 +655,9 @@ Item {
               }
               Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: agentBlock.modelData.name
+                width: Math.min(implicitWidth, agentBlock.width - 200)
+                elide: Text.ElideRight
+                text: agentBlock.modelData.several ? agentBlock.modelData.title : agentBlock.modelData.name
                 color: cc.host.colorText
                 font.family: cc.host.uiFont
                 font.pixelSize: 13
@@ -664,7 +678,7 @@ Item {
               enabled: agentBlock.modelData.id === "claude" || agentBlock.modelData.id === "codex"
               hoverEnabled: true
               cursorShape: Qt.PointingHandCursor
-              onClicked: { cc.host.usageProvider = agentBlock.modelData.id; cc.moduleRequested("usage") }
+              onClicked: { cc.host.usageAccount = agentBlock.modelData.folder || ".claude"; cc.host.usageProvider = agentBlock.modelData.id; cc.moduleRequested("usage") }
             }
             Text {
               anchors.right: parent.right
@@ -677,12 +691,23 @@ Item {
             }
           }
 
+          Text {
+            visible: agentBlock.stale
+            width: parent.width
+            elide: Text.ElideRight
+            text: usage.staleText(agentBlock.modelData)
+            color: cc.host.colorMuted
+            font.family: cc.host.uiFont
+            font.pixelSize: 11
+          }
+
           Repeater {
             model: [{ name: "5-hour session", limit: agentBlock.session }, { name: "Weekly", limit: agentBlock.week }]
             delegate: Item {
               required property var modelData
               readonly property real pct: modelData.limit ? Math.max(0, Math.min(1, Number(modelData.limit.percent))) : 0
               visible: !!modelData.limit
+              opacity: agentBlock.stale ? 0.55 : 1
               width: agentBlock.width
               height: visible ? 26 : 0
               Text {
