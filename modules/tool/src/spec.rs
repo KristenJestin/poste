@@ -359,6 +359,9 @@ pub struct Probe {
     /// A notification when the state changes to one of these.
     #[serde(default)]
     pub notify_on: Vec<String>,
+    /// The notification waits until the state has lasted this long (`2m`); at once without it.
+    #[serde(default)]
+    pub notify_after: Option<String>,
     #[serde(default)]
     pub tile: Option<Tile>,
 }

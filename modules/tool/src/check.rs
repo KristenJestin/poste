@@ -353,6 +353,14 @@ pub fn check(tool: &Tool, all: &[Tool]) -> Vec<String> {
                 }
             }
         }
+        if let Some(d) = &p.notify_after {
+            if let Err(x) = spec::duration(d) {
+                e(format!("{at}: notify_after: {x}"));
+            }
+            if p.notify_on.is_empty() {
+                e(format!("{at}: notify_after needs notify_on"));
+            }
+        }
         match &p.watch {
             Some(w) => {
                 if let Err(x) = spec::duration(w) {

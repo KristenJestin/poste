@@ -205,6 +205,7 @@ all hold. It only reads.
 | `labels` | how a state reads (`up = "Connected"`) |
 | `watch` | the timer runs it this often (`30s`) and writes its state and tile |
 | `notify_on` | a notification when the state changes to one of these (needs `watch`) |
+| `notify_after` | the notification waits until the state has lasted this long (`2m`): a passing failure says nothing (at once without it) |
 | `tile` | `{ label, glyph, icon?, lit?, detail?, open? }`: an island tile (needs `watch`). `icon`: an SVG of the tool's folder (`icon = "mark.svg"`, a relative path that stays under it, at most 256 KiB), shown instead of the glyph in the tile's color: only its shape counts, so filled paths (no mask nor filter); the glyph stays the fallback. `lit`: states where it is lit (`ok` by default); `detail`: `{state} · {age}` by default, fields allowed; `open`: a click starts the application of this `.desktop` entry (`open = "example-app"`: letters, digits, `.`, `_`, `-`, not first) instead of opening the launcher's "Tools" |
 
 Sources (one kind each):
@@ -234,15 +235,20 @@ With `sources`, every condition names its source: `client.state`, `link.age_unde
 ```toml
 [[probe]]
 name = "tunnel"
-sources = { client = { log = "{logs}/client.log*", match = 'state=(?P<state>\w+)' }, link = { log = "{logs}/link.log", match = '^(?P<time>\S+ \S+) pong', time = "time" } }
+sources = { client = { log = "{logs}/client.log*", match = '^(?P<time>\S+ \S+) state=(?P<state>\w+)', time = "time" }, link = { log = "{logs}/link.log", match = '^(?P<time>\S+ \S+) pong', time = "time" } }
 age = "client"
 ok = ["up"]
 states = [
   { name = "off",  when = { "client.state" = "disconnected" } },
-  { name = "dead", when = { "client.state" = "connected", "link.age_over" = "1m" } },
-  { name = "up",   when = { "client.state" = "connected", "link.age_under" = "1m" } },
+  { name = "up",       when = { "client.state" = "connected", "link.age_under" = "1m" } },
+  { name = "starting", when = { "client.state" = "connected", "client.age_under" = "3m" } },
+  { name = "dead",     when = { "client.state" = "connected" } },
 ]
 ```
+
+A link often proves itself only some time after "connected". The age of the source that says it
+(`client.age_under`) gives a "starting" state, placed after `up` and before `dead`, and left out of
+`notify_on`.
 
 In a tile's `detail`, the fields of a source are `{client.state}`, and its age `{link.age}`.
 

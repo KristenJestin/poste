@@ -517,6 +517,145 @@ fn probes_tiles_and_notifications() {
         .exists());
 }
 
+/// Moves the start of the probe's current state back in its state file.
+fn lasted(fx: &Fx, probe: &str, secs: i64) {
+    let file = fx
+        .home
+        .join(format!(".local/state/poste/tool/probes/{probe}.json"));
+    let mut v: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+    v["since"] = json!(poste_now() - secs);
+    fs::write(&file, v.to_string()).unwrap();
+}
+
+#[test]
+fn a_notification_waits_until_the_state_lasts() {
+    let fx = fx();
+    fx.tool(
+        "net",
+        r#"
+[[probe]]
+name = "dns"
+source = { file = "~/state", match = '(?P<event>\w+)' }
+ok = ["up"]
+labels = { down = "No answer" }
+watch = "30s"
+notify_on = ["down"]
+notify_after = "2m"
+states = [
+  { name = "up", when = { event = "up" } },
+  { name = "down", when = { event = "down" } },
+]
+"#,
+    );
+    let (code, out, _) = fx.run(&["check"]);
+    assert_eq!(code, 0, "{out}");
+    let state = fx.home.join("state");
+    let told = || {
+        fs::read_to_string(fx.home.join("notified"))
+            .unwrap_or_default()
+            .matches("No answer")
+            .count()
+    };
+    write(&state, "up");
+    fx.run(&["watch", "--all"]);
+    // A passing failure says nothing.
+    write(&state, "down");
+    fx.run(&["watch", "--all"]);
+    fx.run(&["watch", "--all"]);
+    write(&state, "up");
+    fx.run(&["watch", "--all"]);
+    assert_eq!(told(), 0);
+    // One that lasts is told, once.
+    write(&state, "down");
+    fx.run(&["watch", "--all"]);
+    lasted(&fx, "net.dns", 130);
+    fx.run(&["watch", "--all"]);
+    fx.run(&["watch", "--all"]);
+    assert_eq!(told(), 1);
+    // Then again after it worked.
+    write(&state, "up");
+    fx.run(&["watch", "--all"]);
+    write(&state, "down");
+    fx.run(&["watch", "--all"]);
+    lasted(&fx, "net.dns", 130);
+    fx.run(&["watch", "--all"]);
+    assert_eq!(told(), 2);
+}
+
+#[test]
+fn notify_after_is_checked() {
+    let fx = fx();
+    fx.tool(
+        "net",
+        r#"
+[[probe]]
+name = "dns"
+source = { file = "~/state", match = '(?P<event>\w+)' }
+watch = "30s"
+notify_after = "soon"
+states = [{ name = "up", when = { event = "up" } }]
+"#,
+    );
+    let (code, out, _) = fx.run(&["check"]);
+    assert_eq!(code, 1);
+    assert!(out.contains("notify_after: "), "{out}");
+    assert!(out.contains("notify_after needs notify_on"), "{out}");
+}
+
+/// A tunnel whose first proof comes minutes after the connection: "starting", not "dead".
+#[test]
+fn a_tunnel_starts_before_it_can_be_dead() {
+    let fx = fx();
+    fx.tool(
+        "vpn",
+        r#"
+[[probe]]
+name = "tunnel"
+sources = { client = { log = "~/client.log", match = '^(?P<time>\S+ \S+) state=(?P<state>\w+)', time = "time" }, cycle = { log = "~/client.log", match = '^(?P<time>\S+ \S+) received=(?P<received>\d+)', time = "time" } }
+age = "client"
+ok = ["up"]
+warn = ["starting"]
+watch = "30s"
+notify_on = ["dead"]
+states = [
+  { name = "off", when = { "client.state" = "disconnected" } },
+  { name = "up", when = { "client.state" = "connected", "cycle.received" = { over = 0 }, "cycle.age_under" = "3m" } },
+  { name = "starting", when = { "client.state" = "connected", "client.age_under" = "5m" } },
+  { name = "dead", when = { "client.state" = "connected" } },
+]
+"#,
+    );
+    let (code, out, _) = fx.run(&["check"]);
+    assert_eq!(code, 0, "{out}");
+    let state = |log: &[(i64, &str)]| {
+        let text: String = log
+            .iter()
+            .map(|(ago, l)| format!("{} {l}\n", now_local(*ago)))
+            .collect();
+        write(&fx.home.join("client.log"), &text);
+        let (_, out, _) = fx.run(&["probe", "--json"]);
+        let v: Value = serde_json::from_str(&out).unwrap();
+        v[0]["state"].as_str().unwrap().to_string()
+    };
+    assert_eq!(state(&[(20, "state=connected")]), "starting");
+    assert_eq!(
+        state(&[(100, "state=connected"), (21, "received=0")]),
+        "starting"
+    );
+    assert_eq!(
+        state(&[
+            (160, "state=connected"),
+            (81, "received=0"),
+            (11, "received=4")
+        ]),
+        "up"
+    );
+    assert_eq!(
+        state(&[(400, "state=connected"), (20, "received=0")]),
+        "dead"
+    );
+}
+
 #[test]
 fn launcher_entries() {
     let fx = fx();

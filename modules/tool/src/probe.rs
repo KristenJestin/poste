@@ -667,9 +667,22 @@ pub fn watch(env: &Env, tools: &[Tool], force: bool) -> Vec<String> {
                 (Some(s), Some(t)) if *s == reading.state => t.as_i64().unwrap_or(t_now),
                 _ => t_now,
             };
-            if prev_state.as_deref().is_some_and(|s| s != reading.state)
-                && p.notify_on.contains(&reading.state)
-            {
+            // A state is told once, when it has lasted long enough. The first reading of a probe
+            // tells nothing (there is no change), and a state file written before `told` existed
+            // counts as told.
+            let same = prev_state.as_deref() == Some(&reading.state);
+            let mut told = match (&prev_state, prev.as_ref().and_then(|v| v.get("told"))) {
+                (None, _) => true,
+                (Some(_), t) if same => t.and_then(Value::as_bool).unwrap_or(true),
+                _ => false,
+            };
+            let wait = p
+                .notify_after
+                .as_deref()
+                .and_then(|d| spec::duration(d).ok())
+                .unwrap_or(0);
+            if !told && p.notify_on.contains(&reading.state) && t_now - since >= wait as i64 {
+                told = true;
                 let title = p
                     .tile
                     .as_ref()
@@ -682,6 +695,7 @@ pub fn watch(env: &Env, tools: &[Tool], force: bool) -> Vec<String> {
                 "label": reading.label,
                 "ok": reading.ok,
                 "since": since,
+                "told": told,
                 "updated": t_now,
                 "age": reading.age,
             });
