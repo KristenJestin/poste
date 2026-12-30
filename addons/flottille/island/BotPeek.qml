@@ -9,10 +9,6 @@ Item {
   property var service
   property var bot
   property bool shown: false
-  // Where the face is, for the bar it may grow from (HoverCard.qml).
-  property real hang: 0
-  property real seedX: 0
-  property real seedWidth: 40
 
   readonly property var ask: service.questions.length ? service.questions[0].questions[0] : null
   readonly property var request: service.requests.length ? service.requests[0] : null
@@ -43,16 +39,12 @@ Item {
     id: frame
     anchors.fill: parent
     source: peek.host.hoverCard
-    onLoaded: { item.host = peek.host; item.shown = Qt.binding(function() { return peek.shown })
-      item.hang = Qt.binding(function() { return peek.hang })
-      item.seedX = Qt.binding(function() { return peek.seedX })
-      item.seedWidth = Qt.binding(function() { return peek.seedWidth })
-    }
+    onLoaded: { item.host = peek.host; item.shown = Qt.binding(function() { return peek.shown }) }
   }
 
   Column {
     id: column
-    parent: frame.item ? frame.item.body : peek
+    parent: frame.item || peek
     visible: !!frame.item
     x: 18; y: 15
     width: peek.width - 36

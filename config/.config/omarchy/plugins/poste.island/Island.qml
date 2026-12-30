@@ -52,8 +52,9 @@ Item {
   readonly property var restSettings: Bandeau.section("rest")
   readonly property bool workspacesBelow: restSettings.bottom === true
   // The top of a screen with the whole island as one see-through bar ("bar": true): what shows left
-  // and right of the clock lies flat on it, from the edges of the screen, and what opens grows out
-  // of it in black (BarShape.qml), the clock included.
+  // and right of the clock lies flat on it, from the edges of the screen, in the color of the text (a
+  // color says something: low, recording, late). The clock alone is black, and what it opens; the
+  // cards of the rest float under the bar, in its glass or in black ("cards": "black").
   readonly property bool bar: restSettings.bar === true
   readonly property color barColor: glass ? withAlpha("black", 0.34) : colorIsland
   function lineOnly(screenName) {
@@ -284,6 +285,7 @@ Item {
   readonly property int otherSoundCount: otherPlayingCount + playingTabs.length - (onlyTabsPlay ? 1 : 0)
 
   // What the pill shows: the player, or the tab that plays while it is paused.
+  readonly property string musicTitle: onlyTabsPlay ? String(browserTabs.titleOf(playingTabs[0]) || "") : player ? String(player.trackTitle || "") : ""
   readonly property var pillSound: onlyTabsPlay ? playingTabs[0] : player
   readonly property real playerVolume: volumeOf(pillSound)
   function wheelPlayerVolume(dy) { if (wheelVolumeOf(pillSound, dy)) playerVolumeHint.restart() }
@@ -363,7 +365,10 @@ Item {
   readonly property real glassActiveAlpha: 0.86
   // The pills beside the island (a little denser than it at rest, for their text) and the cards they unfold.
   readonly property color pillColor: glass ? withAlpha(glassBase, glassRestAlpha + 0.12) : colorIsland
-  readonly property color cardColor: bar ? colorIsland : glass ? withAlpha(glassBase, glassActiveAlpha) : colorIsland
+  readonly property color cardColor: bar ? (glass && restSettings.cards !== "black" ? withAlpha("black", 0.66) : colorIsland) : glass ? withAlpha(glassBase, glassActiveAlpha) : colorIsland
+  readonly property color cardEdge: withAlpha(colorText, bar ? 0.13 : 0.08)
+  // Between what is beside the clock and its card.
+  readonly property int cardGap: bar ? 10 : 8
   Process {
     id: blurProc
     command: ["hyprctl", "-j", "getoption", "decoration:blur:enabled"]
@@ -638,7 +643,7 @@ Item {
   Process {
     id: storeProc
     // `list` can print a trailing second array; keep only the first value.
-    command: ["sh", "-c", "[ -x \"$1\" ] || exit 0; u=$(\"$1\" unread); s=$(\"$1\" seen); l=$(\"$1\" list 60 | jq -cs '.[0] // []'); r=$(jq -Rsc 'split(\"\\n\") | map(select(length > 0))' \"$2\" 2>/dev/null || echo '[]'); printf '{\"unread\":%s,\"seen\":%s,\"list\":%s,\"read\":%s}' \"$u\" \"$s\" \"$l\" \"${r:-[]}\"", "store", root.ncScript, root.home + "/.local/state/poste/notifications-read-by-sender"]
+    command: ["sh", "-c", "[ -x \"$1\" ] || exit 0; u=$(\"$1\" unread); s=$(\"$1\" seen); l=$(\"$1\" list 60 | jq -cs '.[0] // []'); r=$(jq -Rsc 'split(\"\\n\") | map(select(length > 0))' \"$2\" 2>/dev/null) || r='[]'; printf '{\"unread\":%s,\"seen\":%s,\"list\":%s,\"read\":%s}' \"$u\" \"$s\" \"$l\" \"${r:-[]}\"", "store", root.ncScript, root.home + "/.local/state/poste/notifications-read-by-sender"]
     onRunningChanged: if (!running && root.storePending) root.refreshStore()
     stdout: StdioCollector {
       waitForEnd: true
@@ -947,13 +952,16 @@ Item {
   //              by default "left" for "remote", "music" and "battery", "right" for the rest; with a
   //              bar, "left" is the left edge of the screen, and the default of them all;
   //   "screens"  { <name>: "main" (the middle one), "all" or an output's name (one that is not
-  //              plugged in: the main one) }; by default "main" for a module, "all" for the rest.
-  readonly property var besideKinds: ({ remote: ["remote"], music: ["music"], battery: ["battery", "device"], transfers: ["transfer"], timers: ["timer"] })
+  //              plugged in: the main one), "none" }; by default "main" for a module and "unread",
+  //              "all" for the rest.
+  readonly property var besideKinds: ({ remote: ["remote"], music: ["music"], battery: ["battery", "device"], transfers: ["transfer"], timers: ["timer"], unread: ["notifications", "mail"] })
   readonly property var besideSettings: Bandeau.section("beside")
   readonly property var besideNames: {
     var order = Array.isArray(besideSettings.order) ? besideSettings.order : []
     var place = function(n) { var i = order.indexOf(n); return i === -1 ? order.length : i }
     var names = ["remote", "music", "battery"].concat(besideItems.map(function(b) { return b.name }), ["transfers", "timers"])
+    // What waits to be read: on a bar only, first of its side; elsewhere the control center says it.
+    if (bar) names.unshift("unread")
     return names.map(function(n, i) { return { name: n, at: place(n), i: i } })
       .sort(function(a, b) { return a.at - b.at || a.i - b.i }).map(function(o) { return o.name })
   }
@@ -962,12 +970,14 @@ Item {
   function besideSide(name) {
     var set = besideSettings.places ? besideSettings.places[name] : ""
     if (set === "left" || set === "right" || set === "edge") return set
+    if (name === "unread") return "edge"
     return bar || ["remote", "music", "battery"].indexOf(name) !== -1 ? "left" : "right"
   }
   function besideOn(name, screenName) {
     if (lineOnly(screenName)) return false
     var set = besideSettings.screens ? besideSettings.screens[name] : null
-    if (!set) set = besideKinds[name] ? "all" : "main"
+    if (!set) set = besideKinds[name] && name !== "unread" ? "all" : "main"
+    if (set === "none") return false
     if (set === "all") return true
     return String(screenName) === (Quickshell.screens.some(function(s) { return String(s.name) === set }) ? set : primaryScreenName)
   }

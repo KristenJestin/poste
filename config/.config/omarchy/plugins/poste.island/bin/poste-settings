@@ -129,10 +129,11 @@ def plugged_set(kind, name, on):
 
 # ---------------------------------------------------------------- settings.json
 
-LEFT = ("remote", "music", "battery")  # left of the clock by default (Island.qml, besideSide)
+LEFT = ("remote", "music", "battery")  # left of the clock by default, all of them on a bar (Island.qml, besideSide)
+OWN = ("unread", "remote", "music", "battery", "transfers", "timers")  # the island's, which may be off
 
 
-def around_clock(slot):
+def around_clock(slot, bar):
     """What shows around the clock, in order, as Island.qml (besideNames): [(name, title, side, default screen)]."""
     root = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share"), "poste/modules")
     remote, modules = [], []
@@ -146,16 +147,19 @@ def around_clock(slot):
             remote = [("remote", title, "all")]
     found = remote + [("music", "Music", "all"), ("battery", "Batteries", "all")] + modules
     found += [("transfers", "Files being sent", "all"), ("timers", "Timers", "all")]
+    if bar:
+        found.insert(0, ("unread", "Unread", "main"))
     order = slot.get("order") if isinstance(slot.get("order"), list) else []
     found.sort(key=lambda f: order.index(f[0]) if f[0] in order else len(order))
     places = section(slot, "places")
-    return [(n, t, places.get(n) or ("left" if n in LEFT else "right"), s) for n, t, s in found]
+    return [(n, t, places.get(n) or ("edge" if n == "unread" else "left" if bar or n in LEFT else "right"), s) for n, t, s in found]
 
 
 def island_page(doc):
     slot = section(doc, "beside")
     screens = section(slot, "screens")
-    rows, found = [], around_clock(slot)
+    bar = section(doc, "rest").get("bar") is True
+    rows, found = [], around_clock(slot, bar)
     for side, title in (("left", "Left of the clock"), ("right", "Right of the clock"), ("edge", "Right edge of the screen")):
         mine = [f for f in found if f[2] == side]
         if mine:
@@ -163,7 +167,9 @@ def island_page(doc):
         for i, (name, title, _, default) in enumerate(mine):
             screen = screens.get(name) or default
             options = [{"value": "main", "label": "Main"}, {"value": "all", "label": "All"}]
-            if screen not in ("main", "all"):
+            if name in OWN:
+                options.append({"value": "none", "label": "Off"})
+            if screen not in ("main", "all", "none"):
                 options.append({"value": screen, "label": "Other"})  # an output named by hand
             rows.append({"id": "at:" + name, "type": "choice", "title": title, "value": side,
                          "options": [{"value": "left", "label": "Left"}, {"value": "right", "label": "Right"},
@@ -176,6 +182,11 @@ def island_page(doc):
                     "options": [{"value": "island", "label": "Island"}, {"value": "line", "label": "Workspaces"}]})
     rows.insert(1, {"id": "rest:bottom", "type": "switch", "title": "Workspaces at the bottom",
                     "subtitle": "Of every screen, instead of the top", "value": section(doc, "rest").get("bottom") is True})
+    rows.insert(2, {"id": "rest:bar", "type": "switch", "title": "Bar", "subtitle": "The top of the screen as one see-through bar", "value": bar})
+    if bar:
+        rows.insert(3, {"id": "rest:cards", "type": "choice", "title": "Cards of the bar", "subtitle": "The clock keeps its black",
+                        "value": "black" if section(doc, "rest").get("cards") == "black" else "glass",
+                        "options": [{"value": "glass", "label": "Glass"}, {"value": "black", "label": "Black"}]})
     shown = section(doc, "shown")
     rows.append({"id": "note:shown", "type": "note", "title": "On which screen", "subtitle": "Active: the one you are using"})
     for name, title, text, default in SHOWN:
@@ -187,9 +198,9 @@ def island_page(doc):
     return rows
 
 
-def island_set(slot, key, value):
+def island_set(slot, key, value, bar):
     what, _, name = key.partition(":")
-    found = around_clock(slot)
+    found = around_clock(slot, bar)
     names = [f[0] for f in found]
     if name not in names:
         fail("unknown setting %s of island" % key)
@@ -267,10 +278,12 @@ def settings_set(page, key, value):
         section(doc, "shown")[key.partition(":")[2]] = value
     elif page == "island" and key == "rest:others" and value in ("island", "line"):
         section(doc, "rest")["others"] = value
-    elif page == "island" and key == "rest:bottom":
-        section(doc, "rest")["bottom"] = value is True
+    elif page == "island" and key == "rest:cards" and value in ("glass", "black"):
+        section(doc, "rest")["cards"] = value
+    elif page == "island" and key in ("rest:bottom", "rest:bar"):
+        section(doc, "rest")[key.partition(":")[2]] = value is True
     elif page == "island":
-        island_set(section(doc, "beside"), key, value)
+        island_set(section(doc, "beside"), key, value, section(doc, "rest").get("bar") is True)
     elif page == "accounts":
         accounts_set(section(doc, page), key, value)
     elif page == "notifications" and key in [t[0] for t in TIMES] and isinstance(value, (int, float)):

@@ -11,6 +11,7 @@ Rectangle {
   required property var host
   required property var activity       // { kind, key, timer | conv }
   property bool compact: false
+  property bool opened: false          // its card is unfolded
   readonly property bool hovered: hover.hovered
   signal clicked()
 
@@ -34,11 +35,15 @@ Rectangle {
     : kind === "obs" ? (obs.paused ? "#ffd60a" : "#ff453a")
     : kind === "transfer" ? (transfer.stalled ? "#ff9f0a" : host.colorAccent)
     : kind === "remote" ? (!remote ? host.colorText : remote.phase === "incompatible" ? "#ff9f0a" : remote.phase === "mode" ? host.colorAccent : host.colorText)
-    : kind === "music" ? host.mediaTint
+    : kind === "music" ? (host.bar ? host.withAlpha(host.colorText, 0.75) : host.mediaTint)
+    : kind === "notifications" ? (host.unreadImportant ? "#ff453a" : host.colorText)
+    : kind === "mail" ? host.colorText
     : kind === "timer" ? (timer.paused ? host.colorMuted : host.colorAccent)
     : (aiReady || (conv && conv.busy) ? host.colorAccent : host.colorText)
   readonly property string trailing: {
     if (kind === "music") return ""
+    if (kind === "notifications") return String(host.unreadCount)
+    if (kind === "mail") return String(host.mailUnread)
     if (kind === "remote") return !remote ? "" : remote.phase === "starting" ? "Starting…" : remote.phase === "stopping" ? "Stopping…" : remote.phase === "incompatible" ? "Update" : remote.peer
     if (kind === "timer") return timer.done ? "Done" : host.formatLeft(timerLeft)
     if (kind === "transfer") return transfer.zipping ? "Zipping…" : Math.floor(transfer.progress * 100) + " %"
@@ -53,11 +58,11 @@ Rectangle {
 
   height: host.pillHeight
   width: !compact ? height
-    : kind === "music" ? 22 + 20 + 10 + musicWave.width + 4
+    : kind === "music" ? musicWave.x + musicWave.width + (host.bar ? 10 : 13)
     : Math.max(height, content.implicitWidth + 26)
   radius: host.bar ? 8 : height / 2
   // Flat on a bar: only the mouse draws it.
-  color: !host.bar ? host.pillColor : host.withAlpha(host.colorText, hovered ? 0.12 : 0)
+  color: !host.bar ? host.pillColor : host.withAlpha(host.colorText, opened ? 0.16 : hovered ? 0.12 : 0)
   // Same outline as the island: without it, the bubble looks bigger than it is.
   border.width: host.bar ? 0 : 1
   border.color: host.withAlpha(host.colorText, 0.07)
@@ -144,6 +149,15 @@ Rectangle {
         NumberAnimation { to: 0.35; duration: 700; easing.type: Easing.InOutSine }
         NumberAnimation { to: 1; duration: 700; easing.type: Easing.InOutSine }
       }
+    }
+    // What waits to be read.
+    Glyph {
+      anchors.centerIn: parent
+      visible: bubble.kind === "notifications" || bubble.kind === "mail"
+      glyph: bubble.kind === "mail" ? "󰇮" : "󰂚"
+      color: bubble.tint
+      fontFamily: bubble.host.fontFamily
+      pixelSize: 15
     }
     // Device: its icon (mouse, keyboard, headset), in the ring as a circle.
     Glyph {
@@ -252,12 +266,27 @@ Rectangle {
       font.weight: Font.Bold
     }
   }
+  // On a bar, which has the room: what plays.
+  Text {
+    id: musicName
+    visible: bubble.kind === "music" && bubble.compact && bubble.host.bar && text !== ""
+    x: 9 + 20 + 9
+    anchors.verticalCenter: parent.verticalCenter
+    width: Math.min(implicitWidth, 180)
+    elide: Text.ElideRight
+    text: bubble.kind === "music" ? bubble.host.musicTitle : ""
+    textFormat: Text.PlainText
+    color: bubble.host.colorText
+    font.family: bubble.host.uiFont
+    font.pixelSize: 13
+    font.weight: Font.DemiBold
+  }
   SoundWave {
     id: musicWave
     visible: bubble.kind === "music" && bubble.compact
-    x: 9 + 20 + 10
+    x: musicName.visible ? musicName.x + musicName.width + 9 : 9 + 20 + 10
     anchors.verticalCenter: parent.verticalCenter
-    color: bubble.host.mediaTint
+    color: bubble.tint
     playing: bubble.kind === "music" && (bubble.host.mediaPlaying || bubble.host.onlyTabsPlay)
     bars: 4
     barWidth: 2.5
@@ -304,7 +333,8 @@ Rectangle {
       width: Math.min(implicitWidth, 150)
       elide: Text.ElideMiddle
       text: bubble.trailing
-      color: bubble.kind === "ai" && !bubble.aiReady && !(bubble.conv && bubble.conv.busy) ? bubble.host.colorText : bubble.tint
+      color: bubble.kind === "ai" && !bubble.aiReady && !(bubble.conv && bubble.conv.busy) ? bubble.host.colorText
+        : bubble.host.bar && (bubble.kind === "transfer" || bubble.kind === "remote" || (bubble.timer && !bubble.timer.paused)) ? bubble.host.colorText : bubble.tint
       font.family: bubble.host.uiFont
       font.pixelSize: 13
       font.weight: Font.DemiBold

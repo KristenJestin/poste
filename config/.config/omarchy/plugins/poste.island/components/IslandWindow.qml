@@ -264,11 +264,7 @@ PanelWindow {
       host: window.host
       activity: ({ kind: "obs" })
       x: Math.max(-capture.x + 8, (capture.width - width) / 2)
-      y: capture.height + 8
-      z: hung ? -1 : 0
-      hang: window.host.bar ? y + window.host.pillTop : 0
-      seedX: -x
-      seedWidth: capture.width
+      y: capture.height + window.host.cardGap
       readonly property bool shownNow: capture.cardOpen && capture.shown
       shown: shownNow
       onDone: capture.cardOpen = false
@@ -312,7 +308,8 @@ PanelWindow {
 
     readonly property real targetWidth: window.menuOpen ? 520
       : window.askOpen ? 620
-      : window.usageOpen || window.settingsOpen ? 600
+      : window.settingsOpen ? 690
+      : window.usageOpen ? 600
       : window.launcherOpen ? 580
       : window.notificationsOpen ? 440
       : window.controlsOpen ? 400
@@ -795,11 +792,15 @@ PanelWindow {
     readonly property bool hidden: window.surfaceOpen || island.tucked
     readonly property string line: window.host.besideLine(side, window.screenName)
     readonly property var names: line === "" ? [] : line.split("\n")
-    // A module's card, and the card of an activity (its rectangle on the screen).
+    // A module's card, and the card of an activity or of a module that says where it floats
+    // (`cardRect`, in its own frame): their rectangle on the screen.
     property bool opened: false
     property var cardStrip: null
+    property var cardPlace: null
     readonly property rect cardRect: cardStrip ? Qt.rect(cardStrip.originX + cardStrip.cardRect.x, y + window.host.pillTop + cardStrip.cardRect.y,
-      cardStrip.cardRect.width, cardStrip.cardRect.height) : Qt.rect(0, 0, 0, 0)
+      cardStrip.cardRect.width, cardStrip.cardRect.height)
+      : cardPlace && cardPlace.view ? Qt.rect(x + cardPlace.x + cardPlace.view.cardRect.x, y + cardPlace.view.cardRect.y,
+      cardPlace.view.cardRect.width, cardPlace.view.cardRect.height) : Qt.rect(0, 0, 0, 0)
     readonly property bool cardPinned: !!cardStrip && cardStrip.openPinned
     // The width the modules take, and what is kept for the strips of activities that share the rest.
     property real modulesWidth: 0
@@ -812,16 +813,17 @@ PanelWindow {
     Behavior on opacity { NumberAnimation { duration: 200 } }
     function each(f) { for (var i = 0; i < places.count; i++) { var it = places.itemAt(i); if (it) f(it) } }
     function refresh() {
-      var any = false, w = 0, kept = 0, card = null
+      var any = false, w = 0, kept = 0, card = null, floating = null
       each(function(p) {
         if (p.kinds) { kept += p.kept; if (p.view && p.view.cardOpen) card = p.view; return }
-        if (p.view && p.view.opened === true) any = true
+        if (p.view && p.view.opened === true) { any = true; if (p.view.cardRect !== undefined) floating = p }
         if (p.width > 0) w += p.width + besideRow.spacing
       })
       opened = any
       modulesWidth = w
       stripsWidth = kept
       cardStrip = card
+      cardPlace = floating
     }
     function close() { each(function(p) { if (!p.kinds && p.view && p.view.opened === true) p.view.close() }) }
     function closeCard() { each(function(p) { if (p.kinds && p.view && p.view.cardOpen) p.view.close() }) }
@@ -856,8 +858,7 @@ PanelWindow {
           readonly property real maxHeight: window.height * 0.7
           width: loader.width
           height: kinds ? rowHeight : loader.height
-          // Under a bar the card's black goes behind what lies beside it.
-          z: group.cardStrip && group.cardStrip === view ? (window.host.bar ? -1 : 1) : 0
+          z: group.cardStrip && group.cardStrip === view ? 1 : 0
           onWidthChanged: group.refresh()
           Component.onCompleted: draw()
           property var service: null
@@ -887,6 +888,7 @@ PanelWindow {
               // After the change: closing a strip while it tells it opened is a loop.
               onCardOpenChanged: { if (cardOpen) Qt.callLater(group.cardOpened, this); group.refresh() }
               onOpenConversation: function(c) { askView.resume(c); window.view = "ask" }
+              onOpenNotifications: window.view = "notifications"
               onOpenPlayer: if (window.host.player) window.view = "player"
             }
           }

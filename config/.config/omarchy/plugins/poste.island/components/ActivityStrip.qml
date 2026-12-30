@@ -24,6 +24,7 @@ Item {
   property bool hidden: false
   signal openConversation(var conv)
   signal openPlayer()
+  signal openNotifications()
 
   readonly property real h: host.pillHeight
   height: h
@@ -66,6 +67,11 @@ Item {
       var c = cs[j]
       out.push({ kind: "ai", key: "ai:" + c.uid, conv: c,
                  rank: c.unseen && !c.busy ? 2 : c.busy ? 4 : 5, order: -c.uid })
+    }
+    // What waits to be read, only when asked by its name (Island.qml, besideKinds).
+    if (kinds.indexOf("notifications") !== -1) {
+      if (host.unreadCount > 0) out.push({ kind: "notifications", key: "notifications", rank: 0, order: 0 })
+      if (host.mailAvailable && host.mailUnread > 0) out.push({ kind: "mail", key: "mail", rank: 1, order: 0 })
     }
     if (kinds.length) out = out.filter(function(a) { return kinds.indexOf(a.kind) !== -1 })
     // Stable sort (Qt's is not).
@@ -110,7 +116,8 @@ Item {
     if (a.kind === "timer") t = a.timer.done ? "Done" : host.formatLeft(a.timer.duration)
     else if (a.kind === "battery" && host.battery.profileGlyph !== "") t = "100 %   "
     else if (a.kind === "battery" || a.kind === "device") t = "100 %"
-    else if (a.kind === "music") return 96
+    else if (a.kind === "music") return host.bar ? 96 + Math.min(180, host.musicTitle.length * 7.6) : 96
+    else if (a.kind === "notifications" || a.kind === "mail") return 56
     else if (a.kind === "transfer") t = host.transfer.zipping ? "Zipping…" : "100 %"
     else if (a.kind === "obs") return 120
     else if (a.kind === "remote") {
@@ -144,21 +151,20 @@ Item {
   property string openKey: ""
   property bool openPinned: false
   property real openX: 0
-  property real openWidth: 40
   property string hoverKey: ""
   property real hoverX: 0
-  property real hoverWidth: 40
   readonly property var openActivity: openKey === "" ? null : (openKey === "more" ? null : findActivity(openKey))
   onActivitiesChanged: if (openKey !== "" && openKey !== "more" && !findActivity(openKey)) close()
   onHiddenChanged: if (hidden) close()
   function close() { openKey = ""; openPinned = false }
-  // `x`, `w`: the middle and the width of the bubble.
-  function hoverIn(key, x, w) { hoverKey = key; hoverX = x; hoverWidth = w; if (openKey === "" || !openPinned) openTimer.restart() }
+  // Nothing more to unfold than what the click opens.
+  function bare(key) { return key === "notifications" || key === "mail" }
+  function hoverIn(key, x) { if (bare(key)) return; hoverKey = key; hoverX = x; if (openKey === "" || !openPinned) openTimer.restart() }
   function hoverOut(key) { if (hoverKey === key) hoverKey = "" }
   Timer {
     id: openTimer
     interval: 320
-    onTriggered: if (strip.hoverKey !== "") { strip.openKey = strip.hoverKey; strip.openX = strip.hoverX; strip.openWidth = strip.hoverWidth; strip.openPinned = false }
+    onTriggered: if (strip.hoverKey !== "") { strip.openKey = strip.hoverKey; strip.openX = strip.hoverX; strip.openPinned = false }
   }
   // Closing when the mouse has left bubble and card (a delay to go from one to the other).
   readonly property bool anyHover: hoverKey !== "" || cardLoader.hovered || moreCard.hovered
@@ -167,9 +173,9 @@ Item {
     running: strip.openKey !== "" && !strip.openPinned && !strip.anyHover
     onTriggered: strip.close()
   }
-  function toggle(key, x, w) {
+  function toggle(key, x) {
     if (openKey === key && openPinned) { close(); return }
-    openKey = key; openX = x; openWidth = w; openPinned = true
+    openKey = key; openX = x; openPinned = true
   }
 
   // Area to give the mouse in addition to the strip when a card is open.
@@ -255,18 +261,21 @@ Item {
           id: bubbleItem
           host: strip.host
           activity: slot.activity || { kind: "" }
+          opened: strip.openKey === slot.key
           compact: strip.allCapsules || (slot.shownIndex === 0 && strip.capsuleFits)
-          onHoveredChanged: hovered ? strip.hoverIn(slot.key, slot.x + width / 2, width) : strip.hoverOut(slot.key)
+          onHoveredChanged: hovered ? strip.hoverIn(slot.key, slot.x + width / 2) : strip.hoverOut(slot.key)
           onClicked: {
             var a = slot.activity
             if (!a || slot.leaving) return
             if (a.kind === "ai") { strip.close(); strip.openConversation(a.conv) }
+            else if (a.kind === "notifications") strip.openNotifications()
+            else if (a.kind === "mail") strip.host.openMail()
             // Music: its own card under the bubble (play, pause, next), like the others; the card
             // leads to the full player.
             // The other machine is there with a single mode: the click starts it.
             else if (a.kind === "remote" && strip.quickStart()) strip.close()
             else if (a.kind === "timer" && a.timer.done) strip.host.cancelTimer(a.timer.id)
-            else strip.toggle(slot.key, slot.x + width / 2, width)
+            else strip.toggle(slot.key, slot.x + width / 2)
           }
         }
       }
@@ -287,8 +296,8 @@ Item {
         font.pixelSize: 12
         font.weight: Font.DemiBold
       }
-      HoverHandler { onHoveredChanged: hovered ? strip.hoverIn("more", parent.x + parent.width / 2, parent.width) : strip.hoverOut("more") }
-      MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: strip.toggle("more", parent.x + parent.width / 2, parent.width) }
+      HoverHandler { onHoveredChanged: hovered ? strip.hoverIn("more", parent.x + parent.width / 2) : strip.hoverOut("more") }
+      MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: strip.toggle("more", parent.x + parent.width / 2) }
     }
   }
 
@@ -298,8 +307,7 @@ Item {
     readonly property bool hovered: card.hovered
     readonly property bool shownNow: strip.openKey !== "" && strip.openKey !== "more" && !!strip.openActivity
     x: Math.max(-strip.originX + 8, Math.min(strip.openX - width / 2, strip.screenWidth - strip.originX - width - 10))
-    y: strip.h + 8
-    z: card.hung ? -1 : 0
+    y: strip.h + strip.host.cardGap
     width: card.width
     height: card.height
     // Keeps the last activity during the animated closing.
@@ -312,9 +320,6 @@ Item {
       id: card
       host: strip.host
       shown: cardLoader.shownNow
-      hang: strip.host.bar ? cardLoader.y + strip.host.pillTop : 0
-      seedX: strip.openX - strip.openWidth / 2 - cardLoader.x
-      seedWidth: strip.openWidth
       activity: strip.openActivity || cardLoader.lastActivity || { kind: "" }
       expanded: strip.openPinned
       onOpenConversation: function(c) { strip.openConversation(c) }
@@ -331,11 +336,7 @@ Item {
     readonly property bool hovered: moreHover.hovered
     readonly property bool shownNow: strip.openKey === "more"
     x: Math.max(-strip.originX + 8, Math.min(strip.openX - width / 2, strip.screenWidth - strip.originX - width - 10))
-    y: strip.h + 8
-    z: hung ? -1 : 0
-    hang: strip.host.bar ? y + strip.host.pillTop : 0
-    seedX: strip.openX - strip.openWidth / 2 - x
-    seedWidth: strip.openWidth
+    y: strip.h + strip.host.cardGap
     width: 320
     height: moreList.implicitHeight + 12
     radius: 16
@@ -376,6 +377,8 @@ Item {
               : moreRow.modelData.kind === "transfer" ? strip.host.transfer.name
               : moreRow.modelData.kind === "remote" ? (strip.host.remote ? strip.host.remote.peer : "")
               : moreRow.modelData.kind === "music" ? (strip.host.player ? String(strip.host.player.trackTitle || "Music") : "Music")
+              : moreRow.modelData.kind === "notifications" ? strip.host.unreadCount + " unread"
+              : moreRow.modelData.kind === "mail" ? strip.host.mailUnread + " new mail"
               : "Battery"
             color: strip.host.colorText
             font.family: strip.host.uiFont
@@ -390,6 +393,8 @@ Item {
             onClicked: {
               var a = moreRow.modelData
               if (a.kind === "ai") { strip.close(); strip.openConversation(a.conv) }
+              else if (a.kind === "notifications") { strip.close(); strip.openNotifications() }
+              else if (a.kind === "mail") { strip.close(); strip.host.openMail() }
               else { strip.openKey = a.key; strip.openPinned = true }
             }
           }

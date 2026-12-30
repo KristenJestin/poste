@@ -370,8 +370,10 @@ poste-data/
     whole island; an output's name instead of `others` is for that one); the launcher, the
     settings, the volume still come there. `"bottom": true` in `rest` puts that line against the
     bottom edge of every screen instead, and under the clock nothing. `"bar": true` lays the top of
-    the screen on a see-through bar: what goes beside the clock starts from the left edge, flat, and
-    what opens grows out of the bar in black;
+    the screen on a see-through bar: what goes beside the clock starts from the left edge, flat; the
+    clock alone is black, and the cards of the rest float under the bar, in its glass or in black
+    (`"cards": "black"`). A bar also says what waits to be read (`unread` in `beside`: notifications
+    and mail, nothing when there is none). `"none"` in `screens` hides one of the island's own;
   - the Claude accounts of the machine, found by themselves: `~/.claude`, and every `~/.claude-*`
     folder used through `CLAUDE_CONFIG_DIR` that holds a Claude login. Each has its limits in the control
     center, read by Omarchy's own collector pointed at its folder (no login is moved nor copied); a name
