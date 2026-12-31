@@ -70,7 +70,8 @@ Item {
     // What waits to be read, only when asked by its name (Island.qml, besideKinds).
     if (kinds.indexOf("notifications") !== -1) {
       // Opening the list marks all read: its bubble stays as it was until the list closes.
-      if (reading || host.unreadCount > 0)
+      // Silenced, the bell stays, crossed out: nothing else says why no notification shows.
+      if (reading || host.unreadCount > 0 || host.dnd)
         out.push({ kind: "notifications", key: "notifications", count: reading ? readCount : host.unreadCount, rank: 0, order: 0 })
       if (host.mailAvailable && host.mailUnread > 0) out.push({ kind: "mail", key: "mail", rank: 1, order: 0 })
     }

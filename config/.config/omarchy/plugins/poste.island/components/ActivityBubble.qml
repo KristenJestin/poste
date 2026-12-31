@@ -36,13 +36,13 @@ Rectangle {
     : kind === "transfer" ? (transfer.stalled ? "#ff9f0a" : host.colorAccent)
     : kind === "remote" ? (!remote ? host.colorText : remote.phase === "incompatible" ? "#ff9f0a" : remote.phase === "mode" ? host.colorAccent : host.colorText)
     : kind === "music" ? (host.bar ? host.withAlpha(host.colorText, 0.75) : host.mediaTint)
-    : kind === "notifications" ? (host.unreadImportant ? "#ff453a" : host.colorText)
+    : kind === "notifications" ? (host.dnd ? "#ff9f0a" : host.unreadImportant ? "#ff453a" : host.colorText)
     : kind === "mail" ? host.colorText
     : kind === "timer" ? (timer.paused ? host.colorMuted : host.colorAccent)
     : (aiReady || (conv && conv.busy) ? host.colorAccent : host.colorText)
   readonly property string trailing: {
     if (kind === "music") return ""
-    if (kind === "notifications") return String(activity.count)
+    if (kind === "notifications") return activity.count > 0 ? String(activity.count) : ""
     if (kind === "mail") return String(host.mailUnread)
     if (kind === "remote") return !remote ? "" : remote.phase === "starting" ? "Starting…" : remote.phase === "stopping" ? "Stopping…" : remote.phase === "incompatible" ? "Update" : remote.peer
     if (kind === "timer") return timer.done ? "Done" : host.formatLeft(timerLeft)
@@ -155,7 +155,7 @@ Rectangle {
     Glyph {
       anchors.centerIn: parent
       visible: bubble.kind === "notifications" || bubble.kind === "mail"
-      glyph: bubble.kind === "mail" ? "󰇮" : "󰂚"
+      glyph: bubble.kind === "mail" ? "󰇮" : bubble.host.dndGlyph
       color: bubble.tint
       fontFamily: bubble.host.fontFamily
       pixelSize: 15
@@ -331,6 +331,7 @@ Rectangle {
     Item { width: 18; height: 18 }   // place of the left element
     Text {
       anchors.verticalCenter: parent.verticalCenter
+      visible: text !== ""
       width: Math.min(implicitWidth, 150)
       elide: Text.ElideMiddle
       text: bubble.trailing

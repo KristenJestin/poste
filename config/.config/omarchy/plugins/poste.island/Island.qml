@@ -1133,8 +1133,8 @@ Item {
 
   // ---------------------------------------------------------------- do not disturb
   // The notification service (poste.notifications, attached to the bandeau) holds the mode.
-  // It can be switched by SUPER+CTRL+comma, by a right-click on the bar's bell or by the
-  // control center's tile: every switch shows in the OSD, so it never stays on unnoticed.
+  // It is switched by Omarchy's shortcut (SUPER+CTRL+ALT+comma) or by the control center's tile. Every switch
+  // shows in the OSD and, on the bar, the bell stays crossed out as long as it is on.
   readonly property bool dndAvailable: !!Bandeau.notifications
   readonly property bool dnd: !!Bandeau.notifications && !!Bandeau.notifications.doNotDisturb
   readonly property string dndGlyph: dnd ? "󰂛" : "󰂚"
