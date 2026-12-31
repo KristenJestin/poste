@@ -3,7 +3,7 @@ import QtQuick.Effects
 import "../components"
 import "../components/NotificationMarkup.js" as NotificationMarkup
 
-// The banner's notifications, at the top left of the screen, in the manner of the Ding
+// The banner's notifications, centered under the island, in the manner of the Ding
 // notification library: each card comes in from above as a 44 px circle holding only its
 // icon, then opens on a spring into a pill sized to its text, which comes in out of a blur. A
 // card whose content changes (sender update, same text again) morphs in place instead of
@@ -35,6 +35,8 @@ Item {
   // Ding's measures: the circle, the width a text may take.
   readonly property int circle: 44
   readonly property int maxTextWidth: 300
+  // How far above its place a card starts: short, the island is right above.
+  readonly property int rise: 20
   // "left" or "right": the cards are aligned on that edge of the view (the pill opens toward the
   // other side); otherwise centered.
   property string align: "center"
@@ -473,7 +475,7 @@ Item {
 
       // ---------------------------------------------------- the card
       x: view.align === "left" ? 0 : view.align === "right" ? view.width - shownWidth.value : (view.width - shownWidth.value) / 2
-      y: columnY.value - (1 - enter.value) * view.circle - leave * 12
+      y: columnY.value - (1 - enter.value) * view.rise - leave * 12
       width: shownWidth.value
       height: shownHeight.value
       z: leaving ? -1 : 1

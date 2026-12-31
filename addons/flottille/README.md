@@ -3,7 +3,7 @@
 Shows the bots of [Flottille](https://github.com/KristenJestin/flottille) (someone you talk to,
 always on, who works in your projects) right of the clock: a face each, and nothing else. Flottille
 itself (its bots, its daemon, its window) is not in poste, and neither needs the other: without
-this add-on, a bot's notification shows at the top left as any other.
+this add-on, a bot's notification shows under the clock as any other.
 
 Written for Flottille 0.7.4 and later. Not installed by poste: Flottille installs and updates
 itself (`flottille update`); the add-on is plugged in once `flottille` is in the `PATH`.
@@ -34,7 +34,7 @@ itself (`flottille update`); the add-on is plugged in once `flottille` is in the
   - Answered, the card closes. Escape or a click elsewhere closes it too, and what was being written
     is kept. The icon at the right brings Flottille's window forward on that bot.
 - **Its notifications**: a message, a question or a request of a bot shown here is told by its
-  face: no card at the top left, no history. Its other news (a pull request, a failure), a session
+  face: no card under the clock, no history. Its other news (a pull request, a failure), a session
   without a bot, a hidden bot, a hidden bar or a fullscreen window over the faces: the ordinary
   notification. The sound is Flottille's.
 - **Command**: `poste flottille <arguments>` passes them as is to `flottille`.
@@ -64,7 +64,7 @@ message not seen, a question or a request. A bot it does not name shows all the 
 "Examples", on the same page, puts invented bots in place of yours (`island/examples.py`), one for
 each state or each thing a bot may ask, to see and try every card: nothing is sent anywhere, and a bot
 that was answered goes back to what it shows after a moment. Meanwhile the notifications of your bots
-show at the top left.
+show under the clock.
 
 ## Choose it on a machine
 

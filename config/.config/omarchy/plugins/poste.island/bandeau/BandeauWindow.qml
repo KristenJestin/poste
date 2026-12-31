@@ -8,14 +8,11 @@ import Quickshell.Hyprland
 // everything, without keyboard except while a written answer is open (a click opened it; Escape,
 // sending or a click elsewhere gives it back). The mouse goes through everywhere except on the notification cards.
 //
-// At the top, the stack, just under the bottom edge of the island as it is drawn: it follows its
-// spring frame by frame, so it goes down under a view that opens and goes up when it
-// closes, without ever covering it: the OSD. Which screens show it, the notifications and the
-// dictation is a setting (Bandeau.qml, showsOn).
-//
-// At the top left, the notifications: they come from outside, they have nothing to do with the
-// island. Against the top of the screen, at the margin of the windows (Hyprland's gaps_out). A
-// notification stays on the screen where it appeared (rule of the service).
+// At the top, centered, the stack, just under the bottom edge of the island as it is drawn: it
+// follows its spring frame by frame, so it goes down under a view that opens and goes up when it
+// closes, without ever covering it: the notifications, then the OSD under them (a card never moves
+// for it: it may be about to be clicked). Which screens show each, and the dictation, is a setting
+// (Bandeau.qml, showsOn). A notification stays on the screen where it appeared (rule of the service).
 //
 // At the bottom of the screen, alone: the dictation pill (microphone, wave, dictated text).
 PanelWindow {
@@ -24,11 +21,8 @@ PanelWindow {
 
   readonly property string screenName: screen ? String(screen.name) : ""
 
-  // Top of the stack: a gap under this screen's island (the top of the screen without an island).
-  readonly property real stackTop: (bandeau.islandEdges[screenName] || 0) + bandeau.islandGap
-  // Margin of the notifications from the edges: the same value as Hyprland's gaps_out, set by
-  // hand (change both together).
-  readonly property int windowMargin: 10
+  // Bottom edge of this screen's island (the top of the screen without an island).
+  readonly property real islandEdge: bandeau.islandEdges[screenName] || 0
 
   visible: osdView.live || notifs.live || pill.live
   color: "transparent"
@@ -72,7 +66,10 @@ PanelWindow {
     // only the message ones (music) stay here.
     active: win.bandeau.showsOn("messages", win.screenName) && win.bandeau.osdOpen && !win.bandeau.osd.hasProgress
     anchors.horizontalCenter: parent.horizontalCenter
-    y: win.stackTop
+    y: win.islandEdge + win.bandeau.islandGap + under
+    // Room taken by the notifications above it.
+    property real under: notifs.cardsHeight
+    Behavior on under { enabled: osdView.live; NumberAnimation { duration: 280; easing.type: Easing.OutQuint } }
   }
 
   NotificationView {
@@ -81,11 +78,9 @@ PanelWindow {
     maxBodyHeight: Math.max(120, win.height - 260)
     bandeau: win.bandeau
     screenName: win.screenName
-    align: "left"
-    anchors.left: parent.left
-    // Off the edges: a card is never stuck to the screen.
-    anchors.leftMargin: 8
-    y: 8
+    anchors.horizontalCenter: parent.horizontalCenter
+    // Closer to the island than the OSD: a card comes out of it.
+    y: win.islandEdge + 8
   }
 
   DictationPill {

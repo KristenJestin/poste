@@ -18,9 +18,8 @@ import "file:///usr/share/omarchy/shell/plugins/osd/OsdModel.js" as OsdModel
 //
 // Three places:
 // - Just under the island, a stack that follows its bottom edge (that of the open view if there is one):
-//   the OSD. The island is never covered or enlarged.
-// - At the top left, against the top of the screen, the notifications (three at most, in a
-//   column that grows downward, see NotificationView.qml).
+//   the notifications (three at most, in a column that grows downward, see NotificationView.qml),
+//   then the OSD. The island is never covered or enlarged.
 // - At the bottom of the screen, alone, the dictation pill: the microphone and the wave while
 //   listening, the dots during the transcription, then the dictated text when the source gives some.
 //
