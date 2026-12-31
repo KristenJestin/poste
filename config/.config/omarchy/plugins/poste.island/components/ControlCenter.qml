@@ -424,17 +424,17 @@ Item {
       }
       Tile {
         columns: connections.columns
-        visible: cc.host.vpnAvailable || cc.host.vpnConnected
-        glyph: cc.host.vpnConnected ? "󰌾" : "󰦝"; label: "VPN"
-        detail: cc.host.vpnConnected ? "Connected" : "Off"; lit: cc.host.vpnConnected
-        onActivated: cc.moduleRequested("vpn")
-      }
-      Tile {
-        columns: connections.columns
         visible: cc.host.tsAvailable
         tailscaleMark: true; label: "Tailscale"
         detail: cc.host.tsConnected ? "Connected" : "Off"; lit: cc.host.tsConnected
         onActivated: cc.moduleRequested("tailscale")
+      }
+      Tile {
+        columns: connections.columns
+        visible: cc.host.vpnAvailable || cc.host.vpnConnected
+        glyph: cc.host.vpnConnected ? "󰌾" : "󰦝"; label: "VPN"
+        detail: cc.host.vpnConnected ? "Connected" : "Off"; lit: cc.host.vpnConnected
+        onActivated: cc.moduleRequested("vpn")
       }
       // Tiles put by programs (StateTiles.qml, docs/tiles-format.md), with the connections: the
       // probes of the tools are mostly links (a tunnel, a service).
